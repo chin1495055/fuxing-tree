@@ -1,0 +1,566 @@
+// 復興大樹 原型：畫面流程、五個分頁、解鎖
+import { store } from "./store.js";
+import { api, qrKey } from "./api.js";
+import { checkName } from "./moderation.js";
+import { createNav } from "./path.js";
+import { readPosition, canUnlock, MAX_ACC } from "./geo.js";
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const short = (sp) => sp.split("/")[0];
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ================= 載入畫面 ================= */
+function say(msg, p) {
+  $("#boot-msg").textContent = msg;
+  $("#boot-bar").style.transform = `scaleX(${p})`;
+  // 只用 setTimeout：分頁在背景時 requestAnimationFrame 不會觸發，啟動會卡住
+  return new Promise((r) => setTimeout(r, 30));
+}
+function bootFail(msg) {
+  document.body.classList.add("loading", "failed");
+  $("#boot-msg").textContent = msg;
+  $("#boot-retry").hidden = false;
+  $("#boot-retry").onclick = () => location.reload();
+}
+
+/* ================= 畫質（裝置分級＋當機自動降級） ================= */
+// 做法參考 Abyssal Garden (c) 2026 Maksymilian Dendura, MIT License
+function pickQuality() {
+  const touch = matchMedia("(pointer:coarse)").matches;
+  const mem = navigator.deviceMemory;
+  let lv = store.get("quality");
+  if (lv === null) lv = touch ? (mem >= 8 ? 1 : 2) : (mem && mem <= 4 ? 2 : 0);
+  if (store.get("loading") && lv < 2) lv++;
+  store.set("quality", lv);
+  store.set("loading", 1);
+  addEventListener("pagehide", () => store.set("loading", 0));
+  return lv;
+}
+
+/* ================= 資料 ================= */
+const C = window.CAMPUS;
+const trees = C.trees.map(([id, sp, origin, status, x, z]) => ({ id, sp, origin, status, x, z }));
+const treeById = Object.fromEntries(trees.map((t) => [t.id, t]));
+const spCount = trees.reduce((m, t) => ((m[t.sp] = (m[t.sp] || 0) + 1), m), {});
+const spOrigin = Object.fromEntries(trees.map((t) => [t.sp, t.origin]));
+const SPECIES = Object.keys(spCount).sort((a, b) => spCount[b] - spCount[a] || a.localeCompare(b, "zh-Hant"));
+const FEATURED = (window.FEATURED_TREES || [])
+  .filter((f) => treeById[f.id])
+  .map((f, i) => ({ ...treeById[f.id], ...f, no: String(i + 1).padStart(2, "0") }));
+const featuredById = Object.fromEntries(FEATURED.map((f) => [f.id, f]));
+const featuredSpecies = new Set(FEATURED.map((f) => f.sp));
+// 開發者工具用：挑 3 棵不同樹種的一般樹
+const SAMPLE_OTHERS = [...new Map(trees.filter((t) => !featuredById[t.id] && !featuredSpecies.has(t.sp)).map((t) => [t.sp, t])).values()].slice(0, 3);
+
+const centroid = (poly) => {
+  const p = poly.slice(0, -1);
+  return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
+};
+C.buildings.forEach((b) => { b.c = centroid(b.poly); b.h = (b.levels || (b.kind === "dormitory" ? 4 : 3)) * 3.6; });
+
+function segDist(px, pz, [ax, az], [bx, bz]) {
+  const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L));
+  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+}
+const DIRS = ["東", "東北", "北", "西北", "西", "西南", "南", "東南"];
+const dirOf = (dx, dz) => DIRS[(Math.round(Math.atan2(-dz, dx) / (Math.PI / 4)) + 8) % 8];
+function whereText(x, z) {
+  let best = null;
+  for (const b of C.buildings) {
+    let d = Infinity;
+    for (let i = 0; i < b.poly.length - 1; i++) d = Math.min(d, segDist(x, z, b.poly[i], b.poly[i + 1]));
+    if (!best || d < best.d) best = { b, d };
+  }
+  const dir = dirOf(x - best.b.c[0], z - best.b.c[1]);
+  return best.d < 3 ? `${best.b.name}${dir}側旁` : `${best.b.name}${dir}側約 ${Math.round(best.d)} 公尺`;
+}
+const icon = (sp) => (/椰|海棗|旅人蕉|蒲葵/.test(sp) ? "🌴" : /柏|松|杉/.test(sp) ? "🌲" : /櫻|茶梅|桃|杜鵑|梅/.test(sp) ? "🌸" : "🌳");
+const badge = (o) => `<span class="badge ${esc(o)}">${esc(o)}</span>`;
+
+/* ================= 狀態 ================= */
+let world = null, nav = null, player = null, unlocks = {}, team = null;
+const unlockedSpecies = () => new Set(Object.keys(unlocks).map((id) => treeById[id]?.sp).filter(Boolean));
+
+/* ================= 小工具 ================= */
+let toastTimer = 0;
+function toast(msg, ms = 2600) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), ms);
+}
+function modal(html, onClick) {
+  const wrap = $("#modal"), body = $("#modal-body");
+  body.innerHTML = html;
+  wrap.hidden = false;
+  const close = () => { wrap.hidden = true; wrap.onclick = null; };
+  wrap.onclick = (e) => {
+    if (e.target === wrap || e.target.closest("[data-close]")) return close();
+    onClick?.(e, close);
+  };
+  body.querySelector("input, .btn.primary")?.focus();
+  return { close, body };
+}
+function confirmBox(title, text, okText = "確定") {
+  return new Promise((resolve) => {
+    modal(`<h2>${esc(title)}</h2><p class="muted">${esc(text)}</p>
+      <div class="row-btns"><button class="btn" data-close type="button">取消</button><button class="btn primary" data-ok type="button">${esc(okText)}</button></div>`,
+      (e, close) => { if (e.target.closest("[data-ok]")) { close(); resolve(true); } });
+    const wrap = $("#modal");
+    const prev = wrap.onclick;
+    wrap.onclick = (e) => { if (e.target === wrap || e.target.closest("[data-close]")) resolve(false); prev(e); };
+  });
+}
+
+/* ================= 分頁 ================= */
+let current = "map";
+let preview = null;
+function go(tab) {
+  current = tab;
+  document.querySelectorAll(".tab").forEach((el) => el.classList.toggle("active", el.dataset.tab === tab));
+  document.querySelectorAll(".nav button").forEach((b) => b.classList.toggle("on", b.dataset.go === tab));
+  world?.setActive(tab === "map");
+  if (tab !== "avatar") preview?.stop();
+  ({ avatar: renderAvatar, dex: renderDex, me: renderMe, team: renderTeam })[tab]?.();
+}
+document.querySelector(".nav").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-go]");
+  if (b) go(b.dataset.go);
+});
+
+/* ================= 地圖：樹卡片 ================= */
+const sheet = $("#sheet");
+function closeSheet() { sheet.classList.remove("open"); sheet.setAttribute("aria-hidden", "true"); world?.select(null); }
+$("#sheet-close").addEventListener("click", closeSheet);
+
+function treeCard(id) {
+  const t = treeById[id], f = featuredById[id], u = unlocks[id];
+  const status = u
+    ? `<span class="badge ok">已解鎖・${u.method === "qr" ? "掃樹牌" : "定位"}・${new Date(u.at).toLocaleDateString("zh-TW")}</span>`
+    : `<span class="badge lock">🔒 還沒解鎖</span>`;
+  const how = u ? "" : `<p class="howto">站到這棵樹旁邊（5 公尺內），按地圖右下角的「📍定位」就能解鎖。${f ? "這是主角樹，GPS 不準時也可以用手機相機掃樹上的 QR 樹牌。" : ""}</p>`;
+  const head = `
+    <p class="eyebrow">${f ? `主角樹 No.${esc(f.no)} · ` : ""}樹木編號 423301-${esc(id)}</p>
+    <h2>${esc(t.sp)}</h2>
+    <div class="badges">${badge(t.origin)}${t.status === "正常" ? "" : `<span class="badge warn">${esc(t.status)}</span>`}${status}</div>`;
+  const facts = `
+    <dl class="facts">
+      <dt>位置</dt><dd>${esc(whereText(t.x, t.z))}</dd>
+      ${f ? `<dt>季節</dt><dd>${esc(f.season)}</dd>` : ""}
+      <dt>全校同種</dt><dd>${spCount[t.sp]} 棵</dd>
+    </dl>`;
+  if (f) return `${head}<p class="desc">${esc(f.desc)}</p>${facts}<p class="look"><b>現場觀察：</b>${esc(f.look)}</p>${how}`;
+  return `${head}${facts}${how}`;
+}
+function openSheet(id) {
+  $("#sheet-body").innerHTML = treeCard(id);
+  sheet.classList.add("open");
+  sheet.setAttribute("aria-hidden", "false");
+  sheet.scrollTop = 0;
+  world.select(id);
+}
+
+/* ================= 地圖：移動 ================= */
+function savePos() { store.set("pos", world.me); }
+function walkToTree(id) {
+  const t = treeById[id];
+  const me = world.me;
+  const d = Math.hypot(me.x - t.x, me.z - t.z);
+  world.select(id);
+  if (d < 4.5) return openSheet(id);
+  const k = 3 / (d || 1);
+  const target = nav.nearestWalkable(t.x + (me.x - t.x) * k, t.z + (me.z - t.z) * k);
+  const path = target && nav.findPath([me.x, me.z], target);
+  if (!path) { toast("走不到那棵樹，先幫你打開資料"); return openSheet(id); }
+  closeSheet();
+  world.select(id);
+  world.walk(path, () => { savePos(); openSheet(id); });
+}
+function walkToPoint(x, z) {
+  closeSheet();
+  const me = world.me;
+  const path = nav.findPath([me.x, me.z], [x, z]);
+  if (!path) return toast("那裡走不過去");
+  world.walk(path, savePos);
+}
+
+/* ================= 解鎖 ================= */
+async function doUnlock(id, method, key) {
+  const before = unlockedSpecies();
+  const res = await api.unlock(id, method, key);
+  unlocks = await api.getUnlocks();
+  world.setUnlocked(unlocks);
+  refreshHud();
+  const t = treeById[id];
+  const newSp = !before.has(t.sp);
+  if (!res.first) { toast(`${short(t.sp)}之前已經解鎖過了`); openSheet(id); return; }
+  modal(`
+    <div class="logo" aria-hidden="true">${icon(t.sp)}</div>
+    <h1>解鎖成功！</h1>
+    <p style="text-align:center">你認識了 <b>${esc(t.sp)}</b>${featuredById[id] ? `（主角樹 No.${esc(featuredById[id].no)}）` : ""}</p>
+    ${newSp ? `<p class="muted" style="text-align:center">📖 圖鑑新增一種樹，目前 ${unlockedSpecies().size} / ${SPECIES.length} 種</p>` : `<p class="muted" style="text-align:center">這個樹種已經在圖鑑裡了，又多找到一棵！</p>`}
+    <button class="btn primary big" data-close type="button">好</button>`);
+  openSheet(id);
+}
+
+async function locate() {
+  const btn = $("#btn-locate");
+  btn.disabled = true;
+  closeSheet();
+  toast("定位中…請站著不要動", 9000);
+  try {
+    const sim = store.get("dev.sim");
+    let pos;
+    if (sim) {
+      const t = sim.tree === "outside" ? { x: 400, z: 0 } : treeById[sim.tree] || trees[0];
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 3;
+      pos = { x: t.x + Math.cos(a) * r, z: t.z + Math.sin(a) * r, acc: sim.acc };
+    } else {
+      pos = await readPosition();
+    }
+    if (pos.acc > MAX_ACC) return toast(`訊號不穩（誤差約 ${Math.round(pos.acc)} 公尺），請到空曠處再試`, 4000);
+    if (!nav.inCampus(pos.x, pos.z, 1.12)) return toast("你目前不在復興校園內，到校園裡再按定位吧", 4000);
+    const spot = nav.nearestWalkable(pos.x, pos.z) || [pos.x, pos.z];
+    world.teleport(spot[0], spot[1], pos.acc);
+    savePos();
+    $("#toast").classList.remove("show");
+    const near = trees
+      .map((t) => ({ t, d: Math.hypot(t.x - pos.x, t.z - pos.z) }))
+      .sort((a, b) => a.d - b.d);
+    const cands = near.filter(({ t, d }) => canUnlock(d, pos.acc) && !unlocks[t.id]).slice(0, 6);
+    if (!cands.length) {
+      const nextLocked = near.find(({ t }) => !unlocks[t.id]);
+      if (!nextLocked) return toast("全校的樹都被你解鎖了！");
+      const { t, d } = nextLocked;
+      return toast(`附近 5 公尺內沒有還沒解鎖的樹。最近的是${dirOf(t.x - pos.x, t.z - pos.z)}方約 ${Math.round(d)} 公尺的${short(t.sp)}`, 4500);
+    }
+    if (cands.length === 1) {
+      const { t, d } = cands[0];
+      modal(`
+        <div class="logo" aria-hidden="true">${icon(t.sp)}</div>
+        <h2>可以解鎖：${esc(t.sp)}</h2>
+        <p class="muted">距離約 ${Math.max(1, Math.round(d))} 公尺・定位誤差約 ${Math.round(pos.acc)} 公尺</p>
+        <div class="row-btns"><button class="btn" data-close type="button">等一下</button><button class="btn primary" data-unlock="${esc(t.id)}" type="button">解鎖</button></div>`,
+        (e, close) => { const b = e.target.closest("[data-unlock]"); if (b) { close(); doUnlock(b.dataset.unlock, "gps"); } });
+    } else {
+      modal(`
+        <h2>附近有 ${cands.length} 棵樹</h2>
+        <p class="muted">樹靠得很近，選你現在站在旁邊的那一棵（定位誤差約 ${Math.round(pos.acc)} 公尺）</p>
+        <div class="cand">${cands.map(({ t, d }) => `<button class="btn" data-unlock="${esc(t.id)}" type="button">${icon(t.sp)} ${esc(t.sp)}・約 ${Math.max(1, Math.round(d))} 公尺</button>`).join("")}</div>
+        <button class="btn" data-close type="button">取消</button>`,
+        (e, close) => { const b = e.target.closest("[data-unlock]"); if (b) { close(); doUnlock(b.dataset.unlock, "gps"); } });
+    }
+  } catch (err) {
+    toast(err.message || "定位失敗，請再試一次", 4000);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ================= QR 樹牌：#/tree/507462?k=XXXX ================= */
+async function handleRoute() {
+  const m = location.hash.match(/^#\/tree\/(\d+)(?:\?k=([A-Za-z0-9]+))?/);
+  if (!m || !player) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  const [, id, key] = m;
+  const t = treeById[id];
+  if (!t) return toast("找不到這棵樹");
+  go("map");
+  const spot = nav.nearestWalkable(t.x + 2, t.z + 2) || [t.x, t.z];
+  world.teleport(spot[0], spot[1]);
+  savePos();
+  if (!key) return openSheet(id);
+  try { await doUnlock(id, "qr", key); } catch (err) { toast(err.message, 4000); openSheet(id); }
+}
+addEventListener("hashchange", handleRoute);
+
+/* ================= HUD ================= */
+function refreshHud() {
+  $("#hud-progress").textContent = `${unlockedSpecies().size} / ${SPECIES.length} 種`;
+}
+
+/* ================= 角色 ================= */
+const SHIRTS = ["#2f7a4f", "#3a86ff", "#e4572e", "#f2c94c", "#9b5de5", "#f15bb5", "#ffffff"];
+const PANTS = ["#3b4a6b", "#2b2b2b", "#8d6e63", "#5c7a3a", "#6c757d"];
+const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a"];
+const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["straw", "草帽"], ["leaf", "葉子"]];
+const LEVELS = ["種子", "嫩芽", "小苗", "小樹", "大樹", "老樹", "神木"];
+function levelOf(nSp) { const lv = Math.min(LEVELS.length - 1, Math.floor(nSp / 3)); return { lv: lv + 1, name: LEVELS[lv], next: lv < LEVELS.length - 1 ? (lv + 1) * 3 - nSp : 0 }; }
+
+async function renderAvatar() {
+  const el = $("#tab-avatar");
+  const a = player.avatar, nSp = unlockedSpecies().size, L = levelOf(nSp);
+  const sw = (key, list) => `<div class="swatches">${list.map((c) => `<button class="swatch ${a[key] === c ? "on" : ""}" style="background:${c}" data-k="${key}" data-v="${c}" type="button" aria-label="${c}"></button>`).join("")}</div>`;
+  el.innerHTML = `<div class="page-inner">
+    <h1>角色</h1>
+    <div class="avatar-stage"><canvas id="avatar-canvas"></canvas></div>
+    <div class="card level"><span class="lv">Lv.${L.lv}</span><div class="grow"><b>${esc(L.name)}</b><div class="muted tiny">${L.next ? `再認識 ${L.next} 種樹升級` : "已經是最高等級"}・已認識 ${nSp} 種、解鎖 ${Object.keys(unlocks).length} 棵</div></div></div>
+    <div class="card"><h2>上衣</h2>${sw("shirt", SHIRTS)}</div>
+    <div class="card"><h2>褲子</h2>${sw("pants", PANTS)}</div>
+    <div class="card"><h2>膚色</h2>${sw("skin", SKINS)}</div>
+    <div class="card"><h2>帽子</h2><div class="seg">${HATS.map(([v, n]) => `<button class="${a.hat === v ? "on" : ""}" data-k="hat" data-v="${v}" type="button">${n}</button>`).join("")}</div></div>
+  </div>`;
+  const { createAvatarPreview } = await import("./world.js");
+  preview = preview || null;
+  preview?.stop();
+  preview = createAvatarPreview($("#avatar-canvas"));
+  preview.set(a);
+  preview.start();
+  el.onclick = async (e) => {
+    const b = e.target.closest("[data-k]");
+    if (!b) return;
+    player = await api.updateMe({ avatar: { [b.dataset.k]: b.dataset.v } });
+    world.setAvatar(player.avatar);
+    preview.set(player.avatar);
+    el.querySelectorAll(`[data-k="${b.dataset.k}"]`).forEach((x) => x.classList.toggle("on", x === b));
+  };
+}
+
+/* ================= 圖鑑 ================= */
+let dexFilter = "all";
+function renderDex() {
+  const el = $("#tab-dex");
+  const got = unlockedSpecies();
+  const list = SPECIES.filter((sp) => dexFilter === "all" || (dexFilter === "got" ? got.has(sp) : !got.has(sp)));
+  el.innerHTML = `<div class="page-inner">
+    <h1>圖鑑</h1>
+    <div class="card"><div class="level"><span class="lv">${got.size}</span><div class="grow"><b>/ ${SPECIES.length} 種</b><div class="progress"><i style="width:${(got.size / SPECIES.length) * 100}%"></i></div></div></div></div>
+    <div class="seg">${[["all", "全部"], ["got", "已認識"], ["not", "還沒認識"]].map(([v, n]) => `<button class="${dexFilter === v ? "on" : ""}" data-f="${v}" type="button">${n}</button>`).join("")}</div>
+    <div class="dex-grid">${list.map((sp) => {
+      const on = got.has(sp);
+      return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""}" data-sp="${esc(sp)}" type="button">
+        <span class="ic">${icon(sp)}</span><span class="nm">${on ? esc(short(sp)) : "？？？"}</span><span class="ct">全校 ${spCount[sp]} 棵${featuredSpecies.has(sp) ? "・⭐" : ""}</span></button>`;
+    }).join("") || `<p class="muted">這裡還沒有樹。</p>`}</div>
+    <p class="tiny muted">⭐ 代表有主角樹的樹種。樹種以學校樹木調查清冊為準。</p>
+  </div>`;
+  el.onclick = (e) => {
+    const f = e.target.closest("[data-f]");
+    if (f) { dexFilter = f.dataset.f; return renderDex(); }
+    const b = e.target.closest("[data-sp]");
+    if (b) showSpecies(b.dataset.sp);
+  };
+}
+function showSpecies(sp) {
+  const on = unlockedSpecies().has(sp);
+  const me = world.me;
+  const mine = trees.filter((t) => t.sp === sp).map((t) => ({ t, d: Math.hypot(t.x - me.x, t.z - me.z) })).sort((a, b) => a.d - b.d);
+  const nearest = mine[0].t;
+  const feat = FEATURED.find((f) => f.sp === sp);
+  if (!on) {
+    modal(`<div class="logo" aria-hidden="true" style="filter:brightness(0) opacity(.3)">${icon(sp)}</div>
+      <h2>還沒認識的樹</h2>
+      <p class="muted">全校有 ${spCount[sp]} 棵。離你最近的一棵在 <b>${esc(whereText(nearest.x, nearest.z))}</b>。</p>
+      <div class="row-btns"><button class="btn" data-close type="button">關閉</button><button class="btn primary" data-goto="${esc(nearest.id)}" type="button">在地圖上看</button></div>`,
+      (e, close) => { const b = e.target.closest("[data-goto]"); if (b) { close(); go("map"); const t = treeById[b.dataset.goto]; world.focus(t.x, t.z, 90, false); } });
+    return;
+  }
+  const mineUnlocked = mine.filter(({ t }) => unlocks[t.id]).length;
+  modal(`<div class="logo" aria-hidden="true">${icon(sp)}</div>
+    <h2>${esc(sp)}</h2>
+    <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">⭐ 主角樹 No.${esc(feat.no)}</span>` : ""}</div>
+    ${feat ? `<p>${esc(feat.desc)}</p><p class="muted tiny">季節：${esc(feat.season)}</p>` : ""}
+    <dl class="facts"><dt>全校</dt><dd>${spCount[sp]} 棵</dd><dt>你解鎖了</dt><dd>${mineUnlocked} 棵</dd><dt>最近一棵</dt><dd>${esc(whereText(nearest.x, nearest.z))}</dd></dl>
+    <div class="row-btns"><button class="btn" data-close type="button">關閉</button><button class="btn primary" data-goto="${esc(nearest.id)}" type="button">在地圖上看</button></div>`,
+    (e, close) => { const b = e.target.closest("[data-goto]"); if (b) { close(); go("map"); const t = treeById[b.dataset.goto]; world.focus(t.x, t.z, 90, false); } });
+}
+
+/* ================= 我的 ================= */
+function renderMe() {
+  const el = $("#tab-me");
+  const sim = store.get("dev.sim");
+  const q = store.get("quality", 1);
+  const nFeat = FEATURED.filter((f) => unlocks[f.id]).length;
+  el.innerHTML = `<div class="page-inner">
+    <h1>我的</h1>
+    <div class="card level"><span class="logo" style="font-size:36px">🧑</span>
+      <div class="grow"><b style="font-size:20px">${esc(player.nickname)}</b> <span class="tag">#${esc(player.tag)}</span>
+      <div class="tiny muted">加入於 ${new Date(player.createdAt).toLocaleDateString("zh-TW")}</div></div>
+      <button class="btn" data-act="rename" type="button">改暱稱</button></div>
+    <dl class="stats">
+      <div><dt>解鎖的樹</dt><dd>${Object.keys(unlocks).length}</dd></div>
+      <div><dt>認識樹種</dt><dd>${unlockedSpecies().size}</dd></div>
+      <div><dt>主角樹</dt><dd>${nFeat}/${FEATURED.length}</dd></div>
+    </dl>
+    <div class="card"><h2>恢復碼</h2>
+      <p class="tiny muted">換手機或清除瀏覽器資料時，用這組碼找回你的進度。請抄下來，不要給別人看。</p>
+      <p class="code" id="rc">••••••••</p>
+      <button class="linkbtn" data-act="showrc" type="button">顯示恢復碼</button>
+      <p class="tiny muted">原型版資料只存在這支手機上，恢復碼要等接上伺服器後才能使用。</p></div>
+    <div class="card"><h2>畫質</h2>
+      <div class="seg">${["高", "中", "低"].map((n, i) => `<button class="${q === i ? "on" : ""}" data-q="${i}" type="button">${n}</button>`).join("")}</div>
+      <p class="tiny muted">手機發燙或卡頓時改成「低」。切換後會重新載入。</p></div>
+    <div class="card"><h2>資料來源與隱私</h2>
+      <p class="tiny">樹木資料：${esc(C.source.trees)}。<br>校舍輪廓：© ${esc(C.source.map)}。<br>樹的模型大小是示意，不代表實際樹高。</p>
+      <p class="tiny muted">我們不收姓名、學號。定位只在你按「定位」時讀取，在手機上計算距離，不會上傳你的位置。</p></div>
+    <div class="card"><h2>開發者工具 <span class="mock">原型用</span></h2>
+      <p class="tiny muted">電腦上沒有 GPS，可以假裝站在某棵樹旁邊來測試定位解鎖。</p>
+      <label class="field"><span>模擬定位</span>
+        <select id="sim-tree" class="btn">
+          <option value="">關閉（用真的 GPS）</option>
+          ${FEATURED.map((f) => `<option value="${f.id}" ${sim?.tree === f.id ? "selected" : ""}>站在 No.${f.no} ${esc(short(f.sp))} 旁</option>`).join("")}
+          ${SAMPLE_OTHERS.map((t) => `<option value="${t.id}" ${sim?.tree === t.id ? "selected" : ""}>站在一般樹 ${esc(short(t.sp))}（${t.id}）旁</option>`).join("")}
+          <option value="outside" ${sim?.tree === "outside" ? "selected" : ""}>在校外</option>
+        </select></label>
+      <label class="field"><span>模擬定位誤差</span>
+        <select id="sim-acc" class="btn">${[4, 12, 30].map((a) => `<option value="${a}" ${(sim?.acc ?? 4) === a ? "selected" : ""}>${a} 公尺${a > MAX_ACC ? "（太不準）" : ""}</option>`).join("")}</select></label>
+      <details><summary class="linkbtn">QR 樹牌測試連結</summary>
+        <ul class="list">${FEATURED.map((f) => `<li><a href="#/tree/${f.id}?k=${qrKey(f.id)}">No.${f.no} ${esc(short(f.sp))}</a><span class="tag">k=${qrKey(f.id)}</span></li>`).join("")}
+        <li><a href="#/tree/${FEATURED[0].id}?k=XXXX">錯誤的驗證碼（應該失敗）</a></li></ul></details>
+      <button class="btn danger" data-act="reset" type="button">清除所有資料，重新開始</button></div>
+  </div>`;
+  el.onclick = async (e) => {
+    const qb = e.target.closest("[data-q]");
+    if (qb) { store.set("quality", +qb.dataset.q); store.set("loading", 0); location.reload(); return; }
+    const a = e.target.closest("[data-act]")?.dataset.act;
+    if (a === "showrc") { $("#rc").textContent = player.recoveryCode; e.target.remove(); }
+    if (a === "rename") renameDialog();
+    if (a === "reset" && await confirmBox("清除所有資料？", "暱稱、解鎖紀錄、隊伍都會刪掉，而且不能復原。", "清除")) { await api.resetAll(); location.reload(); }
+  };
+  el.onchange = (e) => {
+    if (e.target.id === "sim-tree" || e.target.id === "sim-acc") {
+      const tree = $("#sim-tree").value;
+      store.set("dev.sim", tree ? { tree, acc: +$("#sim-acc").value } : null);
+      toast(tree ? "已開啟模擬定位，回地圖按「定位」試試" : "已改回真的 GPS");
+    }
+  };
+}
+function renameDialog() {
+  modal(`<h2>改暱稱</h2>
+    <label class="field"><span>新暱稱</span><input id="rn" maxlength="12" value="${esc(player.nickname)}"></label>
+    <p class="err" id="rn-err"></p>
+    <div class="row-btns"><button class="btn" data-close type="button">取消</button><button class="btn primary" data-save type="button">儲存</button></div>`,
+    async (e, close) => {
+      if (!e.target.closest("[data-save]")) return;
+      try { player = await api.updateMe({ nickname: $("#rn").value }); close(); renderMe(); toast("暱稱已更新"); }
+      catch (err) { $("#rn-err").textContent = err.message; }
+    });
+}
+
+/* ================= 隊伍 ================= */
+async function renderTeam() {
+  const el = $("#tab-team");
+  team = await api.getMyTeam();
+  if (!team) {
+    el.innerHTML = `<div class="page-inner">
+      <h1>隊伍</h1>
+      <p class="muted">和同學組隊，一起把校園的樹找齊。每隊最多 5 人。</p>
+      <div class="card"><h2>建立隊伍</h2>
+        <label class="field"><span>隊名</span><input id="tn" maxlength="10" placeholder="2～10 個字"></label>
+        <p class="err" id="tn-err"></p>
+        <button class="btn primary big" data-act="create" type="button">建立</button></div>
+      <div class="card"><h2>用邀請碼加入</h2>
+        <label class="field"><span>邀請碼</span><input id="tc" maxlength="6" placeholder="6 碼，例如 DEMO01" style="text-transform:uppercase;font-family:var(--font-num);letter-spacing:.15em"></label>
+        <p class="err" id="tc-err"></p>
+        <button class="btn big" data-act="join" type="button">加入</button>
+        <p class="tiny muted">原型版沒有伺服器，只能加入示範隊伍 <b>DEMO01</b>。</p></div>
+    </div>`;
+    el.onclick = async (e) => {
+      const a = e.target.closest("[data-act]")?.dataset.act;
+      try {
+        if (a === "create") { await api.createTeam($("#tn").value); renderTeam(); toast("隊伍建立好了，把邀請碼給同學吧"); }
+        if (a === "join") { await api.joinTeam($("#tc").value); renderTeam(); toast("加入隊伍了！"); }
+      } catch (err) { $(a === "create" ? "#tn-err" : "#tc-err").textContent = err.message; }
+    };
+    return;
+  }
+  const mine = unlockedSpecies();
+  const union = new Set(mine);
+  team.members.forEach((m) => (m.species || []).forEach((s) => union.add(s)));
+  el.innerHTML = `<div class="page-inner">
+    <h1>${esc(team.name)}${team.mock ? `<span class="mock">示範隊伍</span>` : ""}</h1>
+    <div class="card"><h2>邀請碼</h2><p class="code">${esc(team.code)}</p>
+      <p class="tiny muted">同學在「隊伍」分頁輸入這組碼就能加入。目前 ${team.members.length} / ${team.settings.maxMembers} 人。</p></div>
+    <div class="card"><h2>隊伍圖鑑</h2>
+      <div class="level"><span class="lv">${union.size}</span><div class="grow"><b>/ ${SPECIES.length} 種</b><div class="progress"><i style="width:${(union.size / SPECIES.length) * 100}%"></i></div></div></div>
+      <p class="tiny muted">全隊認識的樹種合起來算。你貢獻了 ${mine.size} 種。</p></div>
+    <div class="card"><h2>成員</h2><ul class="list">${team.members.map((m) => `
+      <li><span>${m.id === team.ownerId ? "👑" : "🧑"}</span>
+        <span class="grow"><b>${esc(m.nickname)}</b> <span class="tag">#${esc(m.tag)}</span>${m.self ? "（你）" : ""}${m.mock ? `<span class="mock">示範</span>` : ""}
+        <div class="tiny muted">認識 ${m.self ? mine.size : (m.species || []).length} 種</div></span>
+        ${m.self ? "" : `<button class="linkbtn" data-report="${esc(m.id)}" data-name="${esc(m.nickname)}" type="button">檢舉暱稱</button>`}</li>`).join("")}</ul></div>
+    <div class="card"><h2>隊伍任務</h2><p class="muted tiny">規劃中。之後會在這裡放全隊一起完成的目標。</p></div>
+    <button class="btn danger" data-act="leave" type="button">退出隊伍</button>
+  </div>`;
+  el.onclick = async (e) => {
+    const r = e.target.closest("[data-report]");
+    if (r && await confirmBox(`檢舉「${r.dataset.name}」？`, "老師會收到通知，確認暱稱不適當後會請對方改名。", "檢舉")) {
+      await api.reportNickname(r.dataset.report, "nickname");
+      toast("已送出檢舉，謝謝你");
+    }
+    if (e.target.closest("[data-act]")?.dataset.act === "leave" && await confirmBox("退出隊伍？", "你的解鎖紀錄會保留，但不會再算進這個隊伍。", "退出")) {
+      await api.leaveTeam();
+      renderTeam();
+    }
+  };
+}
+
+/* ================= 第一次進入 ================= */
+function onboard() {
+  return new Promise((resolve) => {
+    const wrap = $("#onboard"), form = $("#onboard-form"), input = $("#onboard-name"), err = $("#onboard-err");
+    wrap.hidden = false;
+    input.focus();
+    input.addEventListener("input", () => (err.textContent = ""));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = checkName(input.value);
+      if (msg) { err.textContent = msg; return; }
+      try {
+        const p = await api.createPlayer(input.value);
+        wrap.hidden = true;
+        resolve(p);
+      } catch (ex) { err.textContent = ex.message; }
+    });
+  });
+}
+
+/* ================= 啟動 ================= */
+(async () => {
+  const quality = pickQuality();
+  await say("載入 3D 引擎…", 0.2);
+  let mod;
+  try { mod = await import("./world.js"); }
+  catch (e) { console.error(e); throw new Error("3D 引擎載入失敗。請確認網路連線（校園 Wi-Fi 不穩時可以換行動網路），再重新整理。"); }
+  await say("整理校園地圖…", 0.45);
+  nav = createNav(C.boundary, C.buildings);
+  await say(`種下 ${trees.length} 棵樹…`, 0.7);
+  world = mod.createWorld($("#stage"), {
+    C, trees, featured: FEATURED, quality, reduced,
+    onTapTree: walkToTree,
+    onTapGround: walkToPoint,
+  });
+  world.renderer.domElement.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    if (quality < 2) { store.set("quality", quality + 1); location.reload(); }
+    else bootFail("手機的顯示晶片暫時撐不住，請關掉其他 App 後重新整理。");
+  });
+  setTimeout(() => store.set("loading", 0), 15000);
+
+  await say("讀取你的紀錄…", 0.9);
+  player = await api.getMe();
+  document.body.classList.remove("loading");
+  if (!player) player = await onboard();
+  unlocks = await api.getUnlocks();
+  world.setAvatar(player.avatar);
+  world.setUnlocked(unlocks);
+  const saved = store.get("pos");
+  const start = (saved && nav.walkable(saved.x, saved.z)) ? [saved.x, saved.z] : nav.nearestWalkable(0, 20);
+  world.place(start[0], start[1]);
+  refreshHud();
+
+  $("#btn-locate").addEventListener("click", locate);
+  $("#btn-me").addEventListener("click", () => world.centerOnMe());
+  $("#btn-home").addEventListener("click", () => world.home());
+  handleRoute();
+  window.__fuxing = { world, nav, treeById, walkToTree, walkToPoint }; // 測試用
+  if (!store.get("seenHint")) {
+    store.set("seenHint", 1);
+    setTimeout(() => toast("點地圖讓小人走過去，點樹看資料；兩指可以縮放", 5000), 600);
+  }
+})().catch((e) => {
+  console.error(e);
+  bootFail(e.message?.startsWith("3D") ? e.message : "啟動失敗：" + (e.message || e));
+});

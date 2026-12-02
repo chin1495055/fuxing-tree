@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2f7a4f">
+<title>復興大樹</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="loading">
+
+<!-- 載入／錯誤 -->
+<section id="boot" class="boot" aria-live="polite">
+  <div class="boot-card">
+    <div class="logo" aria-hidden="true">🌳</div>
+    <h1>復興大樹</h1>
+    <p id="boot-msg">載入中…</p>
+    <div class="bar"><i id="boot-bar"></i></div>
+    <button id="boot-retry" class="btn primary" type="button" hidden>重新整理</button>
+  </div>
+</section>
+
+<!-- 第一次進入：輸入暱稱 -->
+<section id="onboard" class="overlay" hidden>
+  <form id="onboard-form" class="sheet-card" autocomplete="off">
+    <div class="logo" aria-hidden="true">🌳</div>
+    <h1>歡迎來到復興大樹</h1>
+    <p class="muted">走遍校園，找到每一棵樹。先幫自己取個暱稱吧！</p>
+    <label class="field">
+      <span>暱稱</span>
+      <input id="onboard-name" name="nickname" maxlength="12" placeholder="2～12 個字，中英數都可以" required>
+    </label>
+    <p id="onboard-err" class="err" role="alert"></p>
+    <button class="btn primary big" type="submit">開始探索</button>
+    <p class="tiny muted">不需要填姓名、學號。暱稱會讓隊友看到，請不要用真實姓名或不雅的字。</p>
+  </form>
+</section>
+
+<main id="app" class="app">
+  <!-- 地圖 -->
+  <section id="tab-map" class="tab active" data-tab="map">
+    <div id="stage" class="stage">
+      <div class="topbar">
+        <div class="chip brand"><strong>復興大樹</strong><span id="hud-progress">0 / 51 種</span></div>
+        <span class="chip proto">原型・本機資料</span>
+      </div>
+      <div class="map-tools">
+        <button id="btn-home" class="fab small" type="button" aria-label="看全校">🗺️</button>
+        <button id="btn-me" class="fab small" type="button" aria-label="回到小人">🧍</button>
+        <button id="btn-locate" class="fab locate" type="button"><span aria-hidden="true">📍</span><b>定位</b></button>
+      </div>
+      <p class="attr">© OpenStreetMap 貢獻者・樹木：臺北市校園樹木調查清冊</p>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+    <!-- 樹的卡片（底部滑出） -->
+    <div id="sheet" class="sheet" aria-hidden="true">
+      <div class="grab" aria-hidden="true"></div>
+      <button id="sheet-close" class="sheet-x" type="button" aria-label="關閉">✕</button>
+      <div id="sheet-body"></div>
+    </div>
+  </section>
+
+  <section id="tab-avatar" class="tab page" data-tab="avatar"></section>
+  <section id="tab-dex" class="tab page" data-tab="dex"></section>
+  <section id="tab-me" class="tab page" data-tab="me"></section>
+  <section id="tab-team" class="tab page" data-tab="team"></section>
+</main>
+
+<nav class="nav" aria-label="主選單">
+  <button data-go="map" class="on" type="button"><i aria-hidden="true">🗺️</i><span>地圖</span></button>
+  <button data-go="avatar" type="button"><i aria-hidden="true">🧑</i><span>角色</span></button>
+  <button data-go="dex" type="button"><i aria-hidden="true">📖</i><span>圖鑑</span></button>
+  <button data-go="me" type="button"><i aria-hidden="true">👤</i><span>我的</span></button>
+  <button data-go="team" type="button"><i aria-hidden="true">🤝</i><span>隊伍</span></button>
+</nav>
+
+<!-- 一般對話框 -->
+<div id="modal" class="overlay" hidden>
+  <div class="sheet-card" id="modal-body" role="dialog" aria-modal="true"></div>
+</div>
+
+<script src="data/campus-data.js"></script>
+<script src="data/featured.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
