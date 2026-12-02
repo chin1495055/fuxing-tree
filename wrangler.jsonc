@@ -1,7 +1,18 @@
 {
   "name": "fuxing-tree",
+  "main": "src/index.js",
   "compatibility_date": "2026-12-01",
+  // 網頁檔案：找得到檔案就直接回傳；找不到（例如 /api/...）才交給 src/index.js
   "assets": {
-    "directory": "./public"
-  }
+    "directory": "./public",
+    "binding": "ASSETS"
+  },
+  // 資料庫：程式裡用 env.DB 存取
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fuxing-tree",
+      "database_id": "013d1693-0fb7-4baa-869c-c66ae074ac33"
+    }
+  ]
 }
