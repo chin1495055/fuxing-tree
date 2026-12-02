@@ -1,4 +1,5 @@
 {
+  // ===== 正式站（main 分支，部署指令：npx wrangler deploy）=====
   "name": "fuxing-tree",
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
@@ -14,5 +15,25 @@
       "database_name": "fuxing-tree",
       "database_id": "013d1693-0fb7-4baa-869c-c66ae074ac33"
     }
-  ]
+  ],
+
+  "env": {
+    // ===== 測試站（test 分支，部署指令：npx wrangler deploy --env test）=====
+    // 資料庫綁定不會從上面繼承，這裡一定要另外寫，而且要指向測試資料庫
+    "test": {
+      "name": "fuxing-tree-test",
+      "assets": {
+        "directory": "./public",
+        "binding": "ASSETS"
+      },
+      "vars": { "STAGE": "test" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "fuxing-tree-test",
+          "database_id": "f631f049-6e6e-4bb1-9b94-e4e2a5968d47"
+        }
+      ]
+    }
+  }
 }

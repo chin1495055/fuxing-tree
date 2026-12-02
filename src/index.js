@@ -15,7 +15,7 @@ export default {
     if (url.pathname === "/api/health") {
       try {
         const row = await env.DB.prepare("SELECT 1 AS ok").first();
-        return json({ ok: true, db: row?.ok === 1, time: new Date().toISOString() });
+        return json({ ok: true, stage: env.STAGE || "production", db: row?.ok === 1, time: new Date().toISOString() });
       } catch (err) {
         return json({ ok: false, db: false, error: String(err?.message || err) }, 500);
       }
