@@ -27,7 +27,8 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xc4e3e2, 480, 1200);
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 2500); // near 0.5：拉近到小人身邊時樹幹、牆面不會被切掉
+  // near 會跟著遠近調（近看 0.5 才不會切到樹幹；遠看調大，地面上的路、跑道才不會閃爍）；far 要涵蓋遠山與天空
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 4000);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa896, 1.15));
   const sun = new THREE.DirectionalLight(0xfff0d4, 1.8);
@@ -73,20 +74,152 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   let seed = 11;
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-  /* ---------- 地面、水 ---------- */
-  slab(C.boundary, 11, 0x9a8771, -13, 1.1);
-  slab(C.boundary, 2.4, 0xe9d7aa, -2.5, 1.07);
-  slab(C.boundary, 1.2, 0xb9d98f, -1.2, 1.03);
+  /* ---------- 校內地面 ---------- */
+  slab(C.boundary, 0.3, 0xb9d98f, -0.3);
   const AREA = { park: [0xa5cf7c, 0.12], track: [0xd98a6c, 0.24], pitch: [0x86bd5c, 0.36] };
   C.areas.forEach((a) => flat(a.poly, AREA[a.kind]?.[0] ?? 0xa5cf7c, AREA[a.kind]?.[1] ?? 0.1));
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2),
-    // 粗糙度高一點：地圖轉向太陽時，海面反光不會亮得像天空
-    new THREE.MeshStandardMaterial({ color: 0x5fb4c3, roughness: 0.8 }));
-  water.position.y = -1.6;
-  scene.add(water);
-  // 島邊淺水：兩圈越靠岸越淺的水色
-  slab(C.boundary, 0.05, 0x7cc6cf, -1.57, 1.19);
-  slab(C.boundary, 0.05, 0x9fd8d8, -1.54, 1.125);
+
+  /* ---------- 校外：真實街區（OSM）＋外圍程式產生的街廓＋遠山 ----------
+     校內全彩，校外一律淡灰米色、不加標籤，視線自然留在校園。
+     全部合成少數幾個網格：街區 1 個、外圍街廓 1 個、圍牆 1 個、遠山 3 層。 */
+  let seed2 = 97; // 校外用自己的亂數，不影響校內樹木的隨機結果
+  const rand2 = () => ((seed2 = (seed2 * 16807) % 2147483647) / 2147483647);
+  const vc = new THREE.Color();
+  const newBuf = () => ({ p: [], c: [] });
+  function tri(g, a, b, d, hex, j = 0) {
+    vc.setHex(hex); if (j) vc.offsetHSL(0, 0, j);
+    g.p.push(a[0], a[1], a[2], b[0], b[1], b[2], d[0], d[1], d[2]);
+    for (let i = 0; i < 3; i++) g.c.push(vc.r, vc.g, vc.b);
+  }
+  const openRing = (poly) => {
+    const n = poly.length;
+    return n > 2 && poly[0][0] === poly[n - 1][0] && poly[0][1] === poly[n - 1][1] ? poly.slice(0, -1) : poly;
+  };
+  function prism(g, poly, y0, y1, wall, roof, j = 0) {
+    const ring = openRing(poly);
+    ring.forEach(([x1, z1], i) => {
+      const [x2, z2] = ring[(i + 1) % ring.length];
+      tri(g, [x1, y0, z1], [x2, y0, z2], [x2, y1, z2], wall, j);
+      tri(g, [x1, y0, z1], [x2, y1, z2], [x1, y1, z1], wall, j);
+    });
+    if (roof === null) return;
+    THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), []).forEach(([a, b, d]) =>
+      tri(g, [ring[a][0], y1, ring[a][1]], [ring[b][0], y1, ring[b][1]], [ring[d][0], y1, ring[d][1]], roof, j));
+  }
+  function ribbon(g, line, w, y, hex) {
+    const r = w / 2;
+    for (let i = 0; i < line.length - 1; i++) {
+      const [x1, z1] = line[i], [x2, z2] = line[i + 1];
+      const L = Math.hypot(x2 - x1, z2 - z1) || 1, nx = (-(z2 - z1) / L) * r, nz = ((x2 - x1) / L) * r;
+      tri(g, [x1 + nx, y, z1 + nz], [x2 + nx, y, z2 + nz], [x2 - nx, y, z2 - nz], hex);
+      tri(g, [x1 + nx, y, z1 + nz], [x2 - nx, y, z2 - nz], [x1 - nx, y, z1 - nz], hex);
+    }
+    // 轉角補一個八角形，接縫才不會缺一角
+    for (let i = 1; i < line.length - 1; i++) {
+      const [x, z] = line[i];
+      for (let k = 0; k < 8; k++) {
+        const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2;
+        tri(g, [x, y, z], [x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], hex);
+      }
+    }
+  }
+  function bufMesh(g, { fog = true, rough = 0.95, basic = false } = {}) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(g.p, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(g.c, 3));
+    if (!basic) geo.computeVertexNormals();
+    const m = basic
+      ? new THREE.MeshBasicMaterial({ vertexColors: true, fog, side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: rough, fog, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geo, m);
+    scene.add(mesh);
+    return mesh;
+  }
+
+  // 校外地面：一大片淡灰綠
+  const groundOut = new THREE.Mesh(new THREE.CircleGeometry(3200, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0xc7cfbd, roughness: 1 }));
+  groundOut.position.y = -0.04;
+  groundOut.receiveShadow = !!Q.shadow;
+  scene.add(groundOut);
+
+  // OSM 範圍內：道路、溪流、周邊建築
+  const town = newBuf();
+  const ROAD_W = { primary: 12, secondary: 10, tertiary: 9, residential: 6, service: 4, pedestrian: 4 };
+  (C.roads || []).forEach(([kind, line]) => ribbon(town, line, ROAD_W[kind] || 6, 0.02, 0xb4b3ab));
+  (C.water || []).forEach(([, line]) => ribbon(town, line, 6, 0.03, 0x9dbcc0));
+  (C.context || []).forEach(([levels, poly]) => {
+    const h = levels > 0 ? levels * 3.2 : 9 + Math.floor(rand2() * 4) * 3.2; // 沒標樓層的當 3～6 層
+    const j = (rand2() - 0.5) * 0.06;
+    prism(town, poly, 0, h, 0xe2ddd3, 0xcdc6ba, j);
+  });
+  // 校園圍牆：沿校界一圈 1.8 公尺高的矮牆
+  prism(town, C.boundary, 0, 1.8, 0xd8cdb9, null);
+  const townMesh = bufMesh(town);
+  townMesh.receiveShadow = !!Q.shadow;
+
+  // OSM 範圍外：程式產生的街廓，越遠越稀疏，最後融進霧裡
+  const ob = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+  [...(C.context || []).map((c) => c[1]), ...(C.roads || []).map((r) => r[1]), C.boundary].forEach((pts) => pts.forEach(([x, z]) => {
+    ob.x0 = Math.min(ob.x0, x); ob.x1 = Math.max(ob.x1, x); ob.z0 = Math.min(ob.z0, z); ob.z1 = Math.max(ob.z1, z);
+  }));
+  const blocks = newBuf();
+  const CELL = 46;
+  for (let gx = -22; gx <= 22; gx++) {
+    for (let gz = -22; gz <= 22; gz++) {
+      const cx = gx * CELL, cz = gz * CELL, r = Math.hypot(cx, cz);
+      if (r > 1000) continue;
+      if (cx > ob.x0 - 30 && cx < ob.x1 + 30 && cz > ob.z0 - 30 && cz < ob.z1 + 30) continue; // 真實資料範圍內不放
+      if (rand2() < 0.15 + (r / 1000) * 0.35) continue;
+      const n = rand2() < 0.5 ? 1 : 2;
+      for (let k = 0; k < n; k++) {
+        const w = 12 + rand2() * 18, d = 12 + rand2() * 18;
+        const ox = (rand2() - 0.5) * (CELL - 10 - w), oz = (rand2() - 0.5) * (CELL - 10 - d);
+        const x0 = cx + ox - w / 2, z0 = cz + oz - d / 2;
+        const h = 8 + Math.floor(rand2() * (r < 500 ? 6 : 9)) * 3.2;
+        prism(blocks, [[x0, z0], [x0 + w, z0], [x0 + w, z0 + d], [x0, z0 + d]], 0, h, 0xe0dbd2, 0xccc5b9, (rand2() - 0.5) * 0.05);
+      }
+    }
+  }
+  bufMesh(blocks);
+
+  // 遠山：三層山稜剪影。北邊（-z）是陽明山方向，山最高；南邊是盆地，只留低矮丘陵。
+  // 不吃場景的霧，自己用越遠越淡、越偏藍灰的顏色做出空氣感。
+  const SKY_HORIZON = 0xdfe7e3;
+  const ridgeH = (a, layer) => {
+    const north = Math.max(0, Math.cos(a));            // a = 0 是正北
+    const ne = Math.max(0, Math.cos(a - 0.9));          // 東北再一個山頭
+    const base = 50 + 300 * Math.pow(north, 1.6) + 140 * Math.pow(ne, 3);
+    const wig = Math.sin(a * 7 + layer * 2.1) * 0.18 + Math.sin(a * 17 + layer) * 0.08 + Math.sin(a * 3.3 + layer * 5) * 0.14;
+    return base * (0.75 + layer * 0.12) * (1 + wig);
+  };
+  [[2700, 0xbfccce, 2], [2250, 0xa9bbb9, 1], [1800, 0x93aaa1, 0]].forEach(([R, hex, layer]) => {
+    const g = newBuf(), N = 120;
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
+      const h0 = ridgeH(a0, layer), h1 = ridgeH(a1, layer);
+      const p0 = [Math.sin(a0) * R, -30, -Math.cos(a0) * R], p1 = [Math.sin(a1) * R, -30, -Math.cos(a1) * R];
+      tri(g, p0, p1, [p1[0], h1, p1[2]], hex);
+      tri(g, p0, [p1[0], h1, p1[2]], [p0[0], h0, p0[2]], hex);
+    }
+    bufMesh(g, { fog: false, basic: true }).renderOrder = -1;
+  });
+
+  // 天空：上藍下淡的漸層球，跟著鏡頭走
+  const skyGeo = new THREE.SphereGeometry(3400, 24, 12);
+  {
+    const pos = skyGeo.attributes.position, cols = [], top = new THREE.Color(0x8fc0dc), hor = new THREE.Color(SKY_HORIZON);
+    for (let i = 0; i < pos.count; i++) {
+      const t = Math.max(0, pos.getY(i) / 3400);
+      vc.copy(hor).lerp(top, Math.pow(t, 0.6));
+      cols.push(vc.r, vc.g, vc.b);
+    }
+    skyGeo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  }
+  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  sky.renderOrder = -2;
+  scene.add(sky);
+  scene.fog.color.setHex(SKY_HORIZON);
 
   /* ---------- 建築 ---------- */
   const bldgLabels = [];
@@ -419,10 +552,11 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   let flashT = 0, accT = 0;
 
   /* ---------- 鏡頭 ---------- */
-  // 俯角跟著遠近自動變（學生不能自己調）：遠看約 56° 俯視全校，拉近時慢慢放平到約 17°，像站在小人身後
-  const PITCH_FAR = 0.98, PITCH_NEAR = 0.3;
+  // 俯角跟著遠近自動變（學生不能自己調）：遠看約 56° 俯視全校，拉近時慢慢放平到約 9°，像站在小人身後。
+  // 視角上下各 19°，俯角要小於 19° 才看得到地平線、遠山和天空
+  const PITCH_FAR = 0.98, PITCH_NEAR = 0.16;
   const TILT_NEAR = 8, TILT_FAR = 130;             // 這段距離之間漸變（用對數，縮放時變化比較均勻）
-  const EYE_Y = 1.1;                               // 放平時鏡頭看向胸口高度，不是腳底，地平線才會露出來
+  const EYE_Y = 1.5;                               // 放平時鏡頭看向頭頂附近，小人落在畫面下半
   const tiltOf = (d) => {
     const u = THREE.MathUtils.clamp(Math.log(d / TILT_NEAR) / Math.log(TILT_FAR / TILT_NEAR), 0, 1);
     return u * u * (3 - 2 * u);                     // 0 = 最平，1 = 俯視
@@ -464,6 +598,12 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     // 鏡頭低於樹冠高度時才需要清視線
     clearView(camera.position.x, camera.position.z, cam.tx, cam.tz, camera.position.y < 9);
     camera.lookAt(cam.tx, lookY, cam.tz);
+    const near = THREE.MathUtils.clamp(cam.d * 0.04, 0.5, 20);
+    if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
+    sky.position.copy(camera.position);
+    // 霧跟著鏡頭遠近走：校園保持清楚，外圍街廓慢慢淡掉
+    scene.fog.near = cam.d + 140;
+    scene.fog.far = cam.d + 900;
     // 腳下光圈：近看約 1 公尺寬，遠看跟著放大，螢幕上大小差不多
     marker.scale.setScalar(THREE.MathUtils.clamp(cam.d * 0.014, 0.4, 6));
     youTag.position.y = 2.3 + Math.max(0, cam.d - 40) * 0.03;
