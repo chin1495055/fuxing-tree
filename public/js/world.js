@@ -138,7 +138,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
 
   // 校外地面：一大片淡灰綠
   const groundOut = new THREE.Mesh(new THREE.CircleGeometry(3200, 48).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0xc7cfbd, roughness: 1 }));
+    new THREE.MeshStandardMaterial({ color: 0xd3d9cc, roughness: 1 }));
   groundOut.position.y = -0.04;
   groundOut.receiveShadow = !!Q.shadow;
   scene.add(groundOut);
@@ -164,10 +164,25 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const SKY_HORIZON = 0xe3e9e5;
   const MIST_D0 = 6, MIST_D1 = 70;
   const mistPoly = openRing(C.boundary).map(([x, z]) => new THREE.Vector2(x, z));
+  const timeU = { value: 0 }; // 霧、雲共用的時間（秒），在主迴圈更新
+  // 平滑雜訊（value noise ＋ 疊加），霧和雲都用它，讓形狀像真的雲霧而不是規則波紋
+  const NOISE_GLSL = `
+float nHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float nValue(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(nHash(i), nHash(i + vec2(1.0, 0.0)), u.x), mix(nHash(i + vec2(0.0, 1.0)), nHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { s += a * nValue(p); p = p * 2.03 + vec2(17.1, 9.7); a *= 0.5; }
+  return s;
+}`;
   function addMist(m) {
     m.onBeforeCompile = (s) => {
       s.uniforms.uMistPoly = { value: mistPoly };
       s.uniforms.uMistColor = { value: new THREE.Color(SKY_HORIZON) };
+      s.uniforms.uTime = timeU;
       s.vertexShader = s.vertexShader
         .replace("void main() {", "varying vec3 vMistW;\nvoid main() {")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvMistW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
@@ -175,6 +190,8 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
         .replace("void main() {", `varying vec3 vMistW;
 uniform vec2 uMistPoly[${mistPoly.length}];
 uniform vec3 uMistColor;
+uniform float uTime;
+${NOISE_GLSL}
 float mistDist(vec2 p) {
   float d = 1e9;
   for (int i = 0; i < ${mistPoly.length}; i++) {
@@ -188,9 +205,14 @@ float mistDist(vec2 p) {
 void main() {`)
         .replace("#include <fog_fragment>", `{
   vec2 q = vMistW.xz;
-  float wob = sin(q.x * 0.045 + q.y * 0.02) * 6.0 + sin(q.y * 0.07 - q.x * 0.03) * 4.0;
+  // 兩層往不同方向慢慢飄的雜訊：霧的邊緣會呼吸、流動，濃淡也一團一團的
+  float n1 = fbm(q * 0.014 + vec2(uTime * 0.012, uTime * 0.005));
+  float n2 = fbm(q * 0.035 - vec2(uTime * 0.008, -uTime * 0.011));
+  float wob = (n1 - 0.5) * 55.0 + (n2 - 0.5) * 18.0;
   float m = smoothstep(${MIST_D0.toFixed(1)}, ${MIST_D1.toFixed(1)}, mistDist(q) + max(vMistW.y, 0.0) * 0.6 + wob);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistColor, m);
+  // 霧本身也有明暗：厚的地方亮（被陽光照到的雲頂），薄的地方略帶藍灰
+  vec3 mc = uMistColor * mix(0.93, 1.05, smoothstep(0.3, 0.75, n2 * 0.6 + n1 * 0.4));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mc, m);
 }
 #include <fog_fragment>`);
     };
@@ -213,28 +235,154 @@ void main() {`)
     for (let i = 0; i < N; i++) {
       const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
       const h0 = ridgeH(a0, layer), h1 = ridgeH(a1, layer);
-      const p0 = [Math.sin(a0) * R, -30, -Math.cos(a0) * R], p1 = [Math.sin(a1) * R, -30, -Math.cos(a1) * R];
-      tri(g, p0, p1, [p1[0], h1, p1[2]], hex);
-      tri(g, p0, [p1[0], h1, p1[2]], [p0[0], h0, p0[2]], hex);
+      const x0 = Math.sin(a0) * R, z0 = -Math.cos(a0) * R, x1 = Math.sin(a1) * R, z1 = -Math.cos(a1) * R;
+      // 山腳是霧的顏色、往上才漸漸變成山色：山像從霧海裡浮出來
+      const top = new THREE.Color(hex), foot = new THREE.Color(SKY_HORIZON);
+      g.p.push(x0, -30, z0, x1, -30, z1, x1, h1, z1, x0, -30, z0, x1, h1, z1, x0, h0, z0);
+      [foot, foot, top, foot, top, top].forEach((c) => g.c.push(c.r, c.g, c.b));
     }
     bufMesh(g, { fog: false, basic: true }).renderOrder = -1;
   });
 
-  // 天空：上藍下淡的漸層球，跟著鏡頭走
-  const skyGeo = new THREE.SphereGeometry(3400, 24, 12);
-  {
-    const pos = skyGeo.attributes.position, cols = [], top = new THREE.Color(0x8fc0dc), hor = new THREE.Color(SKY_HORIZON);
-    for (let i = 0; i < pos.count; i++) {
-      const t = Math.max(0, pos.getY(i) / 3400);
-      vc.copy(hor).lerp(top, Math.pow(t, 0.6));
-      cols.push(vc.r, vc.g, vc.b);
-    }
-    skyGeo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+  // 天空：上藍下淡的漸層＋會慢慢飄的雲層＋太陽光暈，全部在一個球的 shader 裡算（一次繪製、不用貼圖）
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(3400, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: {
+      uTime: timeU,
+      uTop: { value: new THREE.Color(0x7fb5d8) },
+      uHorizon: { value: new THREE.Color(SKY_HORIZON) },
+      uSun: { value: sun.position.clone().normalize() },
+    },
+    vertexShader: `varying vec3 vDir;
+void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 vDir;
+uniform float uTime; uniform vec3 uTop, uHorizon, uSun;
+${NOISE_GLSL}
+void main() {
+  vec3 d = normalize(vDir);
+  float h = max(d.y, 0.0);
+  vec3 col = mix(uHorizon, uTop, pow(h, 0.55));
+  float sd = max(dot(d, uSun), 0.0);
+  col += vec3(1.0, 0.93, 0.8) * (pow(sd, 8.0) * 0.18 + pow(sd, 200.0) * 0.6);   // 太陽周圍的暖色光暈
+  if (d.y > 0.0) {
+    // 把視線投影到一層高空雲上：越靠地平線雲越扁、越密，有透視感
+    vec2 uv = d.xz / (d.y + 0.08) * 0.9;
+    vec2 wind = vec2(uTime * 0.006, uTime * 0.0025);
+    float c = fbm(uv * 1.3 + wind) * 0.65 + fbm(uv * 3.1 - wind * 1.7) * 0.35;
+    float cover = smoothstep(0.48, 0.72, c);
+    float shade = smoothstep(0.5, 0.85, c);                         // 雲厚的地方底部略暗
+    vec3 cloud = mix(vec3(1.0, 0.99, 0.97), vec3(0.80, 0.84, 0.88), shade * 0.7);
+    cloud += vec3(1.0, 0.9, 0.75) * pow(sd, 6.0) * 0.25;           // 靠近太陽的雲邊被照亮
+    float fade = smoothstep(0.0, 0.18, d.y);                       // 地平線附近融進霧裡
+    col = mix(col, cloud, cover * fade * 0.92);
   }
-  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`,
+  }));
   sky.renderOrder = -2;
   scene.add(sky);
   scene.fog.color.setHex(SKY_HORIZON);
+
+  /* 低空霧團：圍牆外一圈柔軟的霧團，繞著校園慢慢漂、忽濃忽淡。
+     全部用同一個 InstancedMesh（一次繪製），面向鏡頭的方片＋程式畫出的霧團貼圖。 */
+  const puffTex = (() => {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 128;
+    const g = cv.getContext("2d");
+    let s3 = 5;
+    const r3 = () => ((s3 = (s3 * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 26; i++) {
+      // 很多個柔邊圓疊成一團，偏下方的扁一點，像貼地的霧
+      const x = 64 + (r3() - 0.5) * 70, y = 70 + (r3() - 0.5) * 34, r = 16 + r3() * 26;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, "rgba(255,255,255,0.32)");
+      gr.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 128, 128);
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  // 圍牆在各個方向離中心多遠：用來讓霧團沿著校園外圍漂，不會飄進校園
+  const RB_N = 72, rimR = new Float32Array(RB_N);
+  for (let i = 0; i < RB_N; i++) {
+    const a = (i / RB_N) * Math.PI * 2, dx = Math.sin(a), dz = -Math.cos(a);
+    let best = 0;
+    mistPoly.forEach((p, k) => {
+      const q = mistPoly[(k + 1) % mistPoly.length];
+      // 射線 (0,0)+t(dx,dz) 與線段 p→q 的交點
+      const ex = q.x - p.x, ez = q.y - p.y, den = dx * ez - dz * ex;
+      if (Math.abs(den) < 1e-9) return;
+      const t = (p.x * ez - p.y * ex) / den, u = (p.x * dz - p.y * dx) / den;
+      if (t > 0 && u >= 0 && u <= 1) best = Math.max(best, t);
+    });
+    rimR[i] = best || 130;
+  }
+  const rimAt = (a) => {
+    const f = ((a / (Math.PI * 2)) % 1 + 1) % 1 * RB_N, i = Math.floor(f) % RB_N;
+    return rimR[i] + (rimR[(i + 1) % RB_N] - rimR[i]) * (f - Math.floor(f));
+  };
+  const PUFFS = quality < 2 ? 42 : 22;
+  const puffs = [];
+  for (let i = 0; i < PUFFS; i++) {
+    puffs.push({
+      a: (i / PUFFS) * Math.PI * 2 + rand2() * 0.2,
+      off: 28 + rand2() * 70,                  // 在圍牆外多遠（霧團半寬大約 20～40 m，不會蓋進校園太多）
+      size: 40 + rand2() * 45,
+      y: 6 + rand2() * 26,
+      spd: (0.004 + rand2() * 0.006) * (rand2() < 0.8 ? 1 : -1), // 大多順著同一個風向
+      ph: rand2() * 6.28,
+    });
+  }
+  const puffAlpha = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS), 1);
+  const puffGeo = new THREE.PlaneGeometry(1, 0.6);
+  puffGeo.setAttribute("aAlpha", puffAlpha);
+  const puffMesh = new THREE.InstancedMesh(puffGeo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uMap: { value: puffTex }, uTint: { value: new THREE.Color(SKY_HORIZON) } },
+    vertexShader: `attribute float aAlpha;
+varying vec2 vUv; varying float vA;
+void main() {
+  vec3 c = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  float s = length(instanceMatrix[0].xyz);
+  vec4 mv = modelViewMatrix * vec4(c, 1.0);
+  mv.xy += position.xy * s;                         // 永遠面向鏡頭
+  vUv = uv;
+  // 鏡頭太靠近時淡掉，免得整個畫面被一團白蓋住
+  vA = aAlpha * smoothstep(12.0, 45.0, -mv.z);
+  gl_Position = projectionMatrix * mv;
+}`,
+    fragmentShader: `uniform sampler2D uMap; uniform vec3 uTint;
+varying vec2 vUv; varying float vA;
+void main() {
+  float a = texture2D(uMap, vUv).a * vA;
+  if (a < 0.01) discard;
+  vec3 col = mix(uTint * 0.97, vec3(1.0), vUv.y);     // 上緣被陽光照亮，下緣略灰
+  gl_FragColor = vec4(col, a);
+  #include <colorspace_fragment>
+}`,
+  }), PUFFS);
+  puffMesh.frustumCulled = false;
+  puffMesh.renderOrder = 2;
+  scene.add(puffMesh);
+  const puffM = new THREE.Matrix4();
+  function updatePuffs(t, dt) {
+    for (let i = 0; i < PUFFS; i++) {
+      const p = puffs[i];
+      p.a += p.spd * dt;
+      const r = rimAt(p.a) + p.off;
+      const k = 0.5 + 0.5 * Math.sin(t * 0.07 + p.ph);           // 忽濃忽淡
+      const s = p.size * (0.85 + 0.3 * k);
+      puffM.makeScale(s, s, s).setPosition(Math.sin(p.a) * r, p.y + s * 0.12, -Math.cos(p.a) * r);
+      puffMesh.setMatrixAt(i, puffM);
+      puffAlpha.array[i] = 0.45 + 0.5 * k;
+    }
+    puffMesh.instanceMatrix.needsUpdate = true;
+    puffAlpha.needsUpdate = true;
+  }
+  updatePuffs(0, 0);
 
   /* ---------- 建築 ---------- */
   const bldgLabels = [];
@@ -824,6 +972,10 @@ void main() {`)
     raf = 0;
     if (!active) return;
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    // 霧和雲：偏好減少動態的使用者，讓它們幾乎靜止
+    const tw = reduced ? 0 : t;
+    timeU.value = tw;
+    if (!reduced) updatePuffs(tw, dt);
 
     // 走路
     if (me.path) {
