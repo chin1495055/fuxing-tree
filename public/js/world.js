@@ -27,7 +27,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xc4e3e2, 480, 1200);
-  const camera = new THREE.PerspectiveCamera(38, 1, 1, 2500);
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 2500); // near 0.5：拉近到小人身邊時樹幹、牆面不會被切掉
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa896, 1.15));
   const sun = new THREE.DirectionalLight(0xfff0d4, 1.8);
@@ -168,6 +168,14 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     }
     return best;
   }
+  // 點 (x, y, z) 是否在某棟建築裡面（多留 0.6 公尺，鏡頭不要貼著牆）
+  function inBuilding(x, y, z) {
+    for (const b of C.buildings) {
+      if (y > b.h + 0.6) continue;
+      if (insidePoly(x, z, b.poly)) return true;
+    }
+    return false;
+  }
   // 回傳 0.4～1 的縮放：crownR 是模型原本的樹冠半徑（公尺）
   const fitScale = (x, z, crownR) => Math.max(0.4, Math.min(1, (wallDistance(x, z) + 0.3) / crownR));
 
@@ -195,6 +203,30 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     crowns.setColorAt(i, col);
   });
   [trunks, crowns].forEach((m) => { m.castShadow = m.receiveShadow = !!Q.shadow; scene.add(m); });
+
+  // 近看時，擋在鏡頭和小人中間的樹冠先藏起來（只藏樹冠，樹幹留著）
+  const crownMats = others.map((_, i) => { const m4 = new THREE.Matrix4(); crowns.getMatrixAt(i, m4); return m4; });
+  const crownHidden = new Uint8Array(others.length);
+  const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+  function clearView(ax, az, bx, bz, near) {
+    const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+    let changed = false;
+    for (let i = 0; i < others.length; i++) {
+      let hide = 0;
+      if (near) {
+        const t = others[i];
+        const u = Math.max(0, Math.min(1, ((t.x - ax) * dx + (t.z - az) * dz) / L));
+        // u < 0.95：小人身後的樹不用藏
+        if (u < 0.95 && Math.hypot(t.x - ax - dx * u, t.z - az - dz * u) < 3.2) hide = 1;
+      }
+      if (hide !== crownHidden[i]) {
+        crownHidden[i] = hide;
+        crowns.setMatrixAt(i, hide ? ZERO : crownMats[i]);
+        changed = true;
+      }
+    }
+    if (changed) crowns.instanceMatrix.needsUpdate = true;
+  }
 
   // 已解鎖的一般樹：頭上一片小葉子標記
   const leafGeo = new THREE.OctahedronGeometry(0.9, 0).scale(1, 0.45, 1);
@@ -337,7 +369,10 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   part(new THREE.SphereGeometry(0.07, 6, 6), eyeMat, -0.18, 2.5, -0.47);
   part(new THREE.SphereGeometry(0.07, 6, 6), eyeMat, 0.18, 2.5, -0.47);
   A.hat = new THREE.Group(); A.hat.position.y = 2.82; body.add(A.hat);
-  avatar.scale.setScalar(2.4);                     // 放大一點，從空中才看得到
+  // 真人比例：模型含帽子約 3.1 單位高 → 縮成約 1.7 公尺。
+  // 從高處看時人會很小，靠腳下光圈（隨遠近放大）和「你」標籤讓學生找得到自己。
+  const AV_SCALE = 0.55;
+  avatar.scale.setScalar(AV_SCALE);
   const marker = new THREE.Mesh(new THREE.RingGeometry(1.4, 2.1, 32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0x2f7a4f, transparent: true, opacity: 0.8, depthWrite: false }));
   marker.position.y = 0.25;
@@ -368,8 +403,9 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const me = { x: 0, z: 0, heading: 0, path: null, onArrive: null, walkT: 0 };
   function placeAvatar() {
     avatar.position.set(me.x, 0, me.z);
-    marker.position.set(me.x, 0.25, me.z);
-    youTag.position.set(me.x, 8.6, me.z);
+    marker.position.set(me.x, 0.12, me.z);
+    // 「你」標籤：近看時在頭頂上方，遠看時抬高一點，避免被樹冠擋住
+    youTag.position.set(me.x, 2.3 + Math.max(0, cam.d - 40) * 0.03, me.z);
   }
 
   /* ---------- 定位光圈、瞬移特效 ---------- */
@@ -383,13 +419,20 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   let flashT = 0, accT = 0;
 
   /* ---------- 鏡頭 ---------- */
-  const PITCH = 0.98; // 俯角（弧度，約 56°）
+  // 俯角跟著遠近自動變（學生不能自己調）：遠看約 56° 俯視全校，拉近時慢慢放平到約 17°，像站在小人身後
+  const PITCH_FAR = 0.98, PITCH_NEAR = 0.3;
+  const TILT_NEAR = 8, TILT_FAR = 130;             // 這段距離之間漸變（用對數，縮放時變化比較均勻）
+  const EYE_Y = 1.1;                               // 放平時鏡頭看向胸口高度，不是腳底，地平線才會露出來
+  const tiltOf = (d) => {
+    const u = THREE.MathUtils.clamp(Math.log(d / TILT_NEAR) / Math.log(TILT_FAR / TILT_NEAR), 0, 1);
+    return u * u * (3 - 2 * u);                     // 0 = 最平，1 = 俯視
+  };
   // yaw：鏡頭繞目標點水平旋轉的角度（0 = 正北朝上）
   const cam = { tx: 0, tz: 10, d: 300, yaw: 0, goal: null, follow: false };
   const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const bx = C.boundary.map((p) => p[0]), bz = C.boundary.map((p) => p[1]);
   const lim = { x0: Math.min(...bx) - 30, x1: Math.max(...bx) + 30, z0: Math.min(...bz) - 30, z1: Math.max(...bz) + 30 };
-  const D_MIN = 22, D_MAX = 460;
+  const D_MIN = 7, D_MAX = 460;
   function homeDistance() {
     const aspect = stage.clientWidth / Math.max(stage.clientHeight, 1);
     const vHalf = THREE.MathUtils.degToRad(camera.fov / 2);
@@ -401,15 +444,44 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     cam.tz = THREE.MathUtils.clamp(cam.tz, lim.z0, lim.z1);
     cam.d = THREE.MathUtils.clamp(cam.d, D_MIN, D_MAX);
     cam.yaw = wrapAngle(cam.yaw);
-    const h = Math.cos(PITCH) * cam.d;
-    camera.position.set(cam.tx + Math.sin(cam.yaw) * h, Math.sin(PITCH) * cam.d, cam.tz + Math.cos(cam.yaw) * h);
-    camera.lookAt(cam.tx, 0, cam.tz);
+    const k = tiltOf(cam.d);
+    let pitch = PITCH_NEAR + (PITCH_FAR - PITCH_NEAR) * k;
+    const lookY = EYE_Y * (1 - k);
+    // 視線被校舍擋住：鏡頭往上抬，越過屋頂看下來
+    if (cam.d < 160) for (let n = 0; n < 10 && sightBlocked(pitch, lookY); n++) pitch = Math.min(1.35, pitch + 0.08);
+    // 抬高／放低要慢慢來，不要一下跳過去
+    const now = performance.now();
+    const step = Math.min(0.05, (now - pitchT) / 1000);
+    pitchT = now;
+    pitchGoal = pitch;
+    pitchNow = pitchNow === null ? pitch : pitchNow + (pitch - pitchNow) * (1 - Math.exp(-step * 8));
+    pitch = pitchNow;
+    // 鏡頭放低時可能鑽進校舍：沿視線往小人方向拉近，直到不在建築裡（只影響畫面，不改 cam.d）
+    let de = cam.d;
+    const sx = Math.sin(cam.yaw) * Math.cos(pitch), sz = Math.cos(cam.yaw) * Math.cos(pitch), sy = Math.sin(pitch);
+    if (cam.d < 80) while (de > 2.5 && inBuilding(cam.tx + sx * de, lookY + sy * de, cam.tz + sz * de)) de *= 0.88;
+    camera.position.set(cam.tx + sx * de, lookY + sy * de, cam.tz + sz * de);
+    // 鏡頭低於樹冠高度時才需要清視線
+    clearView(camera.position.x, camera.position.z, cam.tx, cam.tz, camera.position.y < 9);
+    camera.lookAt(cam.tx, lookY, cam.tz);
+    // 腳下光圈：近看約 1 公尺寬，遠看跟著放大，螢幕上大小差不多
+    marker.scale.setScalar(THREE.MathUtils.clamp(cam.d * 0.014, 0.4, 6));
+    youTag.position.y = 2.3 + Math.max(0, cam.d - 40) * 0.03;
     const far = cam.d > 230;
     if (far !== lastFar) { lastFar = far; bldgLabels.forEach((el) => el.classList.toggle("hide", far)); }
     stage.classList.toggle("far", cam.d > 330);
     if (cam.yaw !== lastYaw) { lastYaw = cam.yaw; onView?.({ yaw: cam.yaw }); }
   }
-  let lastFar = null, lastYaw = null;
+  let lastFar = null, lastYaw = null, pitchNow = null, pitchGoal = 0, pitchT = 0;
+  // 從目標點往鏡頭方向取樣，看中間有沒有校舍（最靠近小人的 15% 不算，避免小人貼牆時一直判定被擋）
+  function sightBlocked(pitch, lookY) {
+    const cx = Math.sin(cam.yaw) * Math.cos(pitch), cz = Math.cos(cam.yaw) * Math.cos(pitch), cy = Math.sin(pitch);
+    for (let i = 3; i <= 20; i++) {
+      const s = (cam.d * i) / 20;
+      if (inBuilding(cam.tx + cx * s, lookY + cy * s, cam.tz + cz * s)) return true;
+    }
+    return false;
+  }
   function focus(x, z, d = null, instant = reduced, yaw = cam.yaw) {
     const goal = { tx: x, tz: z, d: d ?? cam.d, yaw };
     if (instant) { Object.assign(cam, goal); cam.goal = null; applyCam(); }
@@ -472,7 +544,13 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     const pts = [...pointers.values()];
     if (gesture.kind === "pan" && pts.length === 1 && gesture.anchor) {
       const p = groundAt(pts[0].x, pts[0].y);
-      if (p) { cam.tx += gesture.anchor.x - p.x; cam.tz += gesture.anchor.z - p.z; cam.follow = false; applyCam(); }
+      if (p) {
+        // 鏡頭放平時，手指在地平線附近一動，地面點會差很遠：每次最多移動鏡頭距離的一半
+        let dx = gesture.anchor.x - p.x, dz = gesture.anchor.z - p.z;
+        const m = Math.hypot(dx, dz), cap = cam.d * 0.5;
+        if (m > cap) { dx *= cap / m; dz *= cap / m; }
+        cam.tx += dx; cam.tz += dz; cam.follow = false; applyCam();
+      }
     } else if (gesture.kind === "turn" && pts.length === 1) {
       cam.yaw = gesture.yaw0 - ((pts[0].x - gesture.x0) / Math.max(el.clientWidth, 1)) * Math.PI * 1.5;
       applyCam();
@@ -528,7 +606,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   }
 
   /* ---------- 移動 ---------- */
-  const SPEED = 11; // 公尺／秒（遊戲感，比真實走路快）
+  const SPEED = 7; // 公尺／秒（小跑步；真人比例下 11 看起來像衝刺）
   function walk(path, onArrive) {
     me.path = path && path.length ? path.map((p) => [...p]) : null;
     me.onArrive = onArrive || null;
@@ -602,7 +680,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
         if (d <= step) { me.x = nx; me.z = nz; step -= d; me.path.shift(); }
         else { me.x += (dx / d) * step; me.z += (dz / d) * step; step = 0; }
       }
-      me.walkT += dt * 9;
+      me.walkT += dt * 13; // 腿變短，步伐要快一點才不會像在滑
       if (!me.path.length) { me.path = null; const cb = me.onArrive; me.onArrive = null; cb?.(); }
       if (cam.follow) { cam.tx += (me.x - cam.tx) * Math.min(1, dt * 3); cam.tz += (me.z - cam.tz) * Math.min(1, dt * 3); applyCam(); }
     }
@@ -653,7 +731,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
         cam.goal = null;
       }
       applyCam();
-    }
+    } else if (Math.abs(pitchGoal - pitchNow) > 0.002) applyCam(); // 鏡頭還在慢慢抬高／放低
 
     renderer.render(scene, camera);
     labelRenderer.render(scene, camera);
