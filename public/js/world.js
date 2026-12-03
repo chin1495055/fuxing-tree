@@ -158,42 +158,57 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const townMesh = bufMesh(town);
   townMesh.receiveShadow = !!Q.shadow;
 
-  // OSM 範圍外：程式產生的街廓，越遠越稀疏，最後融進霧裡
-  const ob = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
-  [...(C.context || []).map((c) => c[1]), ...(C.roads || []).map((r) => r[1]), C.boundary].forEach((pts) => pts.forEach(([x, z]) => {
-    ob.x0 = Math.min(ob.x0, x); ob.x1 = Math.max(ob.x1, x); ob.z0 = Math.min(ob.z0, z); ob.z1 = Math.max(ob.z1, z);
-  }));
-  const blocks = newBuf();
-  const CELL = 46;
-  for (let gx = -22; gx <= 22; gx++) {
-    for (let gz = -22; gz <= 22; gz++) {
-      const cx = gx * CELL, cz = gz * CELL, r = Math.hypot(cx, cz);
-      if (r > 1000) continue;
-      if (cx > ob.x0 - 30 && cx < ob.x1 + 30 && cz > ob.z0 - 30 && cz < ob.z1 + 30) continue; // 真實資料範圍內不放
-      if (rand2() < 0.15 + (r / 1000) * 0.35) continue;
-      const n = rand2() < 0.5 ? 1 : 2;
-      for (let k = 0; k < n; k++) {
-        const w = 12 + rand2() * 18, d = 12 + rand2() * 18;
-        const ox = (rand2() - 0.5) * (CELL - 10 - w), oz = (rand2() - 0.5) * (CELL - 10 - d);
-        const x0 = cx + ox - w / 2, z0 = cz + oz - d / 2;
-        const h = 8 + Math.floor(rand2() * (r < 500 ? 6 : 9)) * 3.2;
-        prism(blocks, [[x0, z0], [x0 + w, z0], [x0 + w, z0 + d], [x0, z0 + d]], 0, h, 0xe0dbd2, 0xccc5b9, (rand2() - 0.5) * 0.05);
-      }
-    }
+  /* 圍牆外的霧：依「離圍牆多遠」決定多濃（不是離鏡頭多遠），
+     所以不管從哪個角度看，校園外都像被一圈霧包住。
+     圍牆外 MIST_D0 公尺內還隱約看得到街道，到 MIST_D1 公尺完全看不見；邊緣用正弦波打亂，不會是一條死板的線。 */
+  const SKY_HORIZON = 0xe3e9e5;
+  const MIST_D0 = 6, MIST_D1 = 70;
+  const mistPoly = openRing(C.boundary).map(([x, z]) => new THREE.Vector2(x, z));
+  function addMist(m) {
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uMistPoly = { value: mistPoly };
+      s.uniforms.uMistColor = { value: new THREE.Color(SKY_HORIZON) };
+      s.vertexShader = s.vertexShader
+        .replace("void main() {", "varying vec3 vMistW;\nvoid main() {")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvMistW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      s.fragmentShader = s.fragmentShader
+        .replace("void main() {", `varying vec3 vMistW;
+uniform vec2 uMistPoly[${mistPoly.length}];
+uniform vec3 uMistColor;
+float mistDist(vec2 p) {
+  float d = 1e9;
+  for (int i = 0; i < ${mistPoly.length}; i++) {
+    vec2 a = uMistPoly[i], b = uMistPoly[i == ${mistPoly.length - 1} ? 0 : i + 1];
+    vec2 ab = b - a;
+    float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+    d = min(d, length(p - a - ab * t));
   }
-  bufMesh(blocks);
+  return d;
+}
+void main() {`)
+        .replace("#include <fog_fragment>", `{
+  vec2 q = vMistW.xz;
+  float wob = sin(q.x * 0.045 + q.y * 0.02) * 6.0 + sin(q.y * 0.07 - q.x * 0.03) * 4.0;
+  float m = smoothstep(${MIST_D0.toFixed(1)}, ${MIST_D1.toFixed(1)}, mistDist(q) + max(vMistW.y, 0.0) * 0.6 + wob);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistColor, m);
+}
+#include <fog_fragment>`);
+    };
+    return m;
+  }
+  addMist(groundOut.material);
+  addMist(townMesh.material);
 
-  // 遠山：三層山稜剪影。北邊（-z）是陽明山方向，山最高；南邊是盆地，只留低矮丘陵。
+  // 遠山：三層山稜剪影，從霧上方露出來。北邊（-z）是陽明山方向，山最高；南邊是盆地，只留低矮丘陵。
   // 不吃場景的霧，自己用越遠越淡、越偏藍灰的顏色做出空氣感。
-  const SKY_HORIZON = 0xdfe7e3;
   const ridgeH = (a, layer) => {
     const north = Math.max(0, Math.cos(a));            // a = 0 是正北
     const ne = Math.max(0, Math.cos(a - 0.9));          // 東北再一個山頭
-    const base = 50 + 300 * Math.pow(north, 1.6) + 140 * Math.pow(ne, 3);
+    const base = 35 + 170 * Math.pow(north, 1.6) + 80 * Math.pow(ne, 3);
     const wig = Math.sin(a * 7 + layer * 2.1) * 0.18 + Math.sin(a * 17 + layer) * 0.08 + Math.sin(a * 3.3 + layer * 5) * 0.14;
     return base * (0.75 + layer * 0.12) * (1 + wig);
   };
-  [[2700, 0xbfccce, 2], [2250, 0xa9bbb9, 1], [1800, 0x93aaa1, 0]].forEach(([R, hex, layer]) => {
+  [[2700, 0xd5dddc, 2], [2250, 0xc9d3d1, 1], [1800, 0xbcc8c3, 0]].forEach(([R, hex, layer]) => {
     const g = newBuf(), N = 120;
     for (let i = 0; i < N; i++) {
       const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
