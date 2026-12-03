@@ -1,6 +1,6 @@
 // 復興大樹 原型：畫面流程、五個分頁、解鎖
 import { store } from "./store.js";
-import { api, qrKey } from "./api.js";
+import { api } from "./api.js";
 import { checkName } from "./moderation.js";
 import { createNav } from "./path.js";
 import { readPosition, canUnlock, MAX_ACC } from "./geo.js";
@@ -81,6 +81,7 @@ const badge = (o) => `<span class="badge ${esc(o)}">${esc(o)}</span>`;
 
 /* ================= 狀態 ================= */
 let world = null, nav = null, player = null, unlocks = {}, team = null;
+let stage = "production"; // local（本機預覽）／test（測試站）／production（正式站）；開發者工具只在非正式站顯示
 const unlockedSpecies = () => new Set(Object.keys(unlocks).map((id) => treeById[id]?.sp).filter(Boolean));
 
 /* ================= 小工具 ================= */
@@ -190,7 +191,9 @@ function walkToPoint(x, z) {
 /* ================= 解鎖 ================= */
 async function doUnlock(id, method, key) {
   const before = unlockedSpecies();
-  const res = await api.unlock(id, method, key);
+  let res;
+  try { res = await api.unlock(id, method, key, treeById[id].sp); }
+  catch (err) { toast(err.message, 4000); openSheet(id); return; }
   unlocks = await api.getUnlocks();
   world.setUnlocked(unlocks);
   refreshHud();
@@ -386,16 +389,20 @@ function renderMe() {
     </dl>
     <div class="card"><h2>恢復碼</h2>
       <p class="tiny muted">換手機或清除瀏覽器資料時，用這組碼找回你的進度。請抄下來，不要給別人看。</p>
-      <p class="code" id="rc">••••••••</p>
-      <button class="linkbtn" data-act="showrc" type="button">顯示恢復碼</button>
-      <p class="tiny muted">原型版資料只存在這支手機上，恢復碼要等接上伺服器後才能使用。</p></div>
+      ${player.recoveryCode
+        ? `<p class="code" id="rc">••••••••</p><button class="linkbtn" data-act="showrc" type="button">顯示恢復碼</button>`
+        : `<p class="tiny">這支手機沒有存到恢復碼。如果你之前有抄下來，那組碼仍然有效。</p>`}
+      <p class="tiny muted">在新手機第一次打開時，點「我有恢復碼」輸入這組碼。用恢復碼登入後，舊手機會自動登出。</p></div>
     <div class="card"><h2>畫質</h2>
       <div class="seg">${["高", "中", "低"].map((n, i) => `<button class="${q === i ? "on" : ""}" data-q="${i}" type="button">${n}</button>`).join("")}</div>
       <p class="tiny muted">手機發燙或卡頓時改成「低」。切換後會重新載入。</p></div>
     <div class="card"><h2>資料來源與隱私</h2>
       <p class="tiny">樹木資料：${esc(C.source.trees)}。<br>校舍輪廓：© ${esc(C.source.map)}。<br>樹的模型大小是示意，不代表實際樹高。</p>
-      <p class="tiny muted">我們不收姓名、學號。定位只在你按「定位」時讀取，在手機上計算距離，不會上傳你的位置。</p></div>
-    <div class="card"><h2>開發者工具 <span class="mock">原型用</span></h2>
+      <p class="tiny muted">我們不收姓名、學號。暱稱、解鎖紀錄和隊伍存在學校使用的雲端伺服器（Cloudflare）。定位只在你按「定位」時讀取，在手機上計算距離，不會上傳你的位置。</p></div>
+    <div class="card"><h2>刪除帳號</h2>
+      <p class="tiny muted">刪除後，你的暱稱、解鎖紀錄會從伺服器上清除，也會退出隊伍，而且不能復原。</p>
+      <button class="btn danger" data-act="delete" type="button">刪除我的帳號</button></div>
+    ${stage === "production" ? "" : `<div class="card"><h2>開發者工具 <span class="mock">${stage === "test" ? "測試站" : "本機"}</span></h2>
       <p class="tiny muted">電腦上沒有 GPS，可以假裝站在某棵樹旁邊來測試定位解鎖。</p>
       <label class="field"><span>模擬定位</span>
         <select id="sim-tree" class="btn">
@@ -406,11 +413,21 @@ function renderMe() {
         </select></label>
       <label class="field"><span>模擬定位誤差</span>
         <select id="sim-acc" class="btn">${[4, 12, 30].map((a) => `<option value="${a}" ${(sim?.acc ?? 4) === a ? "selected" : ""}>${a} 公尺${a > MAX_ACC ? "（太不準）" : ""}</option>`).join("")}</select></label>
-      <details><summary class="linkbtn">QR 樹牌測試連結</summary>
-        <ul class="list">${FEATURED.map((f) => `<li><a href="#/tree/${f.id}?k=${qrKey(f.id)}">No.${f.no} ${esc(short(f.sp))}</a><span class="tag">k=${qrKey(f.id)}</span></li>`).join("")}
-        <li><a href="#/tree/${FEATURED[0].id}?k=XXXX">錯誤的驗證碼（應該失敗）</a></li></ul></details>
-      <button class="btn danger" data-act="reset" type="button">清除所有資料，重新開始</button></div>
+      <details id="qr-dev"><summary class="linkbtn">QR 樹牌測試連結</summary>
+        <ul class="list" id="qr-links"><li class="tiny muted">讀取中…</li></ul></details>
+      <button class="btn danger" data-act="reset" type="button">清除所有資料，重新開始</button></div>`}
   </div>`;
+  const qrDev = $("#qr-dev");
+  if (qrDev) qrDev.addEventListener("toggle", async () => {
+    const ul = $("#qr-links");
+    if (!qrDev.open || ul.dataset.done) return;
+    try {
+      const keys = await api.devQrLinks(FEATURED.map((f) => f.id));
+      ul.innerHTML = FEATURED.map((f) => `<li><a href="#/tree/${f.id}?k=${esc(keys[f.id])}">No.${f.no} ${esc(short(f.sp))}</a><span class="tag">k=${esc(keys[f.id])}</span></li>`).join("")
+        + `<li><a href="#/tree/${FEATURED[0].id}?k=XXXXXX">錯誤的驗證碼（應該失敗）</a></li>`;
+      ul.dataset.done = "1";
+    } catch (err) { ul.innerHTML = `<li class="tiny err">${esc(err.message)}</li>`; }
+  });
   el.onclick = async (e) => {
     const qb = e.target.closest("[data-q]");
     if (qb) { store.set("quality", +qb.dataset.q); store.set("loading", 0); location.reload(); return; }
@@ -418,6 +435,9 @@ function renderMe() {
     if (a === "showrc") { $("#rc").textContent = player.recoveryCode; e.target.remove(); }
     if (a === "rename") renameDialog();
     if (a === "reset" && await confirmBox("清除所有資料？", "暱稱、解鎖紀錄、隊伍都會刪掉，而且不能復原。", "清除")) { await api.resetAll(); location.reload(); }
+    if (a === "delete" && await confirmBox("刪除你的帳號？", "暱稱、解鎖紀錄會從伺服器上清除，也會退出隊伍。刪除後不能復原，恢復碼也會失效。", "刪除")) {
+      try { await api.deleteMe(); location.reload(); } catch (err) { toast(err.message, 4000); }
+    }
   };
   el.onchange = (e) => {
     if (e.target.id === "sim-tree" || e.target.id === "sim-acc") {
@@ -442,7 +462,12 @@ function renameDialog() {
 /* ================= 隊伍 ================= */
 async function renderTeam() {
   const el = $("#tab-team");
-  team = await api.getMyTeam();
+  try { team = await api.getMyTeam(); }
+  catch (err) {
+    el.innerHTML = `<div class="page-inner"><h1>隊伍</h1><p class="err">${esc(err.message)}</p><button class="btn" data-act="retry" type="button">再試一次</button></div>`;
+    el.onclick = (e) => { if (e.target.closest("[data-act=retry]")) renderTeam(); };
+    return;
+  }
   if (!team) {
     el.innerHTML = `<div class="page-inner">
       <h1>隊伍</h1>
@@ -452,10 +477,10 @@ async function renderTeam() {
         <p class="err" id="tn-err"></p>
         <button class="btn primary big" data-act="create" type="button">建立</button></div>
       <div class="card"><h2>用邀請碼加入</h2>
-        <label class="field"><span>邀請碼</span><input id="tc" maxlength="6" placeholder="6 碼，例如 DEMO01" style="text-transform:uppercase;font-family:var(--font-num);letter-spacing:.15em"></label>
+        <label class="field"><span>邀請碼</span><input id="tc" maxlength="6" placeholder="6 碼英文和數字" style="text-transform:uppercase;font-family:var(--font-num);letter-spacing:.15em"></label>
         <p class="err" id="tc-err"></p>
         <button class="btn big" data-act="join" type="button">加入</button>
-        <p class="tiny muted">原型版沒有伺服器，只能加入示範隊伍 <b>DEMO01</b>。</p></div>
+        ${stage === "local" ? `<p class="tiny muted">本機預覽沒有伺服器，只能加入示範隊伍 <b>DEMO01</b>。</p>` : ""}</div>
     </div>`;
     el.onclick = async (e) => {
       const a = e.target.closest("[data-act]")?.dataset.act;
@@ -486,14 +511,16 @@ async function renderTeam() {
   </div>`;
   el.onclick = async (e) => {
     const r = e.target.closest("[data-report]");
-    if (r && await confirmBox(`檢舉「${r.dataset.name}」？`, "老師會收到通知，確認暱稱不適當後會請對方改名。", "檢舉")) {
-      await api.reportNickname(r.dataset.report, "nickname");
-      toast("已送出檢舉，謝謝你");
-    }
-    if (e.target.closest("[data-act]")?.dataset.act === "leave" && await confirmBox("退出隊伍？", "你的解鎖紀錄會保留，但不會再算進這個隊伍。", "退出")) {
-      await api.leaveTeam();
-      renderTeam();
-    }
+    try {
+      if (r && await confirmBox(`檢舉「${r.dataset.name}」？`, "老師會收到通知，確認暱稱不適當後會請對方改名。", "檢舉")) {
+        await api.reportNickname(r.dataset.report, "nickname");
+        toast("已送出檢舉，謝謝你");
+      }
+      if (e.target.closest("[data-act]")?.dataset.act === "leave" && await confirmBox("退出隊伍？", "你的解鎖紀錄會保留，但不會再算進這個隊伍。", "退出")) {
+        await api.leaveTeam();
+        renderTeam();
+      }
+    } catch (err) { toast(err.message, 4000); }
   };
 }
 
@@ -501,18 +528,40 @@ async function renderTeam() {
 function onboard() {
   return new Promise((resolve) => {
     const wrap = $("#onboard"), form = $("#onboard-form"), input = $("#onboard-name"), err = $("#onboard-err");
+    const rForm = $("#recover-form"), rInput = $("#recover-code"), rErr = $("#recover-err");
+    const show = (recovering) => {
+      form.hidden = recovering; rForm.hidden = !recovering;
+      (recovering ? rInput : input).focus();
+    };
     wrap.hidden = false;
-    input.focus();
+    show(false);
     input.addEventListener("input", () => (err.textContent = ""));
+    rInput.addEventListener("input", () => (rErr.textContent = ""));
+    $("#to-recover").addEventListener("click", () => show(true));
+    $("#to-new").addEventListener("click", () => show(false));
+    const busy = (f, on) => f.querySelectorAll("button").forEach((b) => (b.disabled = on));
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const msg = checkName(input.value);
       if (msg) { err.textContent = msg; return; }
+      busy(form, true);
       try {
         const p = await api.createPlayer(input.value);
         wrap.hidden = true;
         resolve(p);
       } catch (ex) { err.textContent = ex.message; }
+      finally { busy(form, false); }
+    });
+    rForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      busy(rForm, true);
+      try {
+        const p = await api.recover(rInput.value);
+        wrap.hidden = true;
+        toast(`歡迎回來，${p.nickname}！`);
+        resolve(p);
+      } catch (ex) { rErr.textContent = ex.message; }
+      finally { busy(rForm, false); }
     });
   });
 }
@@ -540,6 +589,10 @@ function onboard() {
   setTimeout(() => store.set("loading", 0), 15000);
 
   await say("讀取你的紀錄…", 0.9);
+  stage = (await api.info()).stage;
+  const chip = $("#stage-chip");
+  chip.textContent = { local: "本機預覽・假資料", test: "測試站", unknown: "伺服器連線中斷" }[stage] || "";
+  chip.hidden = !chip.textContent;
   player = await api.getMe();
   document.body.classList.remove("loading");
   if (!player) player = await onboard();

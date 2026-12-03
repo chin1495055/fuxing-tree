@@ -35,6 +35,20 @@
     <p id="onboard-err" class="err" role="alert"></p>
     <button class="btn primary big" type="submit">開始探索</button>
     <p class="tiny muted">不需要填姓名、學號。暱稱會讓隊友看到，請不要用真實姓名或不雅的字。</p>
+    <button id="to-recover" class="linkbtn" type="button">我玩過了，有恢復碼</button>
+  </form>
+  <form id="recover-form" class="sheet-card" autocomplete="off" hidden>
+    <div class="logo" aria-hidden="true">🔑</div>
+    <h1>用恢復碼找回進度</h1>
+    <p class="muted">輸入你在「我的」頁抄下來的 8 碼恢復碼。</p>
+    <label class="field">
+      <span>恢復碼</span>
+      <input id="recover-code" name="code" maxlength="9" placeholder="8 碼英文和數字" autocapitalize="characters" spellcheck="false" required style="text-transform:uppercase;letter-spacing:.15em">
+    </label>
+    <p id="recover-err" class="err" role="alert"></p>
+    <button class="btn primary big" type="submit">找回進度</button>
+    <p class="tiny muted">找回後，原本那支手機會自動登出。</p>
+    <button id="to-new" class="linkbtn" type="button">我是第一次玩</button>
   </form>
 </section>
 
@@ -44,7 +58,7 @@
     <div id="stage" class="stage">
       <div class="topbar">
         <div class="chip brand"><strong>復興大樹</strong><span id="hud-progress">0 / 51 種</span></div>
-        <span class="chip proto">原型・本機資料</span>
+        <span class="chip proto" id="stage-chip" hidden></span>
       </div>
       <div class="map-tools">
         <button id="btn-home" class="fab small" type="button" aria-label="看全校">🗺️</button>

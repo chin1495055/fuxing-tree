@@ -1,0 +1,68 @@
+-- 復興大樹資料表（Cloudflare D1 / SQLite）第 1 版
+-- 用法：Cloudflare 後台 → D1 → 選資料庫 → Console，整份貼上執行。
+-- 可以重複執行：已經存在的表不會被改掉，也不會刪資料。
+-- 之後要改表格，不要改這份，改成在 db/migrations/ 新增一個檔案（見那裡的 README）。
+
+-- 玩家：只存暱稱，不存姓名、學號。登入憑證和恢復碼只存 SHA-256 雜湊。
+CREATE TABLE IF NOT EXISTS players (
+  id            TEXT PRIMARY KEY,
+  token_hash    TEXT NOT NULL UNIQUE,
+  recovery_hash TEXT NOT NULL UNIQUE,
+  nickname      TEXT NOT NULL,
+  tag           TEXT NOT NULL,                 -- 4 位數字，讓同名的人分得出來
+  avatar        TEXT NOT NULL DEFAULT '{}',    -- JSON：衣服、褲子、帽子、膚色
+  status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  last_seen_at  TEXT
+);
+
+-- 解鎖紀錄：一個玩家一棵樹只算一次。刪除玩家時一起刪掉。
+CREATE TABLE IF NOT EXISTS unlocks (
+  player_id  TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  tree_id    TEXT NOT NULL,
+  species    TEXT NOT NULL,
+  method     TEXT NOT NULL CHECK (method IN ('gps', 'qr')),
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (player_id, tree_id)
+);
+CREATE INDEX IF NOT EXISTS idx_unlocks_tree ON unlocks(tree_id);
+CREATE INDEX IF NOT EXISTS idx_unlocks_player_time ON unlocks(player_id, created_at);
+
+-- 隊伍：settings 是 JSON，之後的隊伍玩法設定都放這裡，不用改表。
+CREATE TABLE IF NOT EXISTS teams (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL,
+  code       TEXT NOT NULL UNIQUE,             -- 6 碼邀請碼
+  owner_id   TEXT NOT NULL,
+  settings   TEXT NOT NULL DEFAULT '{"maxMembers":5}',
+  created_at TEXT NOT NULL
+);
+
+-- 隊員：一個玩家同時只能在一個隊伍（player_id 是主鍵）。
+CREATE TABLE IF NOT EXISTS team_members (
+  player_id TEXT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+  team_id   TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  joined_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_members_team ON team_members(team_id, joined_at);
+
+-- 檢舉：只存玩家 id，不存檢舉內容以外的個資。老師管理頁之後會用到 status、note。
+CREATE TABLE IF NOT EXISTS reports (
+  id          TEXT PRIMARY KEY,
+  reporter_id TEXT,
+  target_id   TEXT NOT NULL,
+  reason      TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done', 'dismissed')),
+  created_at  TEXT NOT NULL,
+  handled_at  TEXT,
+  note        TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, created_at);
+
+-- 記錄目前資料表是第幾版，之後的 migration 會往上加
+CREATE TABLE IF NOT EXISTS schema_version (
+  version    INTEGER PRIMARY KEY,
+  applied_at TEXT NOT NULL
+);
+INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (1, datetime('now'));

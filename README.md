@@ -10,4 +10,19 @@
 
 流程：在 `test` 分支修改並推送 → 測試站驗收 → 合併到 `main` 更新正式站。
 
-檢查連線：開 `/api/health`，`stage` 會顯示 `test` 或 `production`。
+檢查連線：開 `/api/health`。`stage` 會顯示 `test` 或 `production`，`schema` 是資料表版本（`null` 代表還沒建表），`qrSecret` 是有沒有設定 QR 金鑰。
+
+## 資料夾
+
+| 位置 | 內容 |
+|---|---|
+| `public/` | 網頁（遊戲本體）。`js/api.js` 是呼叫後端的唯一入口；在 localhost 預覽時自動改用 `js/api-mock.js` 假後端 |
+| `src/` | Cloudflare Worker：`index.js` 分流，`api.js` 是所有 `/api/*` |
+| `db/schema.sql` | 建資料表（新資料庫跑一次）。之後的變更放 `db/migrations/` |
+| `db/reset.sql` | 清空所有玩家資料，保留資料表 |
+| `tests/api-test.html` | 在瀏覽器裡跑的 API 測試（用 sql.js 模擬 D1）。不會被部署 |
+
+## 新環境要設定的東西
+
+1. D1 Console 執行 `db/schema.sql`。
+2. Worker → Settings → Variables and Secrets 加 Secret `QR_SECRET`（測試站和正式站用不同的值）。正式站的值決定印出來的 QR 樹牌網址，設定後不要再改。

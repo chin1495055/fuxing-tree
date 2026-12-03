@@ -1,0 +1,379 @@
+// 復興大樹 API（Cloudflare Worker + D1）
+// 介面和 public/js/api-mock.js（本機假後端）一樣，前端只要換呼叫方式。
+//
+//   POST   /api/players        建立玩家 {nickname} → {player, token, recoveryCode}
+//   POST   /api/recover        用恢復碼找回帳號 {code} → {player, token, recoveryCode}
+//   GET    /api/me             我的資料
+//   PATCH  /api/me             改暱稱、改造型 {nickname?, avatar?}
+//   DELETE /api/me             刪除我的帳號（連同解鎖紀錄、隊伍成員資格）
+//   GET    /api/unlocks        我的解鎖紀錄 {treeId: {method, at}}
+//   POST   /api/unlock         解鎖 {treeId, method: "gps"|"qr", key?, species}
+//   POST   /api/teams          建立隊伍 {name}
+//   POST   /api/teams/join     加入隊伍 {code}
+//   GET    /api/teams/mine     我的隊伍（沒有隊伍回 team: null）
+//   POST   /api/teams/leave    退出隊伍
+//   POST   /api/reports        檢舉暱稱 {playerId, reason}
+//   GET    /api/health         檢查資料庫連線，回傳 stage
+//   GET    /api/dev/qr-links   （只有測試站）取得 QR 樹牌測試連結的驗證碼
+//
+// 登入方式：建立玩家時發一組 token，手機存著，之後每個請求帶 Authorization: Bearer <token>。
+// 伺服器只存 token 和恢復碼的 SHA-256 雜湊，資料庫外洩也拿不到原本的碼。
+// 暱稱、隊名的檢查規則和前端共用 public/js/moderation.js，以伺服器的檢查為準。
+
+import { checkName } from "../public/js/moderation.js";
+
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 個字，去掉容易看錯的 0 O 1 I
+const MAX_TEAM = 5;
+const UNLOCKS_PER_MINUTE = 20;
+const DEFAULT_AVATAR = { shirt: "#2f7a4f", pants: "#3b4a6b", hat: "none", skin: "#f1c9a0" };
+
+export class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const fail = (status, message) => { throw new ApiError(status, message); };
+
+const now = () => new Date().toISOString();
+// 256 可以被 32 整除，所以每個字出現機率相同
+const randCode = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => CODE_CHARS[b % 32]).join("");
+const randId = (prefix) => prefix + randCode(12).toLowerCase();
+const randTag = () => String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
+
+async function sha256(text) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** QR 樹牌驗證碼：用 QR_SECRET 對樹的編號算 HMAC，取 6 個字。印在樹牌網址的 ?k= 後面。 */
+export async function qrKey(secret, treeId) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("tree:" + treeId)));
+  return Array.from(sig.slice(0, 6), (b) => CODE_CHARS[b % 32]).join("");
+}
+
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+
+async function readBody(request) {
+  const len = Number(request.headers.get("content-length") || 0);
+  if (len > 8000) fail(413, "送出的資料太大");
+  try { return (await request.json()) || {}; } catch { fail(400, "資料格式不正確"); }
+}
+
+const isUnique = (e) => /UNIQUE constraint failed/i.test(String(e?.message || e));
+const parseJson = (s, fallback) => { try { return JSON.parse(s); } catch { return fallback; } };
+
+function publicPlayer(row) {
+  return {
+    id: row.id,
+    nickname: row.nickname,
+    tag: row.tag,
+    avatar: { ...DEFAULT_AVATAR, ...parseJson(row.avatar, {}) },
+    status: row.status,
+    createdAt: row.created_at,
+  };
+}
+
+async function auth(request, env) {
+  const m = (request.headers.get("authorization") || "").match(/^Bearer ([A-Z0-9]{20,64})$/);
+  if (!m) fail(401, "請先建立角色");
+  const row = await env.DB.prepare("SELECT * FROM players WHERE token_hash = ?").bind(await sha256(m[1])).first();
+  if (!row) fail(401, "找不到你的帳號。可能已經刪除，或已經在別支手機用恢復碼登入");
+  if (row.status !== "active") fail(403, "你的帳號被老師暫停了，請找老師處理");
+  return row;
+}
+
+function cleanName(raw, opts) {
+  const s = String(raw ?? "").trim();
+  const err = checkName(s, opts);
+  if (err) fail(400, err);
+  return s;
+}
+
+const AVATAR_KEYS = ["shirt", "pants", "hat", "skin"];
+function cleanAvatar(patch) {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) fail(400, "造型資料不正確");
+  const out = {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (!AVATAR_KEYS.includes(k)) fail(400, "造型資料不正確");
+    if (typeof v !== "string" || !/^(#[0-9a-fA-F]{6}|[a-z]{1,16})$/.test(v)) fail(400, "造型資料不正確");
+    out[k] = v;
+  }
+  return out;
+}
+
+/* ---------------- 玩家 ---------------- */
+
+async function createPlayer(request, env) {
+  const body = await readBody(request);
+  const nickname = cleanName(body.nickname);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const id = randId("p_"), token = randCode(32), recoveryCode = randCode(8), t = now();
+    try {
+      await env.DB.prepare(
+        `INSERT INTO players (id, token_hash, recovery_hash, nickname, tag, avatar, status, created_at, updated_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`
+      ).bind(id, await sha256(token), await sha256(recoveryCode), nickname, randTag(), JSON.stringify(DEFAULT_AVATAR), t, t, t).run();
+      const row = await env.DB.prepare("SELECT * FROM players WHERE id = ?").bind(id).first();
+      return { player: publicPlayer(row), token, recoveryCode };
+    } catch (e) {
+      if (!isUnique(e)) throw e; // 碰到重複的亂數就再產生一次
+    }
+  }
+  fail(500, "建立角色失敗，請再試一次");
+}
+
+async function recover(request, env) {
+  const body = await readBody(request);
+  const code = String(body.code ?? "").toUpperCase().replace(/[\s-]/g, "");
+  if (!/^[A-Z0-9]{8}$/.test(code)) fail(400, "恢復碼是 8 個英文或數字");
+  const row = await env.DB.prepare("SELECT * FROM players WHERE recovery_hash = ?").bind(await sha256(code)).first();
+  if (!row) fail(404, "找不到這組恢復碼，請檢查有沒有打錯");
+  if (row.status !== "active") fail(403, "這個帳號被老師暫停了，請找老師處理");
+  // 發一組新的 token：舊手機上的登入會失效
+  const token = randCode(32), t = now();
+  await env.DB.prepare("UPDATE players SET token_hash = ?, updated_at = ?, last_seen_at = ? WHERE id = ?")
+    .bind(await sha256(token), t, t, row.id).run();
+  return { player: publicPlayer(row), token, recoveryCode: code };
+}
+
+async function getMe(request, env) {
+  const me = await auth(request, env);
+  await env.DB.prepare("UPDATE players SET last_seen_at = ? WHERE id = ?").bind(now(), me.id).run();
+  return { player: publicPlayer(me) };
+}
+
+async function updateMe(request, env) {
+  const me = await auth(request, env);
+  const body = await readBody(request);
+  let nickname = me.nickname;
+  let avatar = parseJson(me.avatar, {});
+  if (body.nickname !== undefined) nickname = cleanName(body.nickname);
+  if (body.avatar !== undefined) avatar = { ...DEFAULT_AVATAR, ...avatar, ...cleanAvatar(body.avatar) };
+  await env.DB.prepare("UPDATE players SET nickname = ?, avatar = ?, updated_at = ? WHERE id = ?")
+    .bind(nickname, JSON.stringify(avatar), now(), me.id).run();
+  const row = await env.DB.prepare("SELECT * FROM players WHERE id = ?").bind(me.id).first();
+  return { player: publicPlayer(row) };
+}
+
+async function deleteMe(request, env) {
+  const me = await auth(request, env);
+  await leaveTeamOf(env, me.id);
+  // 解鎖紀錄、隊員資格會跟著刪（ON DELETE CASCADE）；檢舉紀錄只留 id
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM unlocks WHERE player_id = ?").bind(me.id),
+    env.DB.prepare("DELETE FROM players WHERE id = ?").bind(me.id),
+  ]);
+  return { deleted: true };
+}
+
+/* ---------------- 解鎖 ---------------- */
+
+async function getUnlocks(request, env) {
+  const me = await auth(request, env);
+  const { results } = await env.DB.prepare("SELECT tree_id, method, created_at FROM unlocks WHERE player_id = ?").bind(me.id).all();
+  const unlocks = {};
+  for (const r of results) unlocks[r.tree_id] = { method: r.method, at: r.created_at };
+  return { unlocks };
+}
+
+async function unlock(request, env) {
+  const me = await auth(request, env);
+  const body = await readBody(request);
+  const treeId = String(body.treeId ?? "");
+  const method = body.method;
+  const species = String(body.species ?? "").trim();
+  if (!/^[A-Za-z0-9]{1,16}$/.test(treeId)) fail(400, "樹的編號不正確");
+  if (method !== "gps" && method !== "qr") fail(400, "解鎖方式不正確");
+  if (!species || [...species].length > 20) fail(400, "樹種名稱不正確");
+
+  if (method === "qr") {
+    if (!env.QR_SECRET) fail(500, "伺服器還沒設定 QR 金鑰，請通知老師");
+    const key = String(body.key ?? "").toUpperCase();
+    if (key !== await qrKey(env.QR_SECRET, treeId)) fail(400, "這個樹牌連結不正確，請重新掃描");
+  }
+
+  const existing = await env.DB.prepare("SELECT method, created_at FROM unlocks WHERE player_id = ? AND tree_id = ?").bind(me.id, treeId).first();
+  if (existing) return { first: false, unlock: { method: existing.method, at: existing.created_at } };
+
+  const since = new Date(Date.now() - 60_000).toISOString();
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM unlocks WHERE player_id = ? AND created_at > ?").bind(me.id, since).first();
+  if (recent.n >= UNLOCKS_PER_MINUTE) fail(429, "解鎖得太快了，休息一下再試");
+
+  const t = now();
+  const res = await env.DB.prepare(
+    "INSERT OR IGNORE INTO unlocks (player_id, tree_id, species, method, created_at) VALUES (?, ?, ?, ?, ?)"
+  ).bind(me.id, treeId, species, method, t).run();
+  if (!res.meta?.changes) {
+    const row = await env.DB.prepare("SELECT method, created_at FROM unlocks WHERE player_id = ? AND tree_id = ?").bind(me.id, treeId).first();
+    return { first: false, unlock: { method: row.method, at: row.created_at } };
+  }
+  return { first: true, unlock: { method, at: t } };
+}
+
+/* ---------------- 隊伍 ---------------- */
+
+async function teamView(env, teamId, meId) {
+  const team = await env.DB.prepare("SELECT * FROM teams WHERE id = ?").bind(teamId).first();
+  if (!team) return null;
+  const { results: members } = await env.DB.prepare(
+    `SELECT p.id, p.nickname, p.tag, m.joined_at FROM team_members m JOIN players p ON p.id = m.player_id
+     WHERE m.team_id = ? ORDER BY m.joined_at`
+  ).bind(teamId).all();
+  const { results: sp } = await env.DB.prepare(
+    `SELECT DISTINCT u.player_id, u.species FROM unlocks u JOIN team_members m ON m.player_id = u.player_id WHERE m.team_id = ?`
+  ).bind(teamId).all();
+  const speciesOf = {};
+  for (const r of sp) (speciesOf[r.player_id] ||= []).push(r.species);
+  return {
+    id: team.id,
+    name: team.name,
+    code: team.code,
+    ownerId: team.owner_id,
+    settings: { maxMembers: MAX_TEAM, ...parseJson(team.settings, {}) },
+    members: members.map((m) => ({ id: m.id, nickname: m.nickname, tag: m.tag, self: m.id === meId, species: speciesOf[m.id] || [] })),
+    goals: [],
+    createdAt: team.created_at,
+  };
+}
+
+async function myTeamId(env, playerId) {
+  const row = await env.DB.prepare("SELECT team_id FROM team_members WHERE player_id = ?").bind(playerId).first();
+  return row?.team_id || null;
+}
+
+async function createTeam(request, env) {
+  const me = await auth(request, env);
+  const body = await readBody(request);
+  const name = cleanName(body.name, { label: "隊名", max: 10 });
+  if (await myTeamId(env, me.id)) fail(409, "你已經在一個隊伍裡了，要先退出才能建立新隊伍");
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const id = randId("t_"), code = randCode(6), t = now();
+    try {
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO teams (id, name, code, owner_id, settings, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(id, name, code, me.id, JSON.stringify({ maxMembers: MAX_TEAM }), t),
+        env.DB.prepare("INSERT INTO team_members (player_id, team_id, joined_at) VALUES (?, ?, ?)").bind(me.id, id, t),
+      ]);
+      return { team: await teamView(env, id, me.id) };
+    } catch (e) {
+      if (!isUnique(e)) throw e;
+      if (await myTeamId(env, me.id)) fail(409, "你已經在一個隊伍裡了，要先退出才能建立新隊伍");
+    }
+  }
+  fail(500, "建立隊伍失敗，請再試一次");
+}
+
+async function joinTeam(request, env) {
+  const me = await auth(request, env);
+  const body = await readBody(request);
+  const code = String(body.code ?? "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) fail(400, "邀請碼是 6 個英文或數字");
+  if (await myTeamId(env, me.id)) fail(409, "你已經在一個隊伍裡了，要先退出才能加入別的隊伍");
+  const team = await env.DB.prepare("SELECT * FROM teams WHERE code = ?").bind(code).first();
+  if (!team) fail(404, "找不到這個邀請碼，請檢查有沒有打錯");
+  const max = { maxMembers: MAX_TEAM, ...parseJson(team.settings, {}) }.maxMembers;
+  let res;
+  try {
+    // 人數檢查和加入寫在同一句，兩個人同時加入也不會超過上限
+    res = await env.DB.prepare(
+      `INSERT INTO team_members (player_id, team_id, joined_at)
+       SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM team_members WHERE team_id = ?) < ?`
+    ).bind(me.id, team.id, now(), team.id, max).run();
+  } catch (e) {
+    if (isUnique(e)) fail(409, "你已經在一個隊伍裡了，要先退出才能加入別的隊伍");
+    throw e;
+  }
+  if (!res.meta?.changes) fail(409, "這個隊伍已經滿了");
+  return { team: await teamView(env, team.id, me.id) };
+}
+
+async function getMyTeam(request, env) {
+  const me = await auth(request, env);
+  const teamId = await myTeamId(env, me.id);
+  return { team: teamId ? await teamView(env, teamId, me.id) : null };
+}
+
+/** 讓玩家離開隊伍；隊長離開時交給最早加入的隊員，沒人了就解散 */
+async function leaveTeamOf(env, playerId) {
+  const teamId = await myTeamId(env, playerId);
+  if (!teamId) return;
+  const team = await env.DB.prepare("SELECT owner_id FROM teams WHERE id = ?").bind(teamId).first();
+  await env.DB.prepare("DELETE FROM team_members WHERE player_id = ?").bind(playerId).run();
+  const next = await env.DB.prepare("SELECT player_id FROM team_members WHERE team_id = ? ORDER BY joined_at LIMIT 1").bind(teamId).first();
+  if (!next) await env.DB.prepare("DELETE FROM teams WHERE id = ?").bind(teamId).run();
+  else if (team?.owner_id === playerId) await env.DB.prepare("UPDATE teams SET owner_id = ? WHERE id = ?").bind(next.player_id, teamId).run();
+}
+
+async function leaveTeam(request, env) {
+  const me = await auth(request, env);
+  await leaveTeamOf(env, me.id);
+  return { left: true };
+}
+
+/* ---------------- 檢舉 ---------------- */
+
+async function report(request, env) {
+  const me = await auth(request, env);
+  const body = await readBody(request);
+  const target = String(body.playerId ?? "");
+  const reason = body.reason;
+  if (!/^p_[a-z0-9]{12}$/.test(target)) fail(400, "檢舉對象不正確");
+  if (reason !== "nickname") fail(400, "檢舉原因不正確");
+  if (target === me.id) fail(400, "不能檢舉自己");
+  const dup = await env.DB.prepare("SELECT 1 FROM reports WHERE reporter_id = ? AND target_id = ? AND status = 'open'").bind(me.id, target).first();
+  if (!dup) {
+    await env.DB.prepare("INSERT INTO reports (id, reporter_id, target_id, reason, status, created_at) VALUES (?, ?, ?, ?, 'open', ?)")
+      .bind(randId("r_"), me.id, target, reason, now()).run();
+  }
+  return { reported: true };
+}
+
+/* ---------------- 其他 ---------------- */
+
+async function health(request, env) {
+  const row = await env.DB.prepare("SELECT 1 AS ok").first();
+  let schema = null;
+  try { schema = (await env.DB.prepare("SELECT MAX(version) AS v FROM schema_version").first())?.v ?? null; } catch { /* 還沒建表 */ }
+  return { stage: env.STAGE || "production", db: row?.ok === 1, schema, qrSecret: Boolean(env.QR_SECRET), time: now() };
+}
+
+async function devQrLinks(request, env, url) {
+  if (env.STAGE !== "test") fail(404, "not found");
+  if (!env.QR_SECRET) fail(500, "測試站還沒設定 QR_SECRET");
+  const ids = (url.searchParams.get("ids") || "").split(",").filter((id) => /^[A-Za-z0-9]{1,16}$/.test(id)).slice(0, 50);
+  const links = {};
+  for (const id of ids) links[id] = await qrKey(env.QR_SECRET, id);
+  return { links };
+}
+
+const ROUTES = {
+  "POST /api/players": createPlayer,
+  "POST /api/recover": recover,
+  "GET /api/me": getMe,
+  "PATCH /api/me": updateMe,
+  "DELETE /api/me": deleteMe,
+  "GET /api/unlocks": getUnlocks,
+  "POST /api/unlock": unlock,
+  "POST /api/teams": createTeam,
+  "POST /api/teams/join": joinTeam,
+  "GET /api/teams/mine": getMyTeam,
+  "POST /api/teams/leave": leaveTeam,
+  "POST /api/reports": report,
+  "GET /api/health": health,
+  "GET /api/dev/qr-links": devQrLinks,
+};
+
+export async function handleApi(request, env, url = new URL(request.url)) {
+  const handler = ROUTES[`${request.method} ${url.pathname}`];
+  if (!handler) return json({ ok: false, error: "not found" }, 404);
+  try {
+    return json({ ok: true, ...(await handler(request, env, url)) });
+  } catch (e) {
+    if (e instanceof ApiError) return json({ ok: false, error: e.message }, e.status);
+    console.error(e);
+    return json({ ok: false, error: "伺服器出了點問題，請稍後再試" }, 500);
+  }
+}

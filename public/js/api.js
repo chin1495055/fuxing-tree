@@ -1,150 +1,87 @@
-// 本機假後端（原型用）。
-// 函式名稱、參數、回傳格式照正式版 Cloudflare API 設計：
-//   POST /api/players      → createPlayer
-//   GET/PATCH /api/me      → getMe / updateMe
-//   POST /api/unlock       → unlock
-//   POST /api/teams        → createTeam
-//   POST /api/teams/join   → joinTeam
-//   GET  /api/teams/mine   → getMyTeam
-//   POST /api/teams/leave  → leaveTeam
-//   POST /api/reports      → reportNickname
-// 之後只要把這個檔換成 fetch 版本，畫面程式不用改。
-// 標 mock: true 的資料是示範用，不是真的玩家。
+// 前端呼叫後端的唯一入口。
+// 網址是 localhost（本機預覽）時用 api-mock.js 的假後端；其他（測試站、正式站）呼叫 Cloudflare Worker 的 /api/*。
+// 兩邊的函式名稱和回傳格式一樣，畫面程式（app.js）不用管現在是哪一種。
 import { store } from "./store.js";
-import { checkName } from "./moderation.js";
+import { api as mockApi } from "./api-mock.js";
 
-const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
-const rid = (n = 12) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join("");
-const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 去掉容易看錯的 0 O 1 I
-const code = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
-const fail = (msg) => { throw new Error(msg); };
+const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 
-// ---- QR 樹牌驗證碼 ----
-// 正式版：伺服器用祕密金鑰算 HMAC，前端拿不到金鑰。原型先用固定字串，只是讓流程跑得起來。
-const DEV_SECRET = "fuxing-dev-only";
-export function qrKey(treeId) {
-  let h = 2166136261;
-  for (const ch of DEV_SECRET + ":" + treeId) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
-  return h.toString(36).slice(-4).toUpperCase();
+async function call(method, path, body) {
+  const headers = {};
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const token = store.get("token");
+  if (token) headers.authorization = "Bearer " + token;
+  let res;
+  try {
+    res = await fetch("/api" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw Object.assign(new Error("連不上伺服器，請確認網路後再試一次"), { status: 0 });
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* 不是 JSON */ }
+  if (!res.ok || !data?.ok) {
+    throw Object.assign(new Error(data?.error || `伺服器發生錯誤（${res.status}）`), { status: res.status });
+  }
+  return data;
 }
 
-// ---- 示範隊伍（mock）----
-const DEMO_TEAMS = {
-  DEMO01: {
-    id: "mock-team-1", name: "榕樹探險隊", code: "DEMO01", ownerId: "mock-p1", mock: true,
-    settings: { maxMembers: 5 },
-    members: [
-      { id: "mock-p1", nickname: "小松鼠", tag: "3021", mock: true, species: ["榕樹", "樟樹", "山櫻花", "龍柏", "茄冬/重陽木"] },
-      { id: "mock-p2", nickname: "綠繡眼", tag: "7714", mock: true, species: ["山櫻花", "臺灣欒樹", "美人樹"] },
-    ],
-  },
-};
+// 恢復碼只有建立角色（或用恢復碼登入）時拿得到，伺服器只存雜湊，所以存在這支手機上給「我的」頁顯示
+const withRecovery = (player) => ({ ...player, recoveryCode: store.get("recoveryCode") });
+function signIn(d) {
+  store.set("token", d.token);
+  store.set("recoveryCode", d.recoveryCode);
+  return withRecovery(d.player);
+}
 
-function me() { return store.get("player"); }
-function requireMe() { return me() || fail("還沒有建立角色"); }
-
-export const api = {
-  async createPlayer(nickname) {
-    await delay();
-    const err = checkName(nickname);
-    if (err) fail(err);
-    const player = {
-      id: "p_" + rid(10),
-      token: rid(24),                 // 正式版：只存在手機，伺服器存雜湊
-      recoveryCode: code(8),          // 換手機時找回帳號用
-      nickname: nickname.trim(),
-      tag: String(1000 + Math.floor(Math.random() * 9000)),
-      avatar: { shirt: "#2f7a4f", pants: "#3b4a6b", hat: "none", skin: "#f1c9a0" },
-      status: "active",               // 老師可以改成 suspended
-      createdAt: new Date().toISOString(),
-    };
-    store.set("player", player);
-    store.set("unlocks", {});
-    return player;
+const realApi = {
+  async info() {
+    try { return { stage: (await call("GET", "/health")).stage }; } catch { return { stage: "unknown" }; }
   },
 
-  async getMe() { return me(); },
+  async createPlayer(nickname) { return signIn(await call("POST", "/players", { nickname })); },
 
-  async updateMe(patch) {
-    await delay(60);
-    const p = requireMe();
-    if (patch.nickname !== undefined) {
-      const err = checkName(patch.nickname);
-      if (err) fail(err);
-      p.nickname = patch.nickname.trim();
+  async recover(code) { return signIn(await call("POST", "/recover", { code })); },
+
+  /** 沒登入、或帳號已經不存在時回傳 null（畫面會顯示建立角色） */
+  async getMe() {
+    if (!store.get("token")) return null;
+    try {
+      return withRecovery((await call("GET", "/me")).player);
+    } catch (e) {
+      if (e.status === 401) { store.remove("token"); store.remove("recoveryCode"); return null; }
+      throw e;
     }
-    if (patch.avatar) p.avatar = { ...p.avatar, ...patch.avatar };
-    store.set("player", p);
-    return p;
   },
 
-  async getUnlocks() { return store.get("unlocks", {}); },
+  async updateMe(patch) { return withRecovery((await call("PATCH", "/me", patch)).player); },
 
-  /** method: "gps" | "qr"；qr 時要帶 key */
-  async unlock(treeId, method, key) {
-    await delay();
-    requireMe();
-    if (method === "qr" && key !== qrKey(treeId)) fail("這個樹牌連結不正確，請重新掃描");
-    const all = store.get("unlocks", {});
-    const first = !all[treeId];
-    if (first) all[treeId] = { method, at: new Date().toISOString() };
-    store.set("unlocks", all);
-    return { first, unlock: all[treeId] };
+  async getUnlocks() { return (await call("GET", "/unlocks")).unlocks; },
+
+  /** method: "gps" | "qr"；qr 時要帶 key；species 是樹種名稱（隊伍圖鑑用） */
+  async unlock(treeId, method, key, species) {
+    const d = await call("POST", "/unlock", { treeId, method, key, species });
+    return { first: d.first, unlock: d.unlock };
   },
 
-  async createTeam(name) {
-    await delay();
-    const p = requireMe();
-    const err = checkName(name, { label: "隊名", max: 10 });
-    if (err) fail(err);
-    if (store.get("team")) fail("你已經在一個隊伍裡了，要先退出才能建立新隊伍");
-    const team = {
-      id: "t_" + rid(8), name: name.trim(), code: code(6), ownerId: p.id,
-      settings: { maxMembers: 5 },   // 之後可擴充的設定都放這裡
-      members: [{ id: p.id, nickname: p.nickname, tag: p.tag, self: true }],
-      goals: [],                      // 預留：team_goals
-      createdAt: new Date().toISOString(),
-    };
-    store.set("team", team);
-    return team;
+  async createTeam(name) { return (await call("POST", "/teams", { name })).team; },
+  async joinTeam(code) { return (await call("POST", "/teams/join", { code })).team; },
+  async getMyTeam() { return (await call("GET", "/teams/mine")).team; },
+  async leaveTeam() { await call("POST", "/teams/leave", {}); return true; },
+
+  async reportNickname(playerId, reason) { await call("POST", "/reports", { playerId, reason }); return true; },
+
+  /** 刪除伺服器上的帳號，並清掉這支手機上的資料 */
+  async deleteMe() { await call("DELETE", "/me"); store.clearAll(); },
+
+  /** 開發者工具：清除一切重新開始（伺服器上的帳號也刪掉） */
+  async resetAll() {
+    try { if (store.get("token")) await call("DELETE", "/me"); } catch { /* 帳號已經不在也沒關係 */ }
+    store.clearAll();
   },
 
-  async joinTeam(inviteCode) {
-    await delay();
-    const p = requireMe();
-    if (store.get("team")) fail("你已經在一個隊伍裡了，要先退出才能加入別的隊伍");
-    const c = String(inviteCode || "").trim().toUpperCase();
-    if (!/^[A-Z0-9]{6}$/.test(c)) fail("邀請碼是 6 個英文或數字");
-    const demo = DEMO_TEAMS[c];
-    if (!demo) fail("找不到這個邀請碼。原型版只有示範隊伍 DEMO01 可以加入");
-    if (demo.members.length >= demo.settings.maxMembers) fail("這個隊伍已經滿了");
-    const team = structuredClone(demo);
-    team.members.push({ id: p.id, nickname: p.nickname, tag: p.tag, self: true });
-    team.goals = [];
-    store.set("team", team);
-    return team;
-  },
-
-  async getMyTeam() {
-    const t = store.get("team");
-    const p = me();
-    if (t && p) { const self = t.members.find((m) => m.self); if (self) { self.nickname = p.nickname; self.tag = p.tag; } }
-    return t;
-  },
-
-  async leaveTeam() {
-    await delay();
-    store.remove("team");
-    return true;
-  },
-
-  async reportNickname(playerId, reason) {
-    await delay();
-    const list = store.get("reports", []);
-    list.push({ playerId, reason, at: new Date().toISOString() });
-    store.set("reports", list);
-    return true;
-  },
-
-  async resetAll() { store.clearAll(); },
+  /** 只有測試站能用：取得 QR 樹牌測試連結的驗證碼 */
+  async devQrLinks(ids) { return (await call("GET", "/dev/qr-links?ids=" + encodeURIComponent(ids.join(",")))).links; },
 };
+
+export const api = LOCAL ? mockApi : realApi;
+export const isLocal = LOCAL;

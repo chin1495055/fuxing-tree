@@ -1,0 +1,225 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>復興大樹 API 測試</title>
+<!--
+  在瀏覽器裡跑後端 API 測試（這台電腦沒有 wrangler／Node，所以用這個方法）：
+  - 用 sql.js（瀏覽器版 SQLite）模擬 Cloudflare D1，跑 db/schema.sql 建表
+  - 直接呼叫 src/api.js 的 handleApi，照玩家實際會做的順序打一遍所有 API
+  開法：預覽設定 fuxing-api-test（port 8768），打開 http://localhost:8768/tests/api-test.html
+  這個資料夾不在 public/ 裡，不會被部署到網站上。
+-->
+<style>
+  body { font: 14px/1.6 system-ui, "Microsoft JhengHei", sans-serif; margin: 24px; background: #f6f8f5; color: #1d2a21; }
+  h1 { font-size: 20px; }
+  #sum { font-weight: 700; font-size: 16px; }
+  .pass { color: #1f7a4a; } .fail { color: #b3261e; }
+  li { margin: 2px 0; }
+  code { background: #e7ece5; padding: 0 4px; border-radius: 4px; }
+</style>
+<h1>復興大樹 API 測試</h1>
+<p id="sum">執行中…</p>
+<ol id="out"></ol>
+<script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
+<script type="module">
+import { handleApi, qrKey } from "../src/api.js";
+
+const out = document.getElementById("out");
+let passed = 0, failed = 0;
+function check(name, ok, detail = "") {
+  const li = document.createElement("li");
+  li.className = ok ? "pass" : "fail";
+  li.textContent = (ok ? "✔ " : "✘ ") + name + (ok || !detail ? "" : " — " + detail);
+  out.append(li);
+  ok ? passed++ : failed++;
+}
+
+// ---- 用 sql.js 模擬 D1 的 prepare / bind / first / all / run / batch ----
+function makeD1(db) {
+  const norm = (v) => { if (v === undefined) throw new Error("D1_TYPE_ERROR: undefined 不能當參數"); return typeof v === "boolean" ? (v ? 1 : 0) : v; };
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    async all() {
+      const s = db.prepare(sql);
+      try { s.bind(args.map(norm)); const rows = []; while (s.step()) rows.push(s.getAsObject()); return { results: rows, success: true, meta: {} }; }
+      finally { s.free(); }
+    },
+    async first(col) { const r = (await this.all()).results[0] ?? null; return col ? (r ? r[col] : null) : r; },
+    async run() { db.run(sql, args.map(norm)); return { success: true, meta: { changes: db.getRowsModified() } }; },
+  });
+  return {
+    prepare: (sql) => stmt(sql),
+    async batch(list) {
+      db.run("BEGIN");
+      try { const res = []; for (const s of list) res.push(await s.run()); db.run("COMMIT"); return res; }
+      catch (e) { db.run("ROLLBACK"); throw e; }
+    },
+  };
+}
+
+async function main() {
+  const SQL = await initSqlJs({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/${f}` });
+  const db = new SQL.Database();
+  db.run("PRAGMA foreign_keys = ON"); // D1 預設就會檢查外鍵
+  const schema = await (await fetch("../db/schema.sql", { cache: "no-store" })).text();
+  db.exec(schema);
+  db.exec(schema); // 跑兩次也不能出錯
+  const env = { DB: makeD1(db), STAGE: "test", QR_SECRET: "test-secret-for-local-only" };
+
+  async function req(method, path, body, token, e = env) {
+    const headers = {};
+    if (body !== undefined) headers["content-type"] = "application/json";
+    if (token) headers.authorization = "Bearer " + token;
+    const r = await handleApi(new Request("https://x.test/api" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), e);
+    return { status: r.status, ...(await r.json()) };
+  }
+  const newPlayer = async (name) => (await req("POST", "/players", { nickname: name })).token;
+
+  // 基本
+  let r = await req("GET", "/health");
+  check("health：資料庫連得上、schema 第 1 版、有 QR 金鑰", r.ok && r.db && r.schema === 1 && r.qrSecret && r.stage === "test", JSON.stringify(r));
+  r = await req("GET", "/nothing");
+  check("不存在的 API 回 404", r.status === 404);
+
+  // 建立玩家
+  r = await req("POST", "/players", { nickname: "幹嘛啦" });
+  check("不雅暱稱被擋", r.status === 400 && /不適合/.test(r.error), r.error);
+  r = await req("POST", "/players", { nickname: "老師本人" });
+  check("冒充老師的暱稱被擋", r.status === 400, r.error);
+  r = await req("POST", "/players", { nickname: "a" });
+  check("太短的暱稱被擋", r.status === 400, r.error);
+  r = await req("POST", "/players", { nickname: "小樹苗" });
+  const A = r.token, aRecovery = r.recoveryCode, aId = r.player?.id;
+  check("建立玩家：拿到 token、8 碼恢復碼、4 位數標籤", r.ok && /^[A-Z0-9]{32}$/.test(A) && /^[A-Z0-9]{8}$/.test(aRecovery) && /^\d{4}$/.test(r.player.tag), JSON.stringify(r));
+  const raw = db.exec("SELECT token_hash, recovery_hash FROM players")[0].values[0];
+  check("資料庫只存雜湊，不存原本的 token 和恢復碼", raw[0] !== A && raw[1] !== aRecovery && raw[0].length === 64);
+
+  r = await req("GET", "/me");
+  check("沒帶 token 回 401", r.status === 401);
+  r = await req("GET", "/me", undefined, "WRONGTOKEN123456789012345");
+  check("錯的 token 回 401", r.status === 401);
+  r = await req("GET", "/me", undefined, A);
+  check("帶 token 拿到自己的資料", r.ok && r.player.nickname === "小樹苗" && !("token_hash" in r.player));
+
+  // 改資料
+  r = await req("PATCH", "/me", { nickname: "管理員" }, A);
+  check("改成不允許的暱稱被擋", r.status === 400);
+  r = await req("PATCH", "/me", { nickname: "大樹苗", avatar: { shirt: "#ff0000", hat: "cap" } }, A);
+  check("改暱稱和造型", r.ok && r.player.nickname === "大樹苗" && r.player.avatar.shirt === "#ff0000" && r.player.avatar.pants === "#3b4a6b", JSON.stringify(r));
+  r = await req("PATCH", "/me", { avatar: { evil: "<script>" } }, A);
+  check("不正確的造型資料被擋", r.status === 400);
+
+  // 解鎖
+  r = await req("POST", "/unlock", { treeId: "507806", method: "gps", species: "山櫻花" }, A);
+  check("定位解鎖：第一次", r.ok && r.first === true && r.unlock.method === "gps", JSON.stringify(r));
+  r = await req("POST", "/unlock", { treeId: "507806", method: "gps", species: "山櫻花" }, A);
+  check("同一棵樹再解鎖：不重複計算", r.ok && r.first === false);
+  r = await req("POST", "/unlock", { treeId: "500001", method: "qr", key: "AAAAAA", species: "榕樹" }, A);
+  check("QR 驗證碼錯誤被擋", r.status === 400 && /樹牌/.test(r.error), r.error);
+  const k = await qrKey(env.QR_SECRET, "500001");
+  r = await req("POST", "/unlock", { treeId: "500001", method: "qr", key: k.toLowerCase(), species: "榕樹" }, A);
+  check("QR 驗證碼正確（大小寫都可以）", r.ok && r.first === true && r.unlock.method === "qr", JSON.stringify(r));
+  r = await req("POST", "/unlock", { treeId: "500002", method: "qr", key: k, species: "榕樹" }, A);
+  check("別棵樹的驗證碼不能拿來用", r.status === 400);
+  r = await req("POST", "/unlock", { treeId: "500003", method: "qr", key: "X", species: "榕樹" }, A, { ...env, QR_SECRET: undefined });
+  check("沒設定 QR_SECRET 時清楚報錯", r.status === 500 && /QR/.test(r.error));
+  r = await req("POST", "/unlock", { treeId: "../../x", method: "gps", species: "榕樹" }, A);
+  check("奇怪的樹編號被擋", r.status === 400);
+  r = await req("POST", "/unlock", { treeId: "500004", method: "fly", species: "榕樹" }, A);
+  check("不存在的解鎖方式被擋", r.status === 400);
+  r = await req("GET", "/unlocks", undefined, A);
+  check("解鎖紀錄有 2 棵", r.ok && Object.keys(r.unlocks).length === 2 && r.unlocks["500001"].method === "qr");
+
+  let n = 0, limited = false;
+  for (let i = 0; i < 25; i++) {
+    r = await req("POST", "/unlock", { treeId: "6" + String(i).padStart(5, "0"), method: "gps", species: "樟樹" }, A);
+    if (r.status === 429) { limited = true; break; }
+    n++;
+  }
+  check("一分鐘最多解鎖 20 棵", limited && n === 18, `擋下前又解鎖了 ${n} 棵`);
+
+  // 隊伍
+  const B = await newPlayer("綠繡眼");
+  r = await req("POST", "/teams", { name: "幹部" }, A);
+  check("不雅隊名被擋", r.status === 400);
+  r = await req("POST", "/teams", { name: "榕樹探險隊" }, A);
+  const code = r.team?.code;
+  check("建立隊伍：拿到 6 碼邀請碼，自己是隊長", r.ok && /^[A-Z0-9]{6}$/.test(code) && r.team.ownerId === aId && r.team.members.length === 1, JSON.stringify(r));
+  r = await req("POST", "/teams", { name: "第二隊" }, A);
+  check("已經有隊伍不能再建", r.status === 409);
+  r = await req("POST", "/teams/join", { code: "ZZZZZZ" }, B);
+  check("錯的邀請碼", r.status === 404);
+  r = await req("POST", "/teams/join", { code: code.toLowerCase() }, B);
+  check("用邀請碼加入（小寫也可以）", r.ok && r.team.members.length === 2, JSON.stringify(r));
+  const memberA = r.team.members.find((m) => m.id === aId);
+  check("隊伍圖鑑看得到隊友認識的樹種", memberA.species.includes("山櫻花") && memberA.species.includes("榕樹") && memberA.self === false);
+  r = await req("POST", "/teams/join", { code }, B);
+  check("已經在隊伍裡不能再加入", r.status === 409);
+  const C = await newPlayer("小松鼠"), D = await newPlayer("台灣藍鵲"), E = await newPlayer("五色鳥"), F = await newPlayer("白頭翁");
+  for (const t of [C, D, E]) await req("POST", "/teams/join", { code }, t);
+  r = await req("POST", "/teams/join", { code }, F);
+  check("滿 5 人後不能再加入", r.status === 409 && /滿/.test(r.error), r.error);
+  r = await req("GET", "/teams/mine", undefined, F);
+  check("沒有隊伍時 team 是 null", r.ok && r.team === null);
+
+  // 檢舉
+  r = await req("POST", "/reports", { playerId: aId, reason: "nickname" }, B);
+  check("檢舉隊友暱稱", r.ok);
+  await req("POST", "/reports", { playerId: aId, reason: "nickname" }, B);
+  check("重複檢舉同一人只記一筆", db.exec("SELECT COUNT(*) FROM reports")[0].values[0][0] === 1);
+  const bId = (await req("GET", "/me", undefined, B)).player.id;
+  r = await req("POST", "/reports", { playerId: bId, reason: "nickname" }, B);
+  check("不能檢舉自己", r.status === 400);
+
+  // 隊長退出 → 交給下一位
+  r = await req("POST", "/teams/leave", {}, A);
+  r = await req("GET", "/teams/mine", undefined, B);
+  check("隊長退出後，隊長交給最早加入的人", r.ok && r.team.ownerId === bId && r.team.members.length === 4, JSON.stringify(r.team));
+
+  // 恢復碼
+  r = await req("POST", "/recover", { code: "ABCD-EFGH" });
+  check("錯的恢復碼", r.status === 404);
+  r = await req("POST", "/recover", { code: aRecovery.slice(0, 4).toLowerCase() + "-" + aRecovery.slice(4) });
+  const A2 = r.token;
+  check("用恢復碼找回帳號（有沒有 - 、大小寫都可以）", r.ok && r.player.id === aId && A2 && A2 !== A, JSON.stringify(r));
+  r = await req("GET", "/me", undefined, A);
+  check("找回後，舊手機的 token 失效", r.status === 401);
+  r = await req("GET", "/unlocks", undefined, A2);
+  check("找回後解鎖紀錄都還在", r.ok && Object.keys(r.unlocks).length === 20);
+
+  // 刪除帳號
+  r = await req("DELETE", "/me", undefined, B);
+  check("刪除帳號", r.ok && r.deleted);
+  r = await req("GET", "/me", undefined, B);
+  check("刪除後 token 失效", r.status === 401);
+  r = await req("GET", "/teams/mine", undefined, C);
+  const cId = (await req("GET", "/me", undefined, C)).player.id;
+  check("隊長刪帳號後，隊伍交給下一位、人數少一個", r.ok && r.team.members.length === 3 && r.team.ownerId === cId, JSON.stringify(r.team));
+  r = await req("DELETE", "/me", undefined, A2);
+  check("刪除有解鎖紀錄的帳號", r.ok && db.exec("SELECT COUNT(*) FROM unlocks")[0].values[0][0] === 0);
+  for (const t of [C, D, E]) await req("POST", "/teams/leave", {}, t);
+  check("最後一個人退出後隊伍解散", db.exec("SELECT COUNT(*) FROM teams")[0].values[0][0] === 0);
+
+  // 停權
+  db.run("UPDATE players SET status = 'suspended' WHERE id = ?", [cId]);
+  r = await req("GET", "/me", undefined, C);
+  check("被老師停權的帳號回 403", r.status === 403 && /暫停/.test(r.error));
+
+  // 測試站工具
+  r = await req("GET", "/dev/qr-links?ids=500001,507806,bad/id", undefined);
+  check("測試站可以取得 QR 測試連結", r.ok && r.links["500001"] === k && Object.keys(r.links).length === 2, JSON.stringify(r));
+  r = await req("GET", "/dev/qr-links?ids=500001", undefined, undefined, { ...env, STAGE: undefined });
+  check("正式站拿不到 QR 測試連結", r.status === 404);
+
+  // 格式錯誤
+  const bad = await handleApi(new Request("https://x.test/api/players", { method: "POST", headers: { "content-type": "application/json" }, body: "{not json" }), env);
+  check("壞掉的 JSON 回 400", bad.status === 400);
+}
+
+main().catch((e) => { check("測試程式本身出錯", false, e.stack || String(e)); })
+  .finally(() => {
+    const s = document.getElementById("sum");
+    s.textContent = `通過 ${passed} 項，失敗 ${failed} 項`;
+    s.className = failed ? "fail" : "pass";
+    document.title = (failed ? "FAIL " : "PASS ") + document.title;
+  });
+</script>
