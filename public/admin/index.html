@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>復興大樹 管理</title>
+<style>
+  :root {
+    --bg: #f3f6f2; --panel: #ffffff; --fg: #1c2a21; --muted: #5d6c61; --line: #d9e1d7;
+    --accent: #2c7a4f; --accent-soft: #e2f1e8; --warn: #9a5b00; --warn-soft: #fff1d6;
+    --danger: #b3261e; --danger-soft: #fde7e5;
+    --font: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111814; --panel: #19221c; --fg: #e4ebe5; --muted: #9dab9f; --line: #2c3830;
+      --accent: #6cc59a; --accent-soft: #1d3628; --warn: #f0b550; --warn-soft: #3a2c12;
+      --danger: #ff8a80; --danger-soft: #3d1c1a; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 var(--font); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-left)) 48px max(16px, env(safe-area-inset-right)); display: grid; gap: 16px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 17px; margin: 0; }
+  .muted { color: var(--muted); }
+  .tiny { font-size: 13px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; min-width: 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; cursor: pointer; min-height: 38px; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  .btn.danger { color: var(--danger); border-color: var(--danger); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  input, select { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 10px; min-height: 38px; min-width: 0; }
+  label.field { display: grid; gap: 4px; }
+  label.field span { font-size: 13px; color: var(--muted); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .err { color: var(--danger); min-height: 1.4em; margin: 0; }
+
+  header.top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .chip { font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+  .chip.danger { background: var(--danger-soft); color: var(--danger); }
+  nav.tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+  nav.tabs button { border: 0; background: none; padding: 8px 12px; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; color: var(--muted); }
+  nav.tabs button.on { color: var(--fg); border-bottom-color: var(--accent); font-weight: 700; }
+  nav.tabs .count { margin-left: 4px; font-size: 12px; background: var(--danger); color: #fff; border-radius: 999px; padding: 0 7px; }
+
+  #view { display: grid; gap: 14px; padding-top: 12px; }
+  #view > * { margin: 0 !important; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .stat b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 13px; color: var(--muted); }
+
+  .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
+  .item .name { font-weight: 700; }
+  .item .tag { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .item .meta { font-size: 13px; color: var(--muted); }
+  .item .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .members { display: flex; gap: 6px; flex-wrap: wrap; }
+  .member { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 14px; }
+  .member button { border: 0; background: none; color: var(--danger); cursor: pointer; padding: 2px 6px; }
+  .log td, .log th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+  .log th { color: var(--muted); font-weight: 500; }
+  .scroll { overflow-x: auto; }
+  .empty { color: var(--muted); padding: 12px 0; }
+
+  #login { max-width: 380px; margin: 10vh auto 0; }
+  dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); padding: 18px; width: min(92vw, 420px); }
+  dialog::backdrop { background: rgba(10, 20, 14, .45); }
+  dialog form { display: grid; gap: 12px; }
+  #toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- 登入 -->
+  <form id="login" class="card" autocomplete="off" hidden>
+    <h1>復興大樹 管理</h1>
+    <p class="muted tiny">只有老師可以使用。請不要把管理密碼傳給學生。</p>
+    <label class="field"><span>你的稱呼（記在操作紀錄，例如：王老師）</span><input id="login-name" maxlength="20" required></label>
+    <label class="field"><span>管理密碼</span><input id="login-pw" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="login-err" role="alert"></p>
+    <button class="btn primary" type="submit">登入</button>
+  </form>
+
+  <!-- 主畫面 -->
+  <div id="main" hidden>
+    <div class="wrap" style="padding:0">
+      <header class="top">
+        <h1 class="grow">復興大樹 管理 <span class="chip" id="stage-chip" hidden></span></h1>
+        <span class="tiny muted" id="who"></span>
+        <button class="btn" id="logout" type="button">登出</button>
+      </header>
+      <nav class="tabs" aria-label="管理分頁">
+        <button data-tab="overview" class="on" type="button">總覽</button>
+        <button data-tab="reports" type="button">檢舉<span class="count" id="report-count" hidden></span></button>
+        <button data-tab="players" type="button">玩家</button>
+        <button data-tab="teams" type="button">隊伍</button>
+        <button data-tab="log" type="button">操作紀錄</button>
+      </nav>
+      <section id="view"></section>
+    </div>
+  </div>
+</div>
+
+<dialog id="dlg"><form method="dialog" id="dlg-form">
+  <h2 id="dlg-title"></h2>
+  <p id="dlg-body" class="muted"></p>
+  <label class="field" id="dlg-field" hidden><span id="dlg-label"></span><input id="dlg-input"></label>
+  <p class="err" id="dlg-err"></p>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn" value="cancel" type="submit" formnovalidate>取消</button>
+    <button class="btn primary" id="dlg-ok" value="ok" type="submit"></button>
+  </div>
+</form></dialog>
+<div id="toast" role="status"></div>
+
+<script type="module" src="./admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理頁本機預覽</title>
+<!--
+  在本機看老師管理頁（public/admin/）長什麼樣子：
+  用 sql.js 模擬資料庫，放幾位示範學生、隊伍、檢舉，把頁面的 /api/* 請求直接交給 src/ 的程式處理。
+  開法：預覽設定 fuxing-api-test（port 8768），打開 http://localhost:8768/tests/admin-preview.html
+  管理密碼：local-admin-password（只在這個本機預覽有效）
+-->
+<script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
+</head>
+<body>
+<p id="boot" style="font:15px system-ui;padding:16px">準備示範資料…</p>
+<script type="module">
+import { handleApi } from "../src/api.js";
+import { handleAdmin } from "../src/admin.js";
+import { createFakeDb, makeD1 } from "./fake-d1.js";
+
+const db = await createFakeDb();
+const env = { DB: makeD1(db), STAGE: "test", QR_SECRET: "local-qr", ADMIN_PASSWORD: "local-admin-password" };
+
+// 把頁面發出的 /api/* 交給 Worker 程式
+const realFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+  const url = new URL(typeof input === "string" ? input : input.url, location.href);
+  if (!url.pathname.startsWith("/api/")) return realFetch(input, init);
+  const req = new Request(new URL(url.pathname + url.search, "https://local.test"), init);
+  return url.pathname.startsWith("/api/admin/") ? handleAdmin(req, env) : handleApi(req, env);
+};
+
+// 示範資料
+const call = async (method, path, body, token) => (await (await window.fetch("/api" + path, {
+  method, headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) },
+  body: body === undefined ? undefined : JSON.stringify(body),
+})).json());
+const names = ["小松鼠", "綠繡眼", "台灣藍鵲", "五色鳥", "白頭翁", "樹懶先生", "大冠鷲"];
+const tokens = [];
+for (const n of names) tokens.push((await call("POST", "/players", { nickname: n })).token);
+const species = ["山櫻花", "榕樹", "樟樹", "茄冬", "鳳凰木", "臺灣欒樹"];
+for (let i = 0; i < tokens.length; i++) {
+  for (let k = 0; k < (i * 3) % 11 + 1; k++) await call("POST", "/unlock", { treeId: "5" + i + String(k).padStart(4, "0"), method: k % 4 ? "gps" : "qr", key: undefined, species: species[(i + k) % species.length] }, tokens[i]);
+}
+// qr 解鎖需要正確 key，上面 k%4==0 的會失敗，沒關係，只是示範資料
+const t1 = (await call("POST", "/teams", { name: "榕樹探險隊" }, tokens[0])).team;
+for (const i of [1, 2]) await call("POST", "/teams/join", { code: t1.code }, tokens[i]);
+const t2 = (await call("POST", "/teams", { name: "鳥鳥隊" }, tokens[3])).team;
+await call("POST", "/teams/join", { code: t2.code }, tokens[4]);
+const ids = [];
+for (const t of tokens) ids.push((await call("GET", "/me", undefined, t)).player.id);
+await call("POST", "/reports", { playerId: ids[5], reason: "nickname" }, tokens[0]);
+await call("POST", "/reports", { playerId: ids[5], reason: "nickname" }, tokens[1]);
+await call("POST", "/reports", { playerId: ids[6], reason: "nickname" }, tokens[2]);
+
+// 載入管理頁（把 public/admin/index.html 的內容放進這一頁，再載入 admin.js）
+const html = await (await realFetch("../public/admin/index.html", { cache: "no-store" })).text();
+const doc = new DOMParser().parseFromString(html, "text/html");
+doc.querySelectorAll("head style").forEach((s) => document.head.append(s));
+document.title = doc.title + "（本機預覽）";
+document.body.innerHTML = doc.body.innerHTML.replace(/<script[\s\S]*?<\/script>/g, "");
+await import("../public/admin/admin.js");
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-/* 復興大樹資料表（Cloudflare D1 / SQLite）第 1 版
+/* 復興大樹資料表（Cloudflare D1 / SQLite）第 2 版（已包含 migrations/0002_admin.sql）
    用法：Cloudflare 後台 → D1 → 選資料庫 → Console，全選整份貼進輸入框，按 Execute。
    Console 的輸入框只有一行，貼上後換行會被併掉，所以註解一律用這種斜線星號寫法，不能用兩個減號。
    可以重複執行：已經存在的表不會被改掉，也不會刪資料。
@@ -68,3 +68,29 @@ CREATE TABLE IF NOT EXISTS schema_version (
   applied_at TEXT NOT NULL
 );
 INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (1, datetime('now'));
+
+/* ===== 第 2 版：老師管理頁 ===== */
+
+/* 管理頁登入：token 只存雜湊；pw_fp 是當時管理密碼的指紋，老師在 Cloudflare 改密碼後，舊的登入全部失效。 */
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash TEXT PRIMARY KEY,
+  label      TEXT NOT NULL,
+  pw_fp      TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+/* 操作紀錄：誰（登入時填的稱呼）在什麼時候做了什麼。登入失敗也記，用來擋猜密碼。 */
+CREATE TABLE IF NOT EXISTS admin_log (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  at      TEXT NOT NULL,
+  label   TEXT,
+  action  TEXT NOT NULL,
+  target  TEXT,
+  detail  TEXT,
+  ip_hash TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_admin_log_at ON admin_log(at);
+CREATE INDEX IF NOT EXISTS idx_admin_log_action ON admin_log(action, at);
+
+INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (2, datetime('now'));

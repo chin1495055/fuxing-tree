@@ -22,6 +22,8 @@
 <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
 <script type="module">
 import { handleApi, qrKey } from "../src/api.js";
+import { handleAdmin } from "../src/admin.js";
+import { createFakeDb, makeD1 } from "./fake-d1.js";
 
 const out = document.getElementById("out");
 let passed = 0, failed = 0;
@@ -33,50 +35,31 @@ function check(name, ok, detail = "") {
   ok ? passed++ : failed++;
 }
 
-// ---- 用 sql.js 模擬 D1 的 prepare / bind / first / all / run / batch ----
-function makeD1(db) {
-  const norm = (v) => { if (v === undefined) throw new Error("D1_TYPE_ERROR: undefined 不能當參數"); return typeof v === "boolean" ? (v ? 1 : 0) : v; };
-  const stmt = (sql, args = []) => ({
-    bind: (...a) => stmt(sql, a),
-    async all() {
-      const s = db.prepare(sql);
-      try { s.bind(args.map(norm)); const rows = []; while (s.step()) rows.push(s.getAsObject()); return { results: rows, success: true, meta: {} }; }
-      finally { s.free(); }
-    },
-    async first(col) { const r = (await this.all()).results[0] ?? null; return col ? (r ? r[col] : null) : r; },
-    async run() { db.run(sql, args.map(norm)); return { success: true, meta: { changes: db.getRowsModified() } }; },
-  });
-  return {
-    prepare: (sql) => stmt(sql),
-    async batch(list) {
-      db.run("BEGIN");
-      try { const res = []; for (const s of list) res.push(await s.run()); db.run("COMMIT"); return res; }
-      catch (e) { db.run("ROLLBACK"); throw e; }
-    },
-  };
-}
-
 async function main() {
-  const SQL = await initSqlJs({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/${f}` });
-  const db = new SQL.Database();
-  db.run("PRAGMA foreign_keys = ON"); // D1 預設就會檢查外鍵
+  const db = await createFakeDb();
   const schema = await (await fetch("../db/schema.sql", { cache: "no-store" })).text();
-  db.exec(schema);
   db.exec(schema); // 跑兩次也不能出錯
-  const env = { DB: makeD1(db), STAGE: "test", QR_SECRET: "test-secret-for-local-only" };
+  db.exec(schema.replace(/\r?\n/g, " ")); // D1 Console 會把換行併掉，併成一行也要能跑
+  db.exec(await (await fetch("../db/migrations/0002_admin.sql", { cache: "no-store" })).text()); // 已經是新版時再跑 migration 也不能出錯
+  const env = { DB: makeD1(db), STAGE: "test", QR_SECRET: "test-secret-for-local-only", ADMIN_PASSWORD: "local-admin-password" };
 
   async function req(method, path, body, token, e = env) {
     const headers = {};
     if (body !== undefined) headers["content-type"] = "application/json";
     if (token) headers.authorization = "Bearer " + token;
-    const r = await handleApi(new Request("https://x.test/api" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), e);
+    const handler = path.startsWith("/admin/") ? handleAdmin : handleApi;
+    const r = await handler(new Request("https://x.test/api" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), e);
+    if (!(r.headers.get("content-type") || "").includes("json")) {
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      return { status: r.status, bytes, text: new TextDecoder().decode(bytes), headers: r.headers }; // TextDecoder 會吃掉開頭的 BOM，所以 BOM 另外看 bytes
+    }
     return { status: r.status, ...(await r.json()) };
   }
   const newPlayer = async (name) => (await req("POST", "/players", { nickname: name })).token;
 
   // 基本
   let r = await req("GET", "/health");
-  check("health：資料庫連得上、schema 第 1 版、有 QR 金鑰", r.ok && r.db && r.schema === 1 && r.qrSecret && r.stage === "test", JSON.stringify(r));
+  check("health：資料庫連得上、schema 第 2 版、有 QR 金鑰和管理密碼", r.ok && r.db && r.schema === 2 && r.qrSecret && r.adminPassword && r.stage === "test", JSON.stringify(r));
   r = await req("GET", "/nothing");
   check("不存在的 API 回 404", r.status === 404);
 
@@ -209,6 +192,100 @@ async function main() {
   check("測試站可以取得 QR 測試連結", r.ok && r.links["500001"] === k && Object.keys(r.links).length === 2, JSON.stringify(r));
   r = await req("GET", "/dev/qr-links?ids=500001", undefined, undefined, { ...env, STAGE: undefined });
   check("正式站拿不到 QR 測試連結", r.status === 404);
+
+  // ===== 老師管理頁 =====
+  const adminLogin = (password, name = "測試老師", ip = "2.2.2.2", e = env) =>
+    handleAdmin(new Request("https://x.test/api/admin/login", { method: "POST", headers: { "content-type": "application/json", "CF-Connecting-IP": ip }, body: JSON.stringify({ password, name }) }), e)
+      .then(async (res) => ({ status: res.status, ...(await res.json()) }));
+
+  r = await adminLogin("whatever", "測試老師", "2.2.2.2", { ...env, ADMIN_PASSWORD: undefined });
+  check("管理：沒設定 ADMIN_PASSWORD 時清楚報錯", r.status === 500 && /ADMIN_PASSWORD/.test(r.error), r.error);
+  r = await adminLogin("short", "測試老師", "2.2.2.2", { ...env, ADMIN_PASSWORD: "short" });
+  check("管理：密碼設太短時拒絕使用", r.status === 500 && /太短/.test(r.error), r.error);
+  r = await adminLogin("local-admin-password", "");
+  check("管理：沒填稱呼不能登入", r.status === 400);
+  let codes = [];
+  for (let i = 0; i < 6; i++) codes.push((await adminLogin("wrong-password", "猜密碼的人", "1.1.1.1")).status);
+  check("管理：密碼錯 5 次後，同一個 IP 被擋 15 分鐘", codes.slice(0, 5).every((c) => c === 401) && codes[5] === 429, codes.join(","));
+  r = await adminLogin("local-admin-password", "王老師", "2.2.2.2");
+  const T = r.token;
+  check("管理：別的 IP 用正確密碼可以登入", r.ok && /^[A-Z0-9]{32}$/.test(T) && r.name === "王老師", JSON.stringify(r));
+  check("管理：資料庫只存登入 token 的雜湊", db.exec("SELECT token_hash FROM admin_sessions")[0].values.every((v) => v[0] !== T));
+  r = await req("GET", "/admin/overview");
+  check("管理：沒登入不能看資料", r.status === 401);
+  r = await req("GET", "/admin/overview", undefined, D);
+  check("管理：學生的 token 不能拿來進管理頁", r.status === 401);
+
+  r = await req("GET", "/admin/overview", undefined, T);
+  check("管理：總覽數字正確", r.ok && r.overview.players === 4 && r.overview.suspended === 1 && r.overview.openReports === 1 && r.stage === "test", JSON.stringify(r.overview));
+
+  r = await req("GET", "/admin/reports?status=open", undefined, T);
+  check("管理：看得到待處理檢舉（被檢舉的人已刪帳號）", r.ok && r.reports.length === 1 && r.reports[0].target_nickname === null);
+  r = await req("POST", "/admin/reports/resolve", { id: r.reports[0].id, status: "dismissed", note: "帳號已不存在" }, T);
+  check("管理：檢舉標成不處理", r.ok);
+  r = await req("GET", "/admin/reports?status=open", undefined, T);
+  check("管理：處理完待處理清單變空", r.ok && r.reports.length === 0);
+
+  const eId = (await req("GET", "/me", undefined, E)).player.id;
+  const dId = (await req("GET", "/me", undefined, D)).player.id;
+  await req("POST", "/reports", { playerId: eId, reason: "nickname" }, D);
+  r = await req("GET", "/admin/players?q=" + encodeURIComponent("五色"), undefined, T);
+  check("管理：用暱稱搜尋玩家", r.ok && r.players.length === 1 && r.players[0].id === eId && r.players[0].open_reports === 1, JSON.stringify(r.players));
+  const eTag = r.players[0].tag;
+  r = await req("GET", "/admin/players?q=" + encodeURIComponent("#" + eTag), undefined, T);
+  check("管理：用 #標籤 搜尋玩家", r.ok && r.players.some((p) => p.id === eId));
+  r = await req("GET", "/admin/players?q=" + encodeURIComponent("%"), undefined, T);
+  check("管理：搜尋 % 不會變成全部列出", r.ok && r.players.length === 0);
+  r = await req("GET", "/admin/players?status=suspended", undefined, T);
+  check("管理：篩選停權中的玩家", r.ok && r.players.length === 1 && r.players[0].id === cId);
+
+  r = await req("POST", "/admin/players/rename", { id: eId, nickname: "幹嘛啦" }, T);
+  check("管理：老師改名也要通過不雅字檢查", r.status === 400);
+  r = await req("POST", "/admin/players/rename", { id: eId, nickname: "好名字" }, T);
+  check("管理：幫學生改名", r.ok && (await req("GET", "/me", undefined, E)).player.nickname === "好名字");
+  r = await req("GET", "/admin/reports?status=all", undefined, T);
+  const eReport = r.reports.find((x) => x.target_id === eId);
+  check("管理：改名後這位學生的檢舉自動標成已處理", eReport?.status === "done" && /好名字/.test(eReport.note), JSON.stringify(eReport));
+
+  r = await req("POST", "/admin/players/status", { id: eId, status: "suspended" }, T);
+  check("管理：停權後學生打不開遊戲", r.ok && (await req("GET", "/me", undefined, E)).status === 403);
+  r = await req("POST", "/admin/players/status", { id: eId, status: "active" }, T);
+  check("管理：恢復後學生可以繼續玩", r.ok && (await req("GET", "/me", undefined, E)).status === 200);
+
+  await req("POST", "/teams", { name: "白頭翁隊" }, D);
+  await req("POST", "/teams/join", { code: (await req("GET", "/teams/mine", undefined, D)).team.code }, E);
+  r = await req("GET", "/admin/teams", undefined, T);
+  const team = r.teams?.[0];
+  check("管理：看得到隊伍和隊員", r.ok && r.teams.length === 1 && team.members.length === 2 && team.owner_id === dId, JSON.stringify(r));
+  r = await req("POST", "/admin/teams/rename", { id: team.id, name: "幹部隊" }, T);
+  check("管理：不雅隊名被擋", r.status === 400);
+  r = await req("POST", "/admin/teams/rename", { id: team.id, name: "藍鵲隊" }, T);
+  check("管理：改隊名", r.ok && (await req("GET", "/teams/mine", undefined, E)).team.name === "藍鵲隊");
+  r = await req("POST", "/admin/teams/remove-member", { playerId: dId }, T);
+  const afterKick = (await req("GET", "/teams/mine", undefined, E)).team;
+  check("管理：移出隊長後，隊長交給下一位", r.ok && afterKick.members.length === 1 && afterKick.ownerId === eId, JSON.stringify(afterKick));
+  r = await req("POST", "/admin/teams/delete", { id: team.id }, T);
+  check("管理：解散隊伍", r.ok && (await req("GET", "/teams/mine", undefined, E)).team === null);
+
+  r = await req("GET", "/admin/export", undefined, T);
+  const lines = (r.text || "").split("\r\n").filter(Boolean);
+  check("管理：匯出 CSV（Excel 能讀中文、每位玩家一行）", r.status === 200 && r.bytes[0] === 0xef && r.bytes[1] === 0xbb && r.bytes[2] === 0xbf && r.text.startsWith("暱稱,") && lines.length === 1 + 4 && /attachment/.test(r.headers.get("content-disposition")), r.text?.slice(0, 120));
+
+  r = await req("POST", "/admin/players/delete", { id: dId }, T);
+  check("管理：刪除學生帳號", r.ok && (await req("GET", "/me", undefined, D)).status === 401);
+  r = await req("POST", "/admin/players/delete", { id: dId }, T);
+  check("管理：刪除不存在的帳號回 404", r.status === 404);
+
+  r = await req("GET", "/admin/log", undefined, T);
+  const acts = new Set(r.log?.map((l) => l.action));
+  check("管理：操作紀錄記下每個動作和是誰做的",
+    r.ok && ["login", "login_fail", "report_dismiss", "player_rename", "player_suspend", "player_restore", "team_rename", "team_remove_member", "team_delete", "export", "player_delete"].every((a) => acts.has(a))
+      && r.log.find((l) => l.action === "player_rename").label === "王老師", [...acts].join(","));
+
+  r = await req("GET", "/admin/overview", undefined, T, { ...env, ADMIN_PASSWORD: "a-brand-new-password" });
+  check("管理：在 Cloudflare 換密碼後，舊的登入全部失效", r.status === 401 && /更換/.test(r.error), r.error);
+  r = await req("POST", "/admin/logout", {}, T);
+  check("管理：登出後 token 失效", r.ok && (await req("GET", "/admin/overview", undefined, T)).status === 401);
 
   // 格式錯誤
   const bad = await handleApi(new Request("https://x.test/api/players", { method: "POST", headers: { "content-type": "application/json" }, body: "{not json" }), env);

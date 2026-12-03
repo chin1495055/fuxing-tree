@@ -30,15 +30,15 @@ const DEFAULT_AVATAR = { shirt: "#2f7a4f", pants: "#3b4a6b", hat: "none", skin: 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
-const fail = (status, message) => { throw new ApiError(status, message); };
+export const fail = (status, message) => { throw new ApiError(status, message); };
 
-const now = () => new Date().toISOString();
+export const now = () => new Date().toISOString();
 // 256 可以被 32 整除，所以每個字出現機率相同
-const randCode = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => CODE_CHARS[b % 32]).join("");
+export const randCode = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => CODE_CHARS[b % 32]).join("");
 const randId = (prefix) => prefix + randCode(12).toLowerCase();
 const randTag = () => String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
 
-async function sha256(text) {
+export async function sha256(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -50,20 +50,20 @@ export async function qrKey(secret, treeId) {
   return Array.from(sig.slice(0, 6), (b) => CODE_CHARS[b % 32]).join("");
 }
 
-const json = (data, status = 200) =>
+export const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
   });
 
-async function readBody(request) {
+export async function readBody(request) {
   const len = Number(request.headers.get("content-length") || 0);
   if (len > 8000) fail(413, "送出的資料太大");
   try { return (await request.json()) || {}; } catch { fail(400, "資料格式不正確"); }
 }
 
-const isUnique = (e) => /UNIQUE constraint failed/i.test(String(e?.message || e));
-const parseJson = (s, fallback) => { try { return JSON.parse(s); } catch { return fallback; } };
+export const isUnique = (e) => /UNIQUE constraint failed/i.test(String(e?.message || e));
+export const parseJson = (s, fallback) => { try { return JSON.parse(s); } catch { return fallback; } };
 
 function publicPlayer(row) {
   return {
@@ -85,7 +85,7 @@ async function auth(request, env) {
   return row;
 }
 
-function cleanName(raw, opts) {
+export function cleanName(raw, opts) {
   const s = String(raw ?? "").trim();
   const err = checkName(s, opts);
   if (err) fail(400, err);
@@ -158,14 +158,18 @@ async function updateMe(request, env) {
   return { player: publicPlayer(row) };
 }
 
+/** 真的刪除一個玩家：先處理隊伍（隊長交接／解散），再刪解鎖紀錄和玩家本身。檢舉紀錄只留 id。 */
+export async function deletePlayer(env, playerId) {
+  await leaveTeamOf(env, playerId);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM unlocks WHERE player_id = ?").bind(playerId),
+    env.DB.prepare("DELETE FROM players WHERE id = ?").bind(playerId),
+  ]);
+}
+
 async function deleteMe(request, env) {
   const me = await auth(request, env);
-  await leaveTeamOf(env, me.id);
-  // 解鎖紀錄、隊員資格會跟著刪（ON DELETE CASCADE）；檢舉紀錄只留 id
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM unlocks WHERE player_id = ?").bind(me.id),
-    env.DB.prepare("DELETE FROM players WHERE id = ?").bind(me.id),
-  ]);
+  await deletePlayer(env, me.id);
   return { deleted: true };
 }
 
@@ -297,7 +301,7 @@ async function getMyTeam(request, env) {
 }
 
 /** 讓玩家離開隊伍；隊長離開時交給最早加入的隊員，沒人了就解散 */
-async function leaveTeamOf(env, playerId) {
+export async function leaveTeamOf(env, playerId) {
   const teamId = await myTeamId(env, playerId);
   if (!teamId) return;
   const team = await env.DB.prepare("SELECT owner_id FROM teams WHERE id = ?").bind(teamId).first();
@@ -337,7 +341,7 @@ async function health(request, env) {
   const row = await env.DB.prepare("SELECT 1 AS ok").first();
   let schema = null;
   try { schema = (await env.DB.prepare("SELECT MAX(version) AS v FROM schema_version").first())?.v ?? null; } catch { /* 還沒建表 */ }
-  return { stage: env.STAGE || "production", db: row?.ok === 1, schema, qrSecret: Boolean(env.QR_SECRET), time: now() };
+  return { stage: env.STAGE || "production", db: row?.ok === 1, schema, qrSecret: Boolean(env.QR_SECRET), adminPassword: Boolean(env.ADMIN_PASSWORD), time: now() };
 }
 
 async function devQrLinks(request, env, url) {
