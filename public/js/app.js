@@ -142,7 +142,7 @@ function treeCard(id) {
   const status = u
     ? `<span class="badge ok">已解鎖・${u.method === "qr" ? "掃樹牌" : "定位"}・${new Date(u.at).toLocaleDateString("zh-TW")}</span>`
     : `<span class="badge lock">🔒 還沒解鎖</span>`;
-  const how = u ? "" : `<p class="howto">站到這棵樹旁邊（5 公尺內），按地圖右下角的「📍定位」就能解鎖。${f ? "這是主角樹，GPS 不準時也可以用手機相機掃樹上的 QR 樹牌。" : ""}</p>`;
+  const how = u ? "" : `<p class="howto">站到這棵樹旁邊（5 公尺內），按地圖右下角的綠色定位按鈕（準星圖示）就能解鎖。${f ? "這是主角樹，GPS 不準時也可以用手機相機掃樹上的 QR 樹牌。" : ""}</p>`;
   const head = `
     <p class="eyebrow">${f ? `主角樹 No.${esc(f.no)} · ` : ""}樹木編號 423301-${esc(id)}</p>
     <h2>${esc(t.sp)}</h2>
@@ -209,9 +209,17 @@ async function doUnlock(id, method, key) {
   openSheet(id);
 }
 
+function locateFailed(msg) {
+  const btn = $("#btn-locate");
+  btn.classList.remove("err"); void btn.offsetWidth; btn.classList.add("err");
+  setTimeout(() => btn.classList.remove("err"), 1200);
+  toast(msg, 4000);
+}
 async function locate() {
   const btn = $("#btn-locate");
-  btn.disabled = true;
+  if (btn.classList.contains("busy")) return;
+  btn.classList.add("busy");
+  btn.setAttribute("aria-busy", "true");
   closeSheet();
   toast("定位中…請站著不要動", 9000);
   try {
@@ -224,8 +232,8 @@ async function locate() {
     } else {
       pos = await readPosition();
     }
-    if (pos.acc > MAX_ACC) return toast(`訊號不穩（誤差約 ${Math.round(pos.acc)} 公尺），請到空曠處再試`, 4000);
-    if (!nav.inCampus(pos.x, pos.z, 1.12)) return toast("你目前不在復興校園內，到校園裡再按定位吧", 4000);
+    if (pos.acc > MAX_ACC) return locateFailed(`訊號不穩（誤差約 ${Math.round(pos.acc)} 公尺），請到空曠處再試`);
+    if (!nav.inCampus(pos.x, pos.z, 1.12)) return locateFailed("你目前不在復興校園內，到校園裡再按定位吧");
     const spot = nav.nearestWalkable(pos.x, pos.z) || [pos.x, pos.z];
     world.teleport(spot[0], spot[1], pos.acc);
     savePos();
@@ -257,10 +265,35 @@ async function locate() {
         (e, close) => { const b = e.target.closest("[data-unlock]"); if (b) { close(); doUnlock(b.dataset.unlock, "gps"); } });
     }
   } catch (err) {
-    toast(err.message || "定位失敗，請再試一次", 4000);
+    locateFailed(err.message || "定位失敗，請再試一次");
   } finally {
-    btn.disabled = false;
+    btn.classList.remove("busy");
+    btn.removeAttribute("aria-busy");
   }
+}
+
+/* ================= 地圖：資料來源標示、指北針 ================= */
+// OSM 標示規範：一開始要看得到；玩家動地圖或 5 秒後可以收成 ⓘ，點 ⓘ 再展開。
+function setupAttribution() {
+  const box = $("#attr"), btn = $("#attr-btn");
+  const set = (open) => { box.classList.toggle("open", open); btn.setAttribute("aria-expanded", String(open)); };
+  let auto = setTimeout(() => set(false), 5000);
+  const collapse = () => { clearTimeout(auto); set(false); };
+  world.renderer.domElement.addEventListener("pointerdown", collapse);
+  btn.addEventListener("click", () => {
+    clearTimeout(auto);
+    const open = !box.classList.contains("open");
+    set(open);
+    if (open) auto = setTimeout(() => set(false), 8000);
+  });
+}
+function onView({ yaw }) {
+  const b = $("#btn-compass");
+  if (!b) return;
+  const deg = (yaw * 180) / Math.PI;
+  const off = Math.abs(((deg % 360) + 540) % 360 - 180) > 2;
+  b.hidden = !off;
+  b.firstElementChild.style.transform = `rotate(${deg}deg)`;
 }
 
 /* ================= QR 樹牌：#/tree/507462?k=XXXX ================= */
@@ -397,7 +430,7 @@ function renderMe() {
       <div class="seg">${["高", "中", "低"].map((n, i) => `<button class="${q === i ? "on" : ""}" data-q="${i}" type="button">${n}</button>`).join("")}</div>
       <p class="tiny muted">手機發燙或卡頓時改成「低」。切換後會重新載入。</p></div>
     <div class="card"><h2>資料來源與隱私</h2>
-      <p class="tiny">樹木資料：${esc(C.source.trees)}。<br>校舍輪廓：© ${esc(C.source.map)}。<br>樹的模型大小是示意，不代表實際樹高。</p>
+      <p class="tiny">樹木資料：${esc(C.source.trees)}。<br>校舍輪廓：© ${esc(C.source.map)}，授權說明見 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a>。<br>樹的模型大小是示意，不代表實際樹高。</p>
       <p class="tiny muted">我們不收姓名、學號。暱稱、解鎖紀錄和隊伍存在學校使用的雲端伺服器（Cloudflare）。定位只在你按「定位」時讀取，在手機上計算距離，不會上傳你的位置。</p></div>
     <div class="card"><h2>刪除帳號</h2>
       <p class="tiny muted">刪除後，你的暱稱、解鎖紀錄會從伺服器上清除，也會退出隊伍，而且不能復原。</p>
@@ -580,7 +613,9 @@ function onboard() {
     C, trees, featured: FEATURED, quality, reduced,
     onTapTree: walkToTree,
     onTapGround: walkToPoint,
+    onView,
   });
+  setupAttribution();
   world.renderer.domElement.addEventListener("webglcontextlost", (e) => {
     e.preventDefault();
     if (quality < 2) { store.set("quality", quality + 1); location.reload(); }
@@ -607,11 +642,12 @@ function onboard() {
   $("#btn-locate").addEventListener("click", locate);
   $("#btn-me").addEventListener("click", () => world.centerOnMe());
   $("#btn-home").addEventListener("click", () => world.home());
+  $("#btn-compass").addEventListener("click", () => world.northUp());
   handleRoute();
   window.__fuxing = { world, nav, treeById, walkToTree, walkToPoint }; // 測試用
   if (!store.get("seenHint")) {
     store.set("seenHint", 1);
-    setTimeout(() => toast("點地圖讓小人走過去，點樹看資料；兩指可以縮放", 5000), 600);
+    setTimeout(() => toast("點地圖讓小人走過去，點樹看資料；兩指可以縮放、旋轉", 5000), 600);
   }
 })().catch((e) => {
   console.error(e);

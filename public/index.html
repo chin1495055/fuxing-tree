@@ -61,11 +61,17 @@
         <span class="chip proto" id="stage-chip" hidden></span>
       </div>
       <div class="map-tools">
-        <button id="btn-home" class="fab small" type="button" aria-label="看全校">🗺️</button>
-        <button id="btn-me" class="fab small" type="button" aria-label="回到小人">🧍</button>
-        <button id="btn-locate" class="fab locate" type="button"><span aria-hidden="true">📍</span><b>定位</b></button>
+        <button id="btn-compass" class="fab compass" type="button" aria-label="轉回正北" title="轉回正北" hidden>
+          <svg class="needle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 15.2 12H8.8z" fill="#d6453d"/><path d="M12 21.5 8.8 12h6.4z" fill="currentColor" opacity=".7"/></svg>
+        </button>
+        <button id="btn-home" class="fab" type="button" aria-label="看全校" title="看全校"><svg class="ic" aria-hidden="true"><use href="#i-fit"/></svg></button>
+        <button id="btn-me" class="fab" type="button" aria-label="回到小人" title="回到小人"><svg class="ic" aria-hidden="true"><use href="#i-person"/></svg></button>
+        <button id="btn-locate" class="fab primary" type="button" aria-label="定位" title="定位"><svg class="ic" aria-hidden="true"><use href="#i-locate"/></svg><svg class="spin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg></button>
       </div>
-      <p class="attr">© OpenStreetMap 貢獻者・樹木：臺北市校園樹木調查清冊</p>
+      <div id="attr" class="attr open">
+        <button id="attr-btn" class="attr-i" type="button" aria-label="地圖資料來源" aria-expanded="true" aria-controls="attr-text"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></button>
+        <span id="attr-text" class="attr-text">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 貢獻者・樹木：臺北市校園樹木調查清冊</span>
+      </div>
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </div>
     <!-- 樹的卡片（底部滑出） -->
@@ -83,12 +89,27 @@
 </main>
 
 <nav class="nav" aria-label="主選單">
-  <button data-go="map" class="on" type="button"><i aria-hidden="true">🗺️</i><span>地圖</span></button>
-  <button data-go="avatar" type="button"><i aria-hidden="true">🧑</i><span>角色</span></button>
-  <button data-go="dex" type="button"><i aria-hidden="true">📖</i><span>圖鑑</span></button>
-  <button data-go="me" type="button"><i aria-hidden="true">👤</i><span>我的</span></button>
-  <button data-go="team" type="button"><i aria-hidden="true">🤝</i><span>隊伍</span></button>
+  <button data-go="map" class="on" type="button"><i aria-hidden="true"><svg class="ic"><use href="#i-map"/></svg></i><span>地圖</span></button>
+  <button data-go="avatar" type="button"><i aria-hidden="true"><svg class="ic"><use href="#i-shirt"/></svg></i><span>角色</span></button>
+  <button data-go="dex" type="button"><i aria-hidden="true"><svg class="ic"><use href="#i-book"/></svg></i><span>圖鑑</span></button>
+  <button data-go="me" type="button"><i aria-hidden="true"><svg class="ic"><use href="#i-user"/></svg></i><span>我的</span></button>
+  <button data-go="team" type="button"><i aria-hidden="true"><svg class="ic"><use href="#i-team"/></svg></i><span>隊伍</span></button>
 </nav>
+
+<!-- 介面圖示（線條風格，24×24，跟著文字顏色） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M9 4v13.5M15 6.5V20"/></symbol>
+    <symbol id="i-shirt" viewBox="0 0 24 24"><path d="M8.5 3.5 3.5 6.5l2 4 2.5-1.2V20.5h8V9.3l2.5 1.2 2-4-5-3c-.4 1.7-1.8 2.8-3.5 2.8S8.9 5.2 8.5 3.5z"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M2.5 5.5c3.4-1.2 6.6-.8 9.5 1.6v13c-2.9-2.2-6.1-2.6-9.5-1.6z"/><path d="M21.5 5.5c-3.4-1.2-6.6-.8-9.5 1.6v13c2.9-2.2 6.1-2.6 9.5-1.6z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3.2"/><path d="M6.3 18.6c1.4-1.9 3.4-3 5.7-3s4.3 1.1 5.7 3"/></symbol>
+    <symbol id="i-team" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.2 6.5-6.2s6.5 2.6 6.5 6.2"/><path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6M17.5 14.2c2.3.7 4 2.9 4 5.8"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.5 10.5h6"/></symbol>
+    <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20.5c.8-3.8 3.7-6.3 7.2-6.3s6.4 2.5 7.2 6.3"/></symbol>
+    <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></symbol>
+  </defs>
+</svg>
 
 <!-- 一般對話框 -->
 <div id="modal" class="overlay" hidden>

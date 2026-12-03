@@ -7,7 +7,7 @@ import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer
 const V3 = THREE.Vector3;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-export function createWorld(stage, { C, trees, featured, quality = 1, reduced = false, onTapTree, onTapGround }) {
+export function createWorld(stage, { C, trees, featured, quality = 1, reduced = false, onTapTree, onTapGround, onView }) {
   /* ---------- 畫質 ---------- */
   const Q = [
     { aa: true, ratio: 2, shadow: 2048 },
@@ -80,29 +80,56 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const AREA = { park: [0xa5cf7c, 0.12], track: [0xd98a6c, 0.24], pitch: [0x86bd5c, 0.36] };
   C.areas.forEach((a) => flat(a.poly, AREA[a.kind]?.[0] ?? 0xa5cf7c, AREA[a.kind]?.[1] ?? 0.1));
   const water = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x5fb4c3, roughness: 0.35 }));
+    // 粗糙度高一點：地圖轉向太陽時，海面反光不會亮得像天空
+    new THREE.MeshStandardMaterial({ color: 0x5fb4c3, roughness: 0.8 }));
   water.position.y = -1.6;
   scene.add(water);
+  // 島邊淺水：兩圈越靠岸越淺的水色
+  slab(C.boundary, 0.05, 0x7cc6cf, -1.57, 1.19);
+  slab(C.boundary, 0.05, 0x9fd8d8, -1.54, 1.125);
 
   /* ---------- 建築 ---------- */
   const bldgLabels = [];
-  const edgeMat = new THREE.LineBasicMaterial({ color: 0x8c8474, transparent: true, opacity: 0.55 });
-  C.buildings.forEach((b) => {
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x7d7566, transparent: true, opacity: 0.5 });
+  // 每棟牆面、屋頂顏色略有不同，避免整片同一種灰
+  const WALLS = [0xf4efe6, 0xefe6d6, 0xe9ede5, 0xf2e8db, 0xebeae4];
+  const ROOFS = [0xb7a38b, 0xa6b19e, 0xc2a98f, 0x9daeb1, 0xb6ab9a];
+  // 窗戶：每層一排，全部合成一個網格（一次繪製）
+  const winPos = [];
+  const FLOOR = 3.6;
+  function addWindows(poly, h) {
+    let area = 0;
+    poly.forEach(([x1, z1], i) => { const [x2, z2] = poly[(i + 1) % poly.length]; area += x1 * z2 - x2 * z1; });
+    const sgn = Math.sign(area) || 1;
+    const floors = Math.max(1, Math.floor((h - 0.6) / FLOOR));
+    poly.forEach(([x1, z1], i) => {
+      const [x2, z2] = poly[(i + 1) % poly.length];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 3) return;
+      const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
+      const nx = uz * sgn * 0.08, nz = -ux * sgn * 0.08; // 往牆外推一點點
+      const n = Math.max(1, Math.floor((len - 1.2) / 3));  // 每扇窗 + 間隔約 3 公尺
+      const step = (len - 1.2) / n, w = Math.min(2.1, step * 0.7);
+      for (let f = 0; f < floors; f++) {
+        const y0 = f * FLOOR + 1.1, y1 = y0 + 1.5;
+        for (let k = 0; k < n; k++) {
+          const c = 0.6 + step * (k + 0.5);
+          const ax = x1 + ux * (c - w / 2) + nx, az = z1 + uz * (c - w / 2) + nz;
+          const bx = x1 + ux * (c + w / 2) + nx, bz = z1 + uz * (c + w / 2) + nz;
+          winPos.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
+        }
+      }
+    });
+  }
+  C.buildings.forEach((b, i) => {
     const g = new THREE.ExtrudeGeometry(shapeOf(b.poly), { depth: b.h, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
-    add(scene, g, b.kind === "dormitory" ? 0xeee3d3 : 0xf0ece3);
+    add(scene, g, b.kind === "dormitory" ? 0xf1e2cf : WALLS[i % WALLS.length]);
     const roof = new THREE.ShapeGeometry(shapeOf(b.poly));
     roof.rotateX(-Math.PI / 2);
-    add(scene, roof, b.kind === "dormitory" ? 0xc7ae92 : 0xc9c3b6, 0, b.h + 0.05, 0, false);
+    add(scene, roof, b.kind === "dormitory" ? 0xc49a7a : ROOFS[i % ROOFS.length], 0, b.h + 0.05, 0, false);
     scene.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), edgeMat));
-    if (quality < 2) {
-      const pts = b.poly.map(([x, z]) => new V3(x, 0, z));
-      for (let f = 1; f * 3.6 < b.h - 0.1; f++) {
-        const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), edgeMat);
-        line.position.y = f * 3.6;
-        scene.add(line);
-      }
-    }
+    if (quality < 2) addWindows(b.poly, b.h);
     const el = document.createElement("div");
     el.className = "bldg";
     el.textContent = b.name;
@@ -111,6 +138,38 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     scene.add(lab);
     bldgLabels.push(el);
   });
+  if (winPos.length) {
+    const wg = new THREE.BufferGeometry();
+    wg.setAttribute("position", new THREE.Float32BufferAttribute(winPos, 3));
+    wg.computeVertexNormals();
+    scene.add(new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: 0x6f8e9b, roughness: 0.35, metalness: 0.1, side: THREE.DoubleSide })));
+  }
+
+  /* ---------- 樹冠不要穿進建築：算樹到最近牆面的距離，太近就把模型縮小 ---------- */
+  function insidePoly(x, z, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, zi] = poly[i], [xj, zj] = poly[j];
+      if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function wallDistance(x, z) {
+    let best = Infinity;
+    for (const b of C.buildings) {
+      const p = b.poly;
+      if (insidePoly(x, z, p)) return 0;
+      for (let i = 0; i < p.length; i++) {
+        const [x1, z1] = p[i], [x2, z2] = p[(i + 1) % p.length];
+        const dx = x2 - x1, dz = z2 - z1, L = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / L));
+        best = Math.min(best, Math.hypot(x - x1 - dx * t, z - z1 - dz * t));
+      }
+    }
+    return best;
+  }
+  // 回傳 0.4～1 的縮放：crownR 是模型原本的樹冠半徑（公尺）
+  const fitScale = (x, z, crownR) => Math.max(0.4, Math.min(1, (wallDistance(x, z) + 0.3) / crownR));
 
   /* ---------- 一般樹（InstancedMesh）---------- */
   const featuredIds = new Set(featured.map((f) => f.id));
@@ -123,7 +182,8 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const baseColors = [];
   others.forEach((t, i) => {
     const palm = /椰|海棗|旅人蕉/.test(t.sp), conifer = /柏|松|杉/.test(t.sp), pink = /櫻|茶梅|桃/.test(t.sp);
-    const s = 0.8 + rand() * 0.5;
+    let s = 0.8 + rand() * 0.5;
+    s *= fitScale(t.x, t.z, 2.1 * s * (conifer ? 0.6 : 1));
     tmp.position.set(t.x, 0, t.z);
     tmp.rotation.set(0, rand() * Math.PI, 0);
     tmp.scale.set(conifer ? s * 0.6 : s, conifer ? s * 1.5 : palm ? s * 1.6 : s, conifer ? s * 0.6 : s);
@@ -224,7 +284,9 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   featured.forEach((f) => {
     const g = new THREE.Group();
     (BUILD[f.model] || BUILD.round)(g, f);
-    const s = 1.45 * (f.size || 1);
+    let s = 1.45 * (f.size || 1);
+    const r0 = new THREE.Box3().setFromObject(g).getSize(new V3());
+    s *= fitScale(f.x, f.z, (Math.max(r0.x, r0.z) / 2) * s);
     g.scale.setScalar(s);
     g.position.set(f.x, 0, f.z);
     g.rotation.y = rand() * Math.PI;
@@ -322,7 +384,9 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
 
   /* ---------- 鏡頭 ---------- */
   const PITCH = 0.98; // 俯角（弧度，約 56°）
-  const cam = { tx: 0, tz: 10, d: 300, goal: null, follow: false };
+  // yaw：鏡頭繞目標點水平旋轉的角度（0 = 正北朝上）
+  const cam = { tx: 0, tz: 10, d: 300, yaw: 0, goal: null, follow: false };
+  const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const bx = C.boundary.map((p) => p[0]), bz = C.boundary.map((p) => p[1]);
   const lim = { x0: Math.min(...bx) - 30, x1: Math.max(...bx) + 30, z0: Math.min(...bz) - 30, z1: Math.max(...bz) + 30 };
   const D_MIN = 22, D_MAX = 460;
@@ -336,24 +400,36 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     cam.tx = THREE.MathUtils.clamp(cam.tx, lim.x0, lim.x1);
     cam.tz = THREE.MathUtils.clamp(cam.tz, lim.z0, lim.z1);
     cam.d = THREE.MathUtils.clamp(cam.d, D_MIN, D_MAX);
-    camera.position.set(cam.tx, Math.sin(PITCH) * cam.d, cam.tz + Math.cos(PITCH) * cam.d);
+    cam.yaw = wrapAngle(cam.yaw);
+    const h = Math.cos(PITCH) * cam.d;
+    camera.position.set(cam.tx + Math.sin(cam.yaw) * h, Math.sin(PITCH) * cam.d, cam.tz + Math.cos(cam.yaw) * h);
     camera.lookAt(cam.tx, 0, cam.tz);
     const far = cam.d > 230;
-    bldgLabels.forEach((el) => el.classList.toggle("hide", far));
+    if (far !== lastFar) { lastFar = far; bldgLabels.forEach((el) => el.classList.toggle("hide", far)); }
     stage.classList.toggle("far", cam.d > 330);
+    if (cam.yaw !== lastYaw) { lastYaw = cam.yaw; onView?.({ yaw: cam.yaw }); }
   }
-  function focus(x, z, d = null, instant = reduced) {
-    const goal = { tx: x, tz: z, d: d ?? cam.d };
+  let lastFar = null, lastYaw = null;
+  function focus(x, z, d = null, instant = reduced, yaw = cam.yaw) {
+    const goal = { tx: x, tz: z, d: d ?? cam.d, yaw };
     if (instant) { Object.assign(cam, goal); cam.goal = null; applyCam(); }
     else cam.goal = goal;
   }
 
-  /* ---------- 觸控：一指平移、兩指縮放、點擊 ---------- */
+  /* ---------- 觸控：一指平移、兩指縮放＋旋轉、點擊；電腦：右鍵或 Shift 拖曳旋轉 ---------- */
   const el = renderer.domElement;
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new V3(0, 1, 0), 0);
   const pointers = new Map();
-  let gesture = null; // { kind: 'pan'|'pinch', ... }
+  let gesture = null; // { kind: 'pan'|'pinch'|'turn', ... }
   let tapCandidate = null;
+  const ROT_START = 0.2; // 兩指要先扭超過約 11° 才開始旋轉，避免縮放時不小心轉到
+  const angleOf = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+  // 把地面上的 anchor 點拉回到螢幕上的 (cx, cy)
+  function pinAnchor(anchor, cx, cy) {
+    const p = anchor && groundAt(cx, cy);
+    if (p) { cam.tx += anchor.x - p.x; cam.tz += anchor.z - p.z; applyCam(); }
+  }
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
 
   function groundAt(cx, cy) {
     const r = el.getBoundingClientRect();
@@ -362,22 +438,31 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     const p = new V3();
     return ray.ray.intersectPlane(ground, p) ? p : null;
   }
-  function startGesture() {
+  function startGesture(turn = false) {
     const pts = [...pointers.values()];
     cam.goal = null;
-    if (pts.length === 1) {
+    if (pts.length === 1 && turn) {
+      // 電腦：右鍵／Shift 拖曳，左右拖動 = 繞畫面中心旋轉
+      const r = el.getBoundingClientRect();
+      gesture = { kind: "turn", x0: pts[0].x, yaw0: cam.yaw, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+      gesture.anchor = groundAt(gesture.cx, gesture.cy);
+    } else if (pts.length === 1) {
       gesture = { kind: "pan", anchor: groundAt(pts[0].x, pts[0].y) };
     } else if (pts.length >= 2) {
       const [a, b] = pts;
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      gesture = { kind: "pinch", dist0: Math.hypot(a.x - b.x, a.y - b.y) || 1, d0: cam.d, anchor: groundAt(mid.x, mid.y) };
+      gesture = {
+        kind: "pinch", dist0: Math.hypot(a.x - b.x, a.y - b.y) || 1, d0: cam.d, anchor: groundAt(mid.x, mid.y),
+        ang0: angleOf(a, b), yaw0: cam.yaw, rotating: false,
+      };
     }
   }
   el.addEventListener("pointerdown", (e) => {
-    el.setPointerCapture(e.pointerId);
+    try { el.setPointerCapture(e.pointerId); } catch { /* 有些瀏覽器對合成事件會丟錯，不影響操作 */ }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    tapCandidate = pointers.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
-    startGesture();
+    const turn = e.pointerType === "mouse" && (e.button === 2 || e.shiftKey);
+    tapCandidate = pointers.size === 1 && !turn ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+    startGesture(turn);
   });
   el.addEventListener("pointermove", (e) => {
     if (!pointers.has(e.pointerId)) return;
@@ -388,12 +473,24 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     if (gesture.kind === "pan" && pts.length === 1 && gesture.anchor) {
       const p = groundAt(pts[0].x, pts[0].y);
       if (p) { cam.tx += gesture.anchor.x - p.x; cam.tz += gesture.anchor.z - p.z; cam.follow = false; applyCam(); }
+    } else if (gesture.kind === "turn" && pts.length === 1) {
+      cam.yaw = gesture.yaw0 - ((pts[0].x - gesture.x0) / Math.max(el.clientWidth, 1)) * Math.PI * 1.5;
+      applyCam();
+      pinAnchor(gesture.anchor, gesture.cx, gesture.cy);
     } else if (gesture.kind === "pinch" && pts.length >= 2) {
       const [a, b] = pts;
       cam.d = gesture.d0 * (gesture.dist0 / (Math.hypot(a.x - b.x, a.y - b.y) || 1));
+      const dAng = wrapAngle(angleOf(a, b) - gesture.ang0);
+      if (!gesture.rotating && Math.abs(dAng) > ROT_START) {
+        // 開始旋轉：從這一刻的角度接著轉，畫面不會突然跳
+        gesture.rotating = true;
+        gesture.ang0 = angleOf(a, b);
+        gesture.yaw0 = cam.yaw;
+      }
+      // 手指順時針扭，地圖跟著順時針轉
+      if (gesture.rotating) cam.yaw = gesture.yaw0 + wrapAngle(angleOf(a, b) - gesture.ang0);
       applyCam();
-      const p = groundAt((a.x + b.x) / 2, (a.y + b.y) / 2);
-      if (p && gesture.anchor) { cam.tx += gesture.anchor.x - p.x; cam.tz += gesture.anchor.z - p.z; applyCam(); }
+      pinAnchor(gesture.anchor, (a.x + b.x) / 2, (a.y + b.y) / 2);
       cam.follow = false;
     }
   });
@@ -549,7 +646,12 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
       cam.tx += (cam.goal.tx - cam.tx) * k;
       cam.tz += (cam.goal.tz - cam.tz) * k;
       cam.d += (cam.goal.d - cam.d) * k;
-      if (Math.hypot(cam.goal.tx - cam.tx, cam.goal.tz - cam.tz) < 0.1 && Math.abs(cam.goal.d - cam.d) < 0.3) cam.goal = null;
+      const dy = wrapAngle(cam.goal.yaw - cam.yaw);
+      cam.yaw += dy * k;
+      if (Math.hypot(cam.goal.tx - cam.tx, cam.goal.tz - cam.tz) < 0.1 && Math.abs(cam.goal.d - cam.d) < 0.3 && Math.abs(dy) < 0.004) {
+        cam.yaw = cam.goal.yaw;
+        cam.goal = null;
+      }
       applyCam();
     }
 
@@ -574,7 +676,14 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     get me() { return { x: me.x, z: me.z }; },
     setAvatar, setUnlocked, select, walk, stop, teleport, focus, setActive,
     place(x, z) { me.x = x; me.z = z; placeAvatar(); },
-    home() { focus(0, 10, homeDistance(), false); },
+    home() { focus(0, 10, homeDistance(), false, 0); },
+    northUp() {
+      // 以畫面中心為準轉回正北，不改位置與遠近
+      const g = cam.goal;
+      focus(g ? g.tx : cam.tx, g ? g.tz : cam.tz, g ? g.d : cam.d, reduced, 0);
+    },
+    get yaw() { return cam.yaw; },
+    get view() { return { tx: cam.tx, tz: cam.tz, d: cam.d, yaw: cam.yaw, cam: camera.position.toArray() }; }, // 測試用
     centerOnMe() { cam.follow = true; focus(me.x, me.z, Math.min(cam.d, 140), false); },
   };
 }
