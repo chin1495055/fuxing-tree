@@ -55,6 +55,81 @@ void main() {
     side: THREE.BackSide,
   });
 }
+/* 樹的臉（12/05 定：樹要有表情）：一張 2×2 的表情貼圖，四種表情隨機分給每棵樹。
+   0 微笑、1 張嘴笑、2 瞇眼笑（^^）、3 眨眼 */
+function makeFaceAtlas() {
+  const S = 128, cv = document.createElement("canvas");
+  cv.width = cv.height = S * 2;
+  const x = cv.getContext("2d");
+  x.lineCap = x.lineJoin = "round";
+  const ink = "#222222";
+  function eye(cx, cy) {
+    x.fillStyle = ink; x.beginPath(); x.ellipse(cx, cy, 7.5, 10.5, 0, 0, Math.PI * 2); x.fill();
+    x.fillStyle = "#ffffff"; x.beginPath(); x.arc(cx + 2.5, cy - 4, 3, 0, Math.PI * 2); x.fill();
+  }
+  function happyEye(cx, cy) { x.strokeStyle = ink; x.lineWidth = 5.5; x.beginPath(); x.arc(cx, cy + 4, 8, Math.PI * 1.1, Math.PI * 1.9); x.stroke(); }
+  function blush(cx, cy) { x.fillStyle = "rgba(255,120,150,0.75)"; x.beginPath(); x.ellipse(cx, cy, 10, 6, 0, 0, Math.PI * 2); x.fill(); }
+  function smile(cx, cy, w) { x.strokeStyle = ink; x.lineWidth = 5.5; x.beginPath(); x.arc(cx, cy - w * 0.55, w, Math.PI * 0.2, Math.PI * 0.8); x.stroke(); }
+  for (let k = 0; k < 4; k++) {
+    const ox = (k % 2) * S, oy = Math.floor(k / 2) * S, cx = ox + S / 2, cy = oy + S / 2;
+    if (k === 2) { happyEye(cx - 24, cy - 4); happyEye(cx + 24, cy - 4); }
+    else if (k === 3) { eye(cx - 24, cy - 4); happyEye(cx + 24, cy - 4); }
+    else { eye(cx - 24, cy - 4); eye(cx + 24, cy - 4); }
+    blush(cx - 40, cy + 12); blush(cx + 40, cy + 12);
+    if (k === 1) {
+      x.fillStyle = "#8a2a2a"; x.strokeStyle = ink; x.lineWidth = 4.5;
+      x.beginPath(); x.moveTo(cx - 13, cy + 10); x.quadraticCurveTo(cx, cy + 34, cx + 13, cy + 10); x.closePath(); x.fill(); x.stroke();
+      x.fillStyle = "#ff8fa3"; x.beginPath(); x.ellipse(cx, cy + 21, 6, 3.5, 0, 0, Math.PI * 2); x.fill();
+    } else smile(cx, cy + 18, k === 0 ? 11 : 13);
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 2;
+  return t;
+}
+let faceAtlas = null;
+/* 臉的材質：每一張臉是一片永遠面向鏡頭的小方塊，從樹冠中心往鏡頭方向推到樹冠表面。
+   anchor：模型上「臉的中心」（未縮放前的座標）；R：(水平推多遠, 垂直推多遠, 臉的半徑)，會乘上每棵樹的縮放。
+   fade：鏡頭距離超過 fade.x 開始縮小，到 fade.y 完全不見（遠看不畫臉）。 */
+function makeFaceMat(anchor, R, fade) {
+  faceAtlas ??= makeFaceAtlas();
+  return new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: faceAtlas }, uAnchor: { value: new V3(...anchor) }, uR: { value: new V3(...R) }, uFade: { value: new THREE.Vector2(...fade) } },
+    vertexShader: `
+uniform vec3 uAnchor; uniform vec3 uR; uniform vec2 uFade;
+varying vec2 vUv;
+void main() {
+  mat4 M = modelMatrix * instanceMatrix;
+  vec3 c = (M * vec4(uAnchor, 1.0)).xyz;
+  float sx = length(M[0].xyz), sy = length(M[1].xyz), sz = length(M[2].xyz);
+  vec3 toCam = cameraPosition - c;
+  float dist = length(toCam);
+  vec3 d = toCam / max(dist, 0.001);
+  vec3 p = c + vec3(d.x * sx * uR.x, d.y * sy * uR.y, d.z * sx * uR.x);
+  float size = sz * uR.z * (1.0 - smoothstep(uFade.x, uFade.y, dist));
+  vec4 mv = viewMatrix * vec4(p, 1.0);
+  mv.xy += position.xy * size;
+  gl_Position = projectionMatrix * mv;
+  float e = floor(fract(sin(float(gl_InstanceID) * 12.9898 + 4.1) * 43758.5453) * 4.0);
+  vUv = (uv + vec2(mod(e, 2.0), 1.0 - floor(e / 2.0))) * 0.5;
+}`,
+    fragmentShader: `
+uniform sampler2D uMap; varying vec2 vUv;
+void main() {
+  vec4 t = texture2D(uMap, vUv);
+  if (t.a < 0.5) discard;
+  gl_FragColor = vec4(t.rgb, 1.0);
+  #include <colorspace_fragment>
+}`,
+  });
+}
+function makeFaces(count, mat) {
+  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), mat, count);
+  m.frustumCulled = false;
+  m.raycast = () => {};
+  return m;
+}
+
 // 幫一個模型加描邊；InstancedMesh 共用同一份位置資料（藏樹冠時描邊一起藏）
 export function addOutline(mesh, mat) {
   let o;
@@ -745,6 +820,12 @@ void main() {
   [trunks, crowns].forEach((m) => { m.castShadow = m.receiveShadow = !!Q.shadow; scene.add(m); });
   if (OUTLINE) [trunks, crowns].forEach((m) => addOutline(m, outlineMat));
 
+  // 一般樹的臉：直接用樹冠的位置資料（樹冠被藏起來時，縮放變 0，臉也跟著不見）。
+  // 鏡頭 70 公尺內才出現、100 公尺外完全收起來。
+  const faces = makeFaces(others.length, makeFaceMat([0, 4.3, 0], [2.6, 2.1, 1.25], [70, 100]));
+  faces.instanceMatrix = crowns.instanceMatrix;
+  scene.add(faces);
+
   // 近看時，擋在鏡頭和小人中間的樹冠先藏起來（只藏樹冠，樹幹留著）
   const crownMats = others.map((_, i) => { const m4 = new THREE.Matrix4(); crowns.getMatrixAt(i, m4); return m4; });
   const crownHidden = new Uint8Array(others.length);
@@ -853,6 +934,7 @@ void main() {
   };
 
   const featuredViews = new Map();
+  const featFaces = [];
   // 主角樹暫時不在地圖上標出來（2026-12-05 使用者決定）：不顯示名牌與地上的光圈，樹模型照樣有、點了照樣能看資料。
   // 之後要恢復，把這裡改成 true 即可。
   const SHOW_FEATURED = false;
@@ -893,7 +975,29 @@ void main() {
     pin.position.set(f.x, box.max.y + 3, f.z);
     if (SHOW_FEATURED) scene.add(pin);
     featuredViews.set(f.id, { group: g, ring, pin: el, baseScale: s, k: 0 });
+    featFaces.push([f, s]);
   });
+
+  // 主角樹的臉：每種樹形各有臉的位置（模型座標）。木棉、美人樹的臉長在樹幹上。
+  // [臉中心高度, 水平往外推, 垂直往外推, 臉的半徑]
+  const FACE_AT = {
+    round: [7.0, 4.4, 3.8, 1.9], banyan: [7.0, 7.0, 3.2, 2.3], umbrella: [8.0, 7.4, 2.2, 2.1],
+    kapok: [6.0, 0.62, 0, 0.6], bottle: [2.8, 1.5, 0, 1.0], weeping: [6.8, 2.9, 2.6, 1.5], blossom: [5.2, 2.9, 2.6, 1.6],
+  };
+  if (featFaces.length) {
+    // 主角樹不論多遠都有臉（fade 設很遠）
+    const fm = makeFaces(featFaces.length, makeFaceMat([0, 0, 0], [1, 1, 1], [5000, 6000]));
+    featFaces.forEach(([f, s], i) => {
+      const [y, rh, rv, r] = FACE_AT[f.model] || FACE_AT.round;
+      tmp.position.set(f.x, y * s, f.z);
+      tmp.rotation.set(0, 0, 0);
+      // 多推 15%：樹冠外面還有一圈小球，臉要浮在它們前面才不會被擋住
+      tmp.scale.set(rh * s * 1.15, Math.max(rv * s * 1.15, 1e-4), r * s);
+      tmp.updateMatrix();
+      fm.setMatrixAt(i, tmp.matrix);
+    });
+    scene.add(fm);
+  }
 
   /* ---------- 小人（和角色頁共用 buildAvatar）---------- */
   const A = buildAvatar(!!Q.shadow);
