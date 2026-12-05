@@ -1,4 +1,4 @@
-/* 復興大樹資料表（Cloudflare D1 / SQLite）第 2 版（已包含 migrations/0002_admin.sql）
+/* 復興大樹資料表（Cloudflare D1 / SQLite）第 3 版（已包含 migrations/0002_admin.sql、0003_water.sql）
    用法：Cloudflare 後台 → D1 → 選資料庫 → Console，全選整份貼進輸入框，按 Execute。
    Console 的輸入框只有一行，貼上後換行會被併掉，所以註解一律用這種斜線星號寫法，不能用兩個減號。
    可以重複執行：已經存在的表不會被改掉，也不會刪資料。
@@ -94,3 +94,18 @@ CREATE INDEX IF NOT EXISTS idx_admin_log_at ON admin_log(at);
 CREATE INDEX IF NOT EXISTS idx_admin_log_action ON admin_log(action, at);
 
 INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (2, datetime('now'));
+
+/* ===== 第 3 版：每天幫樹澆水 ===== */
+
+/* 澆水紀錄：day 是臺北日期（YYYY-MM-DD，由伺服器決定）。同一人同一天同一棵樹只能一筆；
+   一天最多幾次由程式設定（wrangler.jsonc 的 WATER_PER_DAY），不寫在資料表裡。 */
+CREATE TABLE IF NOT EXISTS waterings (
+  player_id  TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  tree_id    TEXT NOT NULL,
+  day        TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (player_id, day, tree_id)
+);
+CREATE INDEX IF NOT EXISTS idx_waterings_tree ON waterings(tree_id);
+
+INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (3, datetime('now'));

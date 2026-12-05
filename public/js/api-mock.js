@@ -60,6 +60,20 @@ function teamActivity(t, p) {
   return out.sort((a, b) => b._t - a._t).slice(0, 20).map(({ _t, ...a }) => a);
 }
 
+// ---- 澆水（本機版）：跟正式 API 一樣的規則。正式站的次數在 wrangler.jsonc 的 WATER_PER_DAY ----
+const WATER_PER_DAY = 1;
+function waterStatus() {
+  const today = taipeiDay(Date.now());
+  const list = store.get("waterings", []); // [{ treeId, day }]
+  const counts = {}, days = new Set(), todayTrees = [];
+  for (const w of list) {
+    counts[w.treeId] = (counts[w.treeId] || 0) + 1;
+    days.add(w.day);
+    if (w.day === today) todayTrees.push(w.treeId);
+  }
+  return { today, limit: WATER_PER_DAY, todayTrees, days: days.size, counts };
+}
+
 function me() { return store.get("player"); }
 function requireMe() { return me() || fail("還沒有建立角色"); }
 
@@ -81,6 +95,7 @@ export const api = {
     };
     store.set("player", player);
     store.set("unlocks", {});
+    store.set("waterings", []);
     return player;
   },
 
@@ -113,6 +128,19 @@ export const api = {
     if (first) all[treeId] = { method, at: new Date().toISOString(), species };
     store.set("unlocks", all);
     return { first, unlock: all[treeId] };
+  },
+
+  async getWater() { return waterStatus(); },
+
+  async water(treeId) {
+    await delay();
+    requireMe();
+    if (!store.get("unlocks", {})[treeId]) fail("要先認識這棵樹，才能幫它澆水");
+    const s = waterStatus();
+    if (s.todayTrees.includes(treeId)) fail("這棵樹今天已經澆過水了，明天再來");
+    if (s.todayTrees.length >= s.limit) fail(s.limit > 1 ? `今天的 ${s.limit} 次澆水都用完了，明天再來` : "今天已經澆過水了，明天再來");
+    store.set("waterings", [...store.get("waterings", []), { treeId, day: s.today }]);
+    return waterStatus();
   },
 
   async createTeam(name) {

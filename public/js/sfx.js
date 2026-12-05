@@ -81,6 +81,16 @@ export const SFX = {
     [[0, 4, 7], [5, 9, 12], [7, 11, 14], [12, 16, 19]].forEach((ch, i) =>
       ch.forEach((n, k) => note(t + i * 0.13, hz(n - 12), i === 3 ? 1.4 : 0.3, 0.1, (k - 1) * 0.4)));
   },
+  // 澆水：一串往上滑的短促高音，像水滴落下的「啵」聲，最後一個溫暖的和弦
+  water() {
+    if (!ready()) return;
+    const t = AC.currentTime + 0.05;
+    for (let i = 0; i < 7; i++) {
+      const f = 900 + Math.random() * 700;
+      note(t + i * 0.11 + Math.random() * 0.04, f, 0.12, 0.09, (Math.random() - 0.5) * 1.4, 1.9);
+    }
+    [0, 4, 7].forEach((n, k) => note(t + 0.85, hz(n), 1.0, 0.09, (k - 1) * 0.3));
+  },
   // 輕輕的按鍵音（只給主要動作用）
   tap() {
     if (!ready()) return;

@@ -41,6 +41,8 @@ async function main() {
   db.exec(schema); // 跑兩次也不能出錯
   db.exec(schema.replace(/\r?\n/g, " ")); // D1 Console 會把換行併掉，併成一行也要能跑
   db.exec(await (await fetch("../db/migrations/0002_admin.sql", { cache: "no-store" })).text()); // 已經是新版時再跑 migration 也不能出錯
+  db.exec(await (await fetch("../db/migrations/0003_water.sql", { cache: "no-store" })).text());
+  db.exec((await (await fetch("../db/migrations/0003_water.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " ")); // 併成一行（D1 Console）也要能跑
   const env = { DB: makeD1(db), STAGE: "test", QR_SECRET: "test-secret-for-local-only", ADMIN_PASSWORD: "local-admin-password" };
 
   async function req(method, path, body, token, e = env) {
@@ -59,7 +61,7 @@ async function main() {
 
   // 基本
   let r = await req("GET", "/health");
-  check("health：資料庫連得上、schema 第 2 版、有 QR 金鑰和管理密碼", r.ok && r.db && r.schema === 2 && r.qrSecret && r.adminPassword && r.stage === "test", JSON.stringify(r));
+  check("health：資料庫連得上、schema 第 3 版、有 QR 金鑰和管理密碼", r.ok && r.db && r.schema === 3 && r.qrSecret && r.adminPassword && r.stage === "test", JSON.stringify(r));
   r = await req("GET", "/nothing");
   check("不存在的 API 回 404", r.status === 404);
 
@@ -119,6 +121,31 @@ async function main() {
     n++;
   }
   check("一分鐘最多解鎖 20 棵", limited && n === 18, `擋下前又解鎖了 ${n} 棵`);
+
+  // 澆水
+  r = await req("GET", "/water", undefined, A);
+  check("澆水狀態：預設一天 1 次、還沒澆過", r.ok && r.water.limit === 1 && r.water.days === 0 && r.water.todayTrees.length === 0 && /^\d{4}-\d{2}-\d{2}$/.test(r.water.today), JSON.stringify(r));
+  r = await req("POST", "/water", { treeId: "999999" }, A);
+  check("澆水：還沒認識的樹不能澆", r.status === 400 && /先認識/.test(r.error), r.error);
+  r = await req("POST", "/water", { treeId: "../x" }, A);
+  check("澆水：奇怪的樹編號被擋", r.status === 400);
+  r = await req("POST", "/water", { treeId: "507806" }, A);
+  check("澆水：第一次成功，累積 1 天、這棵 1 次", r.ok && r.watered && r.water.days === 1 && r.water.counts["507806"] === 1 && r.water.todayTrees[0] === "507806", JSON.stringify(r));
+  r = await req("POST", "/water", { treeId: "507806" }, A);
+  check("澆水：同一棵今天不能再澆", r.status === 409 && /這棵樹今天/.test(r.error), r.error);
+  r = await req("POST", "/water", { treeId: "500001" }, A);
+  check("澆水：一天 1 次用完，別棵也不能澆", r.status === 409 && /今天已經澆過/.test(r.error), r.error);
+  const env3 = { ...env, WATER_PER_DAY: "3" };
+  r = await req("POST", "/water", { treeId: "500001" }, A, env3);
+  const r2 = await req("POST", "/water", { treeId: "600000" }, A, env3);
+  check("澆水：WATER_PER_DAY 改成 3 就能一天澆 3 棵", r.ok && r2.ok && r2.water.limit === 3 && r2.water.todayTrees.length === 3, JSON.stringify(r2));
+  r = await req("POST", "/water", { treeId: "600001" }, A, env3);
+  check("澆水：3 次用完會擋，訊息寫出次數", r.status === 409 && /3 次/.test(r.error), r.error);
+  r = await req("GET", "/health", undefined, undefined, { ...env, WATER_PER_DAY: "abc" });
+  check("澆水：設定值寫錯時用預設 1 次", r.waterPerDay === 1, JSON.stringify(r));
+  db.run("INSERT INTO waterings (player_id, tree_id, day, created_at) VALUES (?, '507806', '2000-01-01', '2000-01-01T00:00:00Z')", [aId]);
+  r = await req("GET", "/water", undefined, A);
+  check("澆水：累積天數算「不同的日子」，不是次數", r.ok && r.water.days === 2 && r.water.counts["507806"] === 2 && r.water.todayTrees.length === 3, JSON.stringify(r.water));
 
   // 隊伍
   const B = await newPlayer("綠繡眼");
@@ -186,6 +213,7 @@ async function main() {
   check("隊長刪帳號後，隊伍交給下一位、人數少一個", r.ok && r.team.members.length === 3 && r.team.ownerId === cId, JSON.stringify(r.team));
   r = await req("DELETE", "/me", undefined, A2);
   check("刪除有解鎖紀錄的帳號", r.ok && db.exec("SELECT COUNT(*) FROM unlocks")[0].values[0][0] === 0);
+  check("刪除帳號時澆水紀錄也一起刪掉", db.exec("SELECT COUNT(*) FROM waterings")[0].values[0][0] === 0);
   for (const t of [C, D, E]) await req("POST", "/teams/leave", {}, t);
   check("最後一個人退出後隊伍解散", db.exec("SELECT COUNT(*) FROM teams")[0].values[0][0] === 0);
 

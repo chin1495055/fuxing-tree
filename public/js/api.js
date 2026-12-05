@@ -63,6 +63,11 @@ const realApi = {
     return { first: d.first, unlock: d.unlock };
   },
 
+  /** 澆水狀態 {today, limit, todayTrees, days, counts} */
+  async getWater() { return (await call("GET", "/water")).water; },
+  /** 幫一棵已認識的樹澆水，回傳新的澆水狀態 */
+  async water(treeId) { return (await call("POST", "/water", { treeId })).water; },
+
   async createTeam(name) { return (await call("POST", "/teams", { name })).team; },
   async joinTeam(code) { return (await call("POST", "/teams/join", { code })).team; },
   async getMyTeam() { return (await call("GET", "/teams/mine")).team; },

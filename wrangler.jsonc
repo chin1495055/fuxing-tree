@@ -8,6 +8,8 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
+  // 遊戲設定：WATER_PER_DAY＝每人每天可以澆幾次水（每次要澆不同棵，1～20）。改這裡再部署就生效
+  "vars": { "WATER_PER_DAY": "1" },
   // 資料庫：程式裡用 env.DB 存取
   "d1_databases": [
     {
@@ -26,7 +28,8 @@
         "directory": "./public",
         "binding": "ASSETS"
       },
-      "vars": { "STAGE": "test" },
+      // vars 不會從上面繼承，WATER_PER_DAY 這裡也要寫（測試站可以先試別的次數）
+      "vars": { "STAGE": "test", "WATER_PER_DAY": "1" },
       "d1_databases": [
         {
           "binding": "DB",

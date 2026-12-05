@@ -105,6 +105,14 @@ const badge = (o) => `<span class="badge ${esc(o)}">${esc(o)}</span>`;
 
 /* ================= 狀態 ================= */
 let world = null, nav = null, player = null, unlocks = {}, team = null;
+// 澆水狀態（伺服器給）：today 臺北日期、limit 一天幾次、todayTrees 今天澆過的樹、days 累積天數、counts 每棵樹澆過幾次。
+// null＝伺服器還沒有澆水功能（資料表還沒建），畫面就不顯示澆水。
+let water = null;
+const waterLeft = () => (water ? Math.max(0, water.limit - water.todayTrees.length) : 0);
+// 最近一次定位：澆水要「人在樹旁」，用最近 3 分鐘內的定位判斷（位置只留在手機上）
+let lastFix = null;
+const FIX_TTL = 3 * 60e3;
+const nearByFix = (t) => lastFix && Date.now() - lastFix.t < FIX_TTL && canUnlock(Math.hypot(t.x - lastFix.x, t.z - lastFix.z), lastFix.acc);
 let stage = "production"; // local（本機預覽）／test（測試站）／production（正式站）；開發者工具只在非正式站顯示
 const unlockedSpecies = () => new Set(Object.keys(unlocks).map((id) => treeById[id]?.sp).filter(Boolean));
 
@@ -179,11 +187,24 @@ function treeCard(id) {
       ${f ? `<dt>季節</dt><dd>${esc(f.season)}</dd>` : ""}
       <dt>全校同種</dt><dd>${spCount[t.sp]} 棵</dd>
     </dl>`;
-  if (f) return `${head}<p class="desc">${esc(f.desc)}</p>${facts}<p class="look"><b>現場觀察：</b>${esc(f.look)}</p>${how}`;
-  return `${head}${facts}${how}`;
+  const w = u ? waterBlock(id) : "";
+  if (f) return `${head}${w}<p class="desc">${esc(f.desc)}</p>${facts}<p class="look"><b>現場觀察：</b>${esc(f.look)}</p>${how}`;
+  return `${head}${w}${facts}${how}`;
+}
+// 樹卡片上的澆水區：已認識的樹才有
+function waterBlock(id) {
+  if (!water) return "";
+  const n = water.counts[id] || 0, done = water.todayTrees.includes(id), left = waterLeft();
+  let act;
+  if (done) act = `<span class="water-state ok">${mi("b-drop")} 今天澆過了，明天再來</span>`;
+  else if (!left) act = `<span class="water-state">今天的澆水次數用完了，明天再來</span>`;
+  else if (nearByFix(treeById[id])) act = `<button class="btn primary water-btn" data-water="${esc(id)}" type="button">${mi("b-drop")} 澆水${water.limit > 1 ? `（今天還有 ${left} 次）` : ""}</button>`;
+  else act = `<span class="water-state">站在這棵樹旁邊按定位（準星）後，就能幫它澆水</span>`;
+  return `<div class="water-box">${act}<p class="tiny muted">${n ? `你幫這棵樹澆過 ${n} 次水・` : ""}遊戲裡的澆水，不用真的倒水喔</p></div>`;
 }
 function openSheet(id) {
   $("#sheet-body").innerHTML = treeCard(id);
+  $("#sheet-body").onclick = (e) => { const b = e.target.closest("[data-water]"); if (b) doWater(b.dataset.water); };
   sheet.classList.add("open");
   sheet.setAttribute("aria-hidden", "false");
   sheet.scrollTop = 0;
@@ -254,6 +275,56 @@ async function doUnlock(id, method, key) {
   openSheet(id);
 }
 
+/* ================= 澆水 ================= */
+let watering = false;
+async function doWater(id) {
+  if (watering) return;
+  watering = true;
+  const t = treeById[id];
+  const rewBefore = openRewards(curLevel(), unlocks);
+  try { water = await api.water(id); }
+  catch (err) { toast(err.message, 4000); try { water = await api.getWater(); } catch { /* 保留舊狀態 */ } openSheet(id); return; }
+  finally { watering = false; }
+  const gained = REWARDS.filter((r) => rewardOpen(r) && !rewBefore.has(r.k + r.v));
+  const nextR = REWARDS.filter((r) => r.water && r.water > water.days).sort((a, b) => a.water - b.water)[0];
+  const left = waterLeft();
+  // 演出：樹的插圖上方落下水滴，地上冒出小水花
+  const drops = reduced ? "" : Array.from({ length: 9 }, (_, i) =>
+    `<i style="--x:${(i - 4) * 15 + (i % 2) * 6}px;--dl:${(i * 0.13) % 0.6}s"></i>`).join("");
+  modal(`
+    <div class="celebrate watering"><div class="rain" aria-hidden="true">${drops}</div><div class="pop" aria-hidden="true">${icon(t.sp)}</div></div>
+    <h1>澆水成功！</h1>
+    <p style="text-align:center">你幫 <b>${esc(short(t.sp))}</b> 澆了水，它看起來很開心</p>
+    <p class="muted" style="text-align:center">${mi("b-drop")} 累積澆水 <b>${water.days}</b> 天${nextR ? `・再 ${nextR.water - water.days} 天拿到「${esc(rewardName(nextR))}」` : ""}</p>
+    ${gained.length ? `<div class="reward-card">新造型解鎖：<b>${gained.map((r) => esc(rewardName(r))).join("、")}</b></div>` : ""}
+    <p class="tiny muted" style="text-align:center">${left ? `今天還可以再澆 ${left} 棵` : "今天的澆水完成了，明天再來"}・遊戲裡的澆水，不用真的倒水喔</p>
+    <div class="row-btns">${gained.length ? `<button class="btn" data-dress type="button">去換裝</button>` : ""}<button class="btn primary big" data-close type="button">好</button></div>`,
+    (e, close) => { if (e.target.closest("[data-dress]")) { close(); go("avatar"); } });
+  SFX.water();
+  if (gained.length) SFX.levelUp();
+  if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.([20, 40, 20]);
+  openSheet(id);
+}
+// 定位後：附近有已認識、今天還沒澆的樹，而且今天還有次數 → 問要不要澆水
+function offerWater(list, acc) {
+  if (list.length === 1) {
+    const { t, d } = list[0];
+    modal(`
+      <div class="logo" aria-hidden="true">${icon(t.sp)}</div>
+      <h2>要幫${esc(short(t.sp))}澆水嗎？</h2>
+      <p class="muted">距離約 ${Math.max(1, Math.round(d))} 公尺・今天還可以澆 ${waterLeft()} 棵</p>
+      <div class="row-btns"><button class="btn" data-close type="button">等一下</button><button class="btn primary" data-water="${esc(t.id)}" type="button">${mi("b-drop")} 澆水</button></div>`,
+      (e, close) => { const b = e.target.closest("[data-water]"); if (b) { close(); doWater(b.dataset.water); } });
+  } else {
+    modal(`
+      <h2>要幫哪一棵澆水？</h2>
+      <p class="muted">選你現在站在旁邊的那一棵（定位誤差約 ${Math.round(acc)} 公尺）・今天還可以澆 ${waterLeft()} 棵</p>
+      <div class="cand">${list.map(({ t, d }) => `<button class="btn" data-water="${esc(t.id)}" type="button">${icon(t.sp)} ${esc(t.sp)}・約 ${Math.max(1, Math.round(d))} 公尺</button>`).join("")}</div>
+      <button class="btn" data-close type="button">取消</button>`,
+      (e, close) => { const b = e.target.closest("[data-water]"); if (b) { close(); doWater(b.dataset.water); } });
+  }
+}
+
 function locateFailed(msg) {
   const btn = $("#btn-locate");
   btn.classList.remove("err"); void btn.offsetWidth; btn.classList.add("err");
@@ -282,11 +353,15 @@ async function locate() {
     const spot = nav.nearestWalkable(pos.x, pos.z) || [pos.x, pos.z];
     world.teleport(spot[0], spot[1], pos.acc);
     savePos();
+    lastFix = { x: pos.x, z: pos.z, acc: pos.acc, t: Date.now() };
     $("#toast").classList.remove("show");
     const near = trees
       .map((t) => ({ t, d: Math.hypot(t.x - pos.x, t.z - pos.z) }))
       .sort((a, b) => a.d - b.d);
     const cands = near.filter(({ t, d }) => canUnlock(d, pos.acc) && !unlocks[t.id]).slice(0, 6);
+    // 附近沒有新樹可以解鎖時，看看能不能幫認識的樹澆水（有新樹時先解鎖，解鎖完的樹卡片上也有澆水鈕）
+    const waterable = waterLeft() ? near.filter(({ t, d }) => canUnlock(d, pos.acc) && unlocks[t.id] && !water.todayTrees.includes(t.id)).slice(0, 6) : [];
+    if (!cands.length && waterable.length) return offerWater(waterable, pos.acc);
     if (!cands.length) {
       const nextLocked = near.find(({ t }) => !unlocks[t.id]);
       if (!nextLocked) return toast("全校的樹都被你解鎖了！");
@@ -370,7 +445,7 @@ const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a"];
 const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["leaf", "葉子"], ["straw", "草帽"], ["kapok", "木棉花"], ["grad", "畢業帽"], ["crown", "神木葉冠"]];
 const HAIRS = [["short", "短髮"], ["long", "長髮"], ["pony", "馬尾"]];
 const HAIR_COLORS = ["#1f1a18", "#3a2a20", "#6b4430", "#a8723f", "#c9a46a"];
-const ACCS = [["none", "不帶"], ["bag", "背包"], ["lens", "放大鏡"], ["bird", "綠繡眼"]];
+const ACCS = [["none", "不帶"], ["bag", "背包"], ["lens", "放大鏡"], ["can", "澆水壺"], ["bird", "綠繡眼"]];
 const COLOR_NAMES = { "#9b5de5": "紫色上衣", "#f15bb5": "粉紅上衣", "#ffffff": "白色上衣", "#5c7a3a": "橄欖綠褲子" };
 // 10 級：[名稱, 需要認識幾種樹]。越後面越難升，第 10 級＝全校 50 種集滿
 const LEVELS = [["種子", 0], ["發芽", 1], ["嫩芽", 3], ["小苗", 6], ["幼樹", 10], ["小樹", 15], ["大樹", 21], ["老樹", 28], ["巨木", 38], ["神木", SPECIES.length]];
@@ -380,7 +455,7 @@ function levelOf(nSp) {
   return { lv: i + 1, name: LEVELS[i][0], next: i < LEVELS.length - 1 ? LEVELS[i + 1][1] - nSp : 0 };
 }
 /* 造型獎勵：沒列在這裡的一開始就能用（髮型、髮色、膚色永遠不鎖，那是學生的樣子）。
-   lv＝角色等級到了才能用；tree＝解鎖那棵主角樹才能用（配件跟公仔的特色呼應）。
+   lv＝角色等級到了才能用；tree＝解鎖那棵主角樹才能用（配件跟公仔的特色呼應）；water＝累積澆水幾天。
    只在前端鎖，伺服器不檢查（純外觀，作弊也不影響別人）。 */
 const REWARDS = [
   { k: "hat", v: "leaf", lv: 2 },
@@ -395,12 +470,13 @@ const REWARDS = [
   { k: "acc", v: "bird", tree: "507806" },   // 山櫻花：綠繡眼
   { k: "hat", v: "grad", tree: "507769" },   // 鳳凰木：畢業帽
   { k: "hat", v: "kapok", tree: "508247" },  // 木棉：木棉花
+  { k: "acc", v: "can", water: 5 },          // 累積澆水 5 天：澆水壺
 ];
 const rewardFor = (k, v) => REWARDS.find((r) => r.k === k && r.v === v);
 const rewardName = (r) => COLOR_NAMES[r.v] || (r.k === "hat" ? HATS : ACCS).find(([v]) => v === r.v)?.[1] || r.v;
-const rewardNeed = (r) => (r.lv ? `Lv.${r.lv}「${LEVELS[r.lv - 1][0]}」` : `解鎖主角樹「${short(treeById[r.tree]?.sp || "")}」`);
+const rewardNeed = (r) => (r.lv ? `Lv.${r.lv}「${LEVELS[r.lv - 1][0]}」` : r.water ? `累積澆水 ${r.water} 天` : `解鎖主角樹「${short(treeById[r.tree]?.sp || "")}」`);
 const curLevel = () => levelOf(unlockedSpecies().size).lv;
-const rewardOpen = (r, lv = curLevel(), u = unlocks) => !r || (r.lv ? lv >= r.lv : !!u[r.tree]);
+const rewardOpen = (r, lv = curLevel(), u = unlocks) => !r || (r.lv ? lv >= r.lv : r.water ? (water?.days || 0) >= r.water : !!u[r.tree]);
 const openRewards = (lv, u) => new Set(REWARDS.filter((r) => rewardOpen(r, lv, u)).map((r) => r.k + r.v));
 
 let avTab = "hair"; // 角色頁目前開的分頁（切走再回來還在同一頁）
@@ -416,7 +492,7 @@ async function renderAvatar() {
   const sw = (key, list) => `<div class="swatches">${list.map((c) => { const lk = lockAttr(key, c); return `<button class="swatch ${a[key] === c ? "on" : ""} ${lk ? "locked" : ""}" style="background:${c}" data-k="${key}" data-v="${c}" type="button" ${lk || `aria-label="${c}"`}>${lk ? mi("i-lock") : ""}</button>`; }).join("")}</div>`;
   const seg = (key, list) => `<div class="seg">${list.map(([v, n]) => { const lk = lockAttr(key, v); return `<button class="${a[key] === v ? "on" : ""} ${lk ? "locked" : ""}" data-k="${key}" data-v="${v}" type="button" ${lk}>${lk ? mi("i-lock") + " " : ""}${n}</button>`; }).join("")}</div>`;
   const nextR = REWARDS.filter((r) => r.lv && r.lv > L.lv).sort((x, y) => x.lv - y.lv)[0];
-  const treeR = REWARDS.filter((r) => r.tree);
+  const treeR = REWARDS.filter((r) => r.tree || r.water);
   // 等級進度條：這一級到下一級之間走了多少
   const lvFrom = LEVELS[L.lv - 1][1], lvTo = L.next ? LEVELS[L.lv][1] : lvFrom;
   const lvPct = L.next ? Math.round(((nSp - lvFrom) / (lvTo - lvFrom)) * 100) : 100;
@@ -441,7 +517,7 @@ async function renderAvatar() {
       <div class="progress"><i style="width:${lvPct}%"></i></div></div></div>
     <p class="muted tiny">${L.next ? `再認識 ${L.next} 種樹升級` : "已經是最高等級"}・已認識 ${nSp} 種、解鎖 ${Object.keys(unlocks).length} 棵</p>
     ${nextR ? `<div class="next-reward">下一個獎勵：Lv.${nextR.lv} ${esc(rewardName(nextR))}</div>` : ""}
-    <h3>主角樹獎勵</h3>
+    <h3>主角樹與澆水獎勵</h3>
     <ul class="reward-list">${treeR.map((r) => `<li class="${rewardOpen(r, L.lv) ? "got" : ""}">${rewardOpen(r, L.lv) ? mi("b-star") : mi("i-lock")}<b>${esc(rewardName(r))}</b><span class="muted tiny">${esc(rewardNeed(r))}</span></li>`).join("")}</ul>
     <div class="row-btns"><button class="btn primary" data-close type="button">知道了</button></div>`);
   preview = preview || null;
@@ -514,6 +590,7 @@ function showSpecies(sp) {
     return;
   }
   const mineUnlocked = mine.filter(({ t }) => unlocks[t.id]).length;
+  const wateredSp = water ? mine.reduce((s, { t }) => s + (water.counts[t.id] || 0), 0) : 0;
   const clayOn = hasClay(sp);
   const box = modal(`${clayOn
     ? `<div class="clay-stage"><img class="clay-still" src="img/clay/${CLAY_THUMB[sp]}.webp" alt=""><canvas aria-label="${esc(short(sp))}的黏土公仔，左右拖曳可以轉著看"></canvas><span class="hint">← 拖曳轉轉看 →</span></div>`
@@ -521,7 +598,7 @@ function showSpecies(sp) {
     <h2>${esc(sp)}</h2>
     <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">${mi("b-star")} 主角樹</span>` : ""}</div>
     ${feat ? `<p>${esc(feat.desc)}</p><p class="muted tiny">季節：${esc(feat.season)}</p>` : ""}
-    <dl class="facts"><dt>你解鎖了</dt><dd>${mineUnlocked} 棵</dd><dt>最近一棵</dt><dd>${esc(whereText(nearest.x, nearest.z))}</dd></dl>
+    <dl class="facts"><dt>你解鎖了</dt><dd>${mineUnlocked} 棵</dd>${wateredSp ? `<dt>你澆過水</dt><dd>${wateredSp} 次</dd>` : ""}<dt>最近一棵</dt><dd>${esc(whereText(nearest.x, nearest.z))}</dd></dl>
     <div class="row-btns"><button class="btn" data-close type="button">關閉</button></div>`);
   if (clayOn) {
     // 先顯示公仔靜態圖，3D 程式載好後換成可以轉的公仔；載不到或手機不支援 WebGL 就一直用靜態圖
@@ -552,6 +629,7 @@ function renderMe() {
       <div><dt>解鎖的樹</dt><dd>${Object.keys(unlocks).length}</dd></div>
       <div><dt>認識樹種</dt><dd>${unlockedSpecies().size}</dd></div>
       <div><dt>主角樹</dt><dd>${nFeat}/${FEATURED.length}</dd></div>
+      ${water ? `<div><dt>澆水天數</dt><dd>${water.days}</dd></div>` : ""}
     </dl>
     <div class="card"><h2>恢復碼</h2>
       <p class="tiny muted">換手機或清除瀏覽器資料時，用這組碼找回你的進度。請抄下來，不要給別人看。</p>
@@ -782,6 +860,7 @@ function onboard() {
   document.body.classList.remove("loading");
   if (!player) player = await onboard();
   unlocks = await api.getUnlocks();
+  try { water = await api.getWater(); } catch { water = null; } // 伺服器還沒建澆水資料表時，先不顯示澆水
   world.setAvatar(player.avatar);
   world.setUnlocked(unlocks);
   const saved = store.get("pos");

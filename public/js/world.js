@@ -10,7 +10,7 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 /* ================= 小人（原創，地圖和角色頁共用）=================
    約 2.7 頭身的圓潤小人：頭髮、五官、脖子、手、鞋子都有。正面朝 +z。
    模型單位：腳底 y=0，頭頂約 3.0；地圖上再整體縮成真人大小。
-   造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf/grad/kapok/crown）、acc（none/bag/lens/bird）。
+   造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf/grad/kapok/crown）、acc（none/bag/lens/can/bird）。
    哪些要等級或主角樹才能用，規則在 app.js 的 REWARDS。 */
 export const AVATAR_DEFAULT = { shirt: "#2f7a4f", pants: "#3b4a6b", skin: "#f1c9a0", hat: "none", hair: "short", hairColor: "#3a2a20", acc: "none" };
 export function buildAvatar(shadow = false) {
@@ -169,6 +169,16 @@ export function buildAvatar(shadow = false) {
       part(new THREE.CylinderGeometry(0.035, 0.04, 0.32, 8), mat(0x7a4a2a), 0, 0.12, 0, g);
       part(new THREE.TorusGeometry(0.17, 0.03, 8, 24), mat(0xc9a74a, { metalness: 0.4 }), 0, 0.45, 0, g);
       part(new THREE.CircleGeometry(0.16, 24), new THREE.MeshBasicMaterial({ color: 0xcfeaf5, transparent: true, opacity: 0.45, side: THREE.DoubleSide }), 0, 0.45, 0, g);
+    } else if (kind === "can") {
+      // 右手提著澆水壺（累積澆水 5 天）：壺身、提把、往前斜上的壺嘴、蓮蓬頭
+      const g = new THREE.Group(); g.position.set(0, -0.06, 0.02); accHand.add(g);
+      const tin = mat(0x4fb3e8, { metalness: 0.25, roughness: 0.45 }), rim = mat(0x2f86bd, { metalness: 0.3 });
+      part(new THREE.CylinderGeometry(0.17, 0.19, 0.3, 18), tin, 0, -0.24, 0, g);
+      part(new THREE.TorusGeometry(0.17, 0.02, 6, 20), rim, 0, -0.09, 0, g).rotation.x = Math.PI / 2;
+      part(new THREE.TorusGeometry(0.12, 0.025, 6, 16, Math.PI), rim, 0, -0.09, 0, g).rotation.y = Math.PI / 2; // 提把
+      const sp = part(new THREE.CylinderGeometry(0.028, 0.04, 0.36, 8), tin, 0, -0.2, 0.26, g);
+      sp.rotation.x = 0.95;
+      part(new THREE.CylinderGeometry(0.07, 0.035, 0.06, 12), rim, 0, -0.08, 0.41, g).rotation.x = 0.95; // 蓮蓬頭
     } else if (kind === "bird") {
       // 肩膀上的綠繡眼（解鎖山櫻花主角樹）
       const g = new THREE.Group(); g.position.set(0.57, 1.77, 0.02); g.rotation.y = 0.35; accBack.add(g);

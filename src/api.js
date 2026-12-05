@@ -8,6 +8,8 @@
 //   DELETE /api/me             刪除我的帳號（連同解鎖紀錄、隊伍成員資格）
 //   GET    /api/unlocks        我的解鎖紀錄 {treeId: {method, at}}
 //   POST   /api/unlock         解鎖 {treeId, method: "gps"|"qr", key?, species}
+//   GET    /api/water          我的澆水狀態 {today, limit, todayTrees, days, counts}
+//   POST   /api/water          幫一棵已認識的樹澆水 {treeId} → {water}（一天幾次見 WATER_PER_DAY）
 //   POST   /api/teams          建立隊伍 {name}
 //   POST   /api/teams/join     加入隊伍 {code}
 //   GET    /api/teams/mine     我的隊伍（沒有隊伍回 team: null；含 activity 隊伍動態，只到日期）
@@ -25,6 +27,15 @@ import { checkName } from "../public/js/moderation.js";
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 個字，去掉容易看錯的 0 O 1 I
 const MAX_TEAM = 5;
 const UNLOCKS_PER_MINUTE = 20;
+// 每人每天可以澆幾次水（每次要澆不同棵）。要改次數：在 wrangler.jsonc 的 vars 加 "WATER_PER_DAY": "3"
+// （或 Cloudflare 後台 → Worker → 設定 → 變數），不用改程式；沒設定時用這裡的預設值。
+const WATER_PER_DAY = 1;
+const waterLimit = (env) => {
+  const n = parseInt(env.WATER_PER_DAY, 10);
+  return n >= 1 && n <= 20 ? n : WATER_PER_DAY;
+};
+/** 臺北日期 YYYY-MM-DD（澆水的「一天」、隊伍動態的日期都用這個） */
+export const taipeiDay = (ms = Date.now()) => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10);
 const DEFAULT_AVATAR = { shirt: "#2f7a4f", pants: "#3b4a6b", hat: "none", skin: "#f1c9a0", hair: "short", hairColor: "#3a2a20", acc: "none" };
 
 export class ApiError extends Error {
@@ -162,6 +173,7 @@ async function updateMe(request, env) {
 export async function deletePlayer(env, playerId) {
   await leaveTeamOf(env, playerId);
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM waterings WHERE player_id = ?").bind(playerId),
     env.DB.prepare("DELETE FROM unlocks WHERE player_id = ?").bind(playerId),
     env.DB.prepare("DELETE FROM players WHERE id = ?").bind(playerId),
   ]);
@@ -217,6 +229,52 @@ async function unlock(request, env) {
   return { first: true, unlock: { method, at: t } };
 }
 
+/* ---------------- 澆水 ---------------- */
+// 規則：只能澆自己認識的樹；一天（臺北時間）最多 waterLimit 次，同一棵一天只算一次。
+// 「站在樹旁 5 公尺內」由前端用 GPS 判斷（跟定位解鎖一樣，伺服器拿不到位置）。
+
+async function waterStatus(env, playerId) {
+  const today = taipeiDay();
+  const { results } = await env.DB.prepare("SELECT tree_id, day FROM waterings WHERE player_id = ?").bind(playerId).all();
+  const counts = {}, days = new Set(), todayTrees = [];
+  for (const r of results) {
+    counts[r.tree_id] = (counts[r.tree_id] || 0) + 1;
+    days.add(r.day);
+    if (r.day === today) todayTrees.push(r.tree_id);
+  }
+  return { today, limit: waterLimit(env), todayTrees, days: days.size, counts };
+}
+
+async function getWater(request, env) {
+  const me = await auth(request, env);
+  return { water: await waterStatus(env, me.id) };
+}
+
+async function water(request, env) {
+  const me = await auth(request, env);
+  const body = await readBody(request);
+  const treeId = String(body.treeId ?? "");
+  if (!/^[A-Za-z0-9]{1,16}$/.test(treeId)) fail(400, "樹的編號不正確");
+  const known = await env.DB.prepare("SELECT 1 AS ok FROM unlocks WHERE player_id = ? AND tree_id = ?").bind(me.id, treeId).first();
+  if (!known) fail(400, "要先認識這棵樹，才能幫它澆水");
+  const day = taipeiDay(), limit = waterLimit(env);
+  const again = await env.DB.prepare("SELECT 1 AS ok FROM waterings WHERE player_id = ? AND day = ? AND tree_id = ?").bind(me.id, day, treeId).first();
+  if (again) fail(409, "這棵樹今天已經澆過水了，明天再來");
+  let res;
+  try {
+    // 次數檢查和寫入在同一句：同時按兩下也不會超過上限
+    res = await env.DB.prepare(
+      `INSERT INTO waterings (player_id, tree_id, day, created_at)
+       SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM waterings WHERE player_id = ? AND day = ?) < ?`
+    ).bind(me.id, treeId, day, now(), me.id, day, limit).run();
+  } catch (e) {
+    if (isUnique(e)) fail(409, "這棵樹今天已經澆過水了，明天再來");
+    throw e;
+  }
+  if (!res.meta?.changes) fail(409, limit > 1 ? `今天的 ${limit} 次澆水都用完了，明天再來` : "今天已經澆過水了，明天再來");
+  return { watered: true, water: await waterStatus(env, me.id) };
+}
+
 /* ---------------- 隊伍 ---------------- */
 
 async function teamView(env, teamId, meId) {
@@ -243,7 +301,6 @@ async function teamView(env, teamId, meId) {
       ORDER BY at DESC LIMIT 20`
   ).bind(teamId).all();
   const nameOf = Object.fromEntries(members.map((m) => [m.id, m]));
-  const taipeiDay = (iso) => new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(0, 10);
   return {
     id: team.id,
     name: team.name,
@@ -253,7 +310,7 @@ async function teamView(env, teamId, meId) {
     members: members.map((m) => ({ id: m.id, nickname: m.nickname, tag: m.tag, self: m.id === meId, species: speciesOf[m.id] || [] })),
     activity: acts.filter((a) => nameOf[a.player_id]).map((a) => ({
       playerId: a.player_id, nickname: nameOf[a.player_id].nickname, tag: nameOf[a.player_id].tag,
-      self: a.player_id === meId, species: a.species, day: taipeiDay(a.at),
+      self: a.player_id === meId, species: a.species, day: taipeiDay(Date.parse(a.at)),
     })),
     goals: [],
     createdAt: team.created_at,
@@ -358,7 +415,7 @@ async function health(request, env) {
   const row = await env.DB.prepare("SELECT 1 AS ok").first();
   let schema = null;
   try { schema = (await env.DB.prepare("SELECT MAX(version) AS v FROM schema_version").first())?.v ?? null; } catch { /* 還沒建表 */ }
-  return { stage: env.STAGE || "production", db: row?.ok === 1, schema, qrSecret: Boolean(env.QR_SECRET), adminPassword: Boolean(env.ADMIN_PASSWORD), time: now() };
+  return { stage: env.STAGE || "production", db: row?.ok === 1, schema, qrSecret: Boolean(env.QR_SECRET), adminPassword: Boolean(env.ADMIN_PASSWORD), waterPerDay: waterLimit(env), time: now() };
 }
 
 async function devQrLinks(request, env, url) {
@@ -378,6 +435,8 @@ const ROUTES = {
   "DELETE /api/me": deleteMe,
   "GET /api/unlocks": getUnlocks,
   "POST /api/unlock": unlock,
+  "GET /api/water": getWater,
+  "POST /api/water": water,
   "POST /api/teams": createTeam,
   "POST /api/teams/join": joinTeam,
   "GET /api/teams/mine": getMyTeam,

@@ -5,5 +5,6 @@
 DELETE FROM reports;
 DELETE FROM team_members;
 DELETE FROM teams;
+DELETE FROM waterings;
 DELETE FROM unlocks;
 DELETE FROM players;
