@@ -331,6 +331,52 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
 .bar i { display: block; height: 100%; width: 100%; background: #5fcf4a; transform-origin: left; transform: scaleX(0); transition: transform .4s ease; }
 body:not(.loading) .boot { opacity: 0; pointer-events: none; }
 body.failed .boot { opacity: 1; pointer-events: auto; }
+/* 文字裡的小圖示（取代 emoji）：b- 彩色徽章、i- 線條圖示 */
+.mi { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: none; }
+.mi.line { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.dex-item .st .mi { width: 18px; height: 18px; }
+.member-ic { display: grid; place-items: center; width: 32px; height: 32px; flex: none; }
+.member-ic .mi { width: 24px; height: 24px; }
+.seg button .mi { vertical-align: -0.22em; }
+
+/* 還沒拿到的造型 */
+.seg button.locked { border-style: dashed; color: color-mix(in srgb, var(--fg) 55%, transparent); background: color-mix(in srgb, var(--fg) 5%, var(--panel)); }
+.swatch.locked { position: relative; border-style: dashed; display: grid; place-items: center; color: #222; }
+.swatch.locked::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.55); }
+.swatch.locked .mi { position: relative; width: 20px; height: 20px; }
+.next-reward { margin-top: 6px; display: inline-block; font-size: 12px; font-weight: 700; color: var(--mark-ink); background: color-mix(in srgb, var(--mark) 30%, var(--panel)); border: 2px solid var(--ink); border-radius: 999px; padding: 1px 10px; }
+.reward-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.reward-list li { display: flex; align-items: center; gap: 8px; color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.reward-list li.got { color: var(--fg); }
+.reward-list li .mi { width: 20px; height: 20px; }
+.reward-list li .tiny { margin-left: auto; text-align: right; }
+
+/* 解鎖演出：公仔／插圖彈出來，四周噴葉子花瓣 */
+.celebrate { position: relative; height: 150px; display: grid; place-items: center; }
+.celebrate .pop { position: relative; width: 120px; height: 120px; display: grid; place-items: center; animation: pop-in .7s cubic-bezier(.2, 1.6, .4, 1) both; }
+.celebrate .pop svg { width: 110px; height: 110px; }
+.celebrate.feat .pop { width: 150px; height: 150px; }
+.celebrate .pop img { width: 150px; height: 150px; display: block; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, .12)); }
+.celebrate.feat::before { content: ""; position: absolute; width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, #fff3c4 0 45%, transparent 70%); animation: glow 1.6s ease-out .15s both; }
+.celebrate .burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.celebrate .burst i {
+  position: absolute; left: -7px; top: -5px; width: 14px; height: 10px; border-radius: 50% 0 50% 0; background: var(--c); border: 1.5px solid #222;
+  transform: rotate(var(--a)) translateX(0) scale(0); animation: burst .9s cubic-bezier(.15, .8, .3, 1) .12s both;
+}
+.reward-card { text-align: center; font-size: 14px; border: 2px solid var(--ink); border-radius: 14px; padding: 8px 10px; background: color-mix(in srgb, var(--mark) 35%, var(--panel)); box-shadow: 3px 3px 0 var(--ink); }
+@keyframes pop-in {
+  0% { transform: scale(.2) rotate(-12deg); opacity: 0; }
+  60% { transform: scale(1.12) rotate(4deg); opacity: 1; }
+  80% { transform: scale(.96) rotate(-2deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes burst {
+  0% { transform: rotate(var(--a)) translateX(10px) scale(0); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: rotate(var(--a)) translateX(var(--d)) scale(var(--s)) rotate(160deg); opacity: 0; }
+}
+@keyframes glow { 0% { transform: scale(.3); opacity: 0; } 40% { opacity: 1; } 100% { transform: scale(1.25); opacity: .55; } }
+
 .cand { display: flex; flex-direction: column; gap: 10px; }
 .cand button { text-align: left; justify-content: flex-start; }
 
@@ -338,6 +384,7 @@ body.failed .boot { opacity: 1; pointer-events: auto; }
   .sheet, .toast, .boot, .bar i, .fab, .btn, .dex-item, .nav button i { transition: none; }
   .fab.busy .spin { animation-duration: 2.5s; }
   .fab.err { animation: none; }
+  .celebrate .pop, .celebrate.feat::before { animation: none; }
 }
 @media (min-width: 900px) {
   .sheet { left: auto; right: 16px; bottom: 16px; width: 400px; border-radius: 24px; border-bottom: var(--bw) solid var(--ink); box-shadow: 6px 6px 0 var(--ink); max-height: calc(100% - 32px); transform: translateY(calc(100% + 48px)); }

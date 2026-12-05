@@ -10,7 +10,8 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 /* ================= 小人（原創，地圖和角色頁共用）=================
    約 2.7 頭身的圓潤小人：頭髮、五官、脖子、手、鞋子都有。正面朝 +z。
    模型單位：腳底 y=0，頭頂約 3.0；地圖上再整體縮成真人大小。
-   造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf）、acc（none/bag/lens） */
+   造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf/grad/kapok/crown）、acc（none/bag/lens/bird）。
+   哪些要等級或主角樹才能用，規則在 app.js 的 REWARDS。 */
 export const AVATAR_DEFAULT = { shirt: "#2f7a4f", pants: "#3b4a6b", skin: "#f1c9a0", hat: "none", hair: "short", hairColor: "#3a2a20", acc: "none" };
 export function buildAvatar(shadow = false) {
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, ...o });
@@ -124,6 +125,33 @@ export function buildAvatar(shadow = false) {
         const l = part(S(0.16, 14, 8), m, sd * 0.15, 0.82, 0, hatG);
         l.scale.set(1.2, 0.35, 0.65); l.rotation.z = sd * 0.5;
       });
+    } else if (kind === "grad") {
+      // 畢業帽（解鎖鳳凰木主角樹）：鳳凰花開正是畢業季
+      const m = mat(0x2b2b33), gold = mat(0xf2c230);
+      part(new THREE.SphereGeometry(0.6, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), m, 0, 0.12, 0, hatG).scale.set(1, 0.75, 1);
+      const board = part(new THREE.BoxGeometry(1.05, 0.06, 1.05), m, 0, 0.6, 0, hatG);
+      board.rotation.y = Math.PI / 4;
+      part(S(0.05, 8, 6), gold, 0, 0.65, 0, hatG);
+      part(new THREE.CapsuleGeometry(0.03, 0.32, 4, 8), gold, 0.52, 0.42, 0.18, hatG);
+    } else if (kind === "kapok") {
+      // 木棉花髮飾（解鎖木棉主角樹）：耳朵上方一朵橙紅大花
+      const petal = mat(0xe8642c), cen = mat(0xffd36b);
+      const dir = new THREE.Vector3(0.62, 0.55, 0.38).normalize();
+      const f = new THREE.Group(); f.position.copy(dir).multiplyScalar(0.64); f.quaternion.setFromUnitVectors(Z, dir); f.scale.setScalar(1.35); hatG.add(f);
+      for (let i = 0; i < 5; i++) {
+        const piv = new THREE.Group(); piv.rotation.z = (i / 5) * Math.PI * 2; f.add(piv);
+        const p = part(S(0.12, 12, 8), petal, 0, 0.11, 0, piv); p.scale.set(0.75, 1.15, 0.35); p.rotation.x = -0.5;
+      }
+      part(S(0.06, 10, 8), cen, 0, 0, 0.03, f);
+    } else if (kind === "crown") {
+      // 神木葉冠（第 10 級）：一圈金綠色的葉子
+      const leaf = mat(0x8cc63f, { metalness: 0.2, roughness: 0.4 }), gold = mat(0xf2c230, { metalness: 0.5, roughness: 0.35 });
+      part(new THREE.TorusGeometry(0.5, 0.045, 8, 32), gold, 0, 0.38, 0, hatG).rotation.x = Math.PI / 2;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const l = part(S(0.11, 12, 8), i % 3 === 0 ? gold : leaf, Math.sin(a) * 0.5, 0.48, Math.cos(a) * 0.5, hatG);
+        l.scale.set(0.55, 1.2, 0.3); l.rotation.y = a; l.rotation.x = -0.35;
+      }
     }
   }
   function buildAcc(kind) {
@@ -141,6 +169,19 @@ export function buildAvatar(shadow = false) {
       part(new THREE.CylinderGeometry(0.035, 0.04, 0.32, 8), mat(0x7a4a2a), 0, 0.12, 0, g);
       part(new THREE.TorusGeometry(0.17, 0.03, 8, 24), mat(0xc9a74a, { metalness: 0.4 }), 0, 0.45, 0, g);
       part(new THREE.CircleGeometry(0.16, 24), new THREE.MeshBasicMaterial({ color: 0xcfeaf5, transparent: true, opacity: 0.45, side: THREE.DoubleSide }), 0, 0.45, 0, g);
+    } else if (kind === "bird") {
+      // 肩膀上的綠繡眼（解鎖山櫻花主角樹）
+      const g = new THREE.Group(); g.position.set(0.57, 1.77, 0.02); g.rotation.y = 0.35; accBack.add(g);
+      const olive = mat(0x9cbc2e), cream = mat(0xf4ecc6), dark = mat(0x2a1f1d), white = mat(0xffffff);
+      part(S(0.15, 16, 12), olive, 0, 0.12, 0, g).scale.set(0.9, 0.85, 1.15);
+      part(S(0.12, 14, 10), cream, 0, 0.09, 0.04, g).scale.set(0.8, 0.75, 1);
+      part(S(0.11, 16, 12), olive, 0, 0.27, 0.1, g);
+      [-1, 1].forEach((k) => {
+        part(new THREE.TorusGeometry(0.03, 0.012, 6, 14), white, k * 0.075, 0.29, 0.15, g).rotation.y = k * 0.9;
+        part(S(0.02, 8, 6), dark, k * 0.08, 0.29, 0.155, g);
+      });
+      part(new THREE.ConeGeometry(0.025, 0.08, 8), dark, 0, 0.26, 0.24, g).rotation.x = Math.PI / 2;
+      part(S(0.07, 10, 8), olive, 0, 0.12, -0.2, g).scale.set(0.8, 0.35, 1.5);
     }
   }
   let cur = {};

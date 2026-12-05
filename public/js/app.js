@@ -12,6 +12,9 @@ const CLAY_THUMB = {
   "美人樹": "floss", "臺灣欒樹": "goldenrain", "木棉": "kapok", "樟樹": "camphor", "榕樹": "banyan",
 };
 const hasClay = (sp) => !!CLAY_THUMB[sp];
+import { SFX, isMuted, setMuted } from "./sfx.js";
+// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
+const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
 let clayMod = null;
 const loadClay = () => (clayMod ??= import("./clay.js"));
 
@@ -154,7 +157,7 @@ function treeCard(id) {
   const t = treeById[id], f = featuredById[id], u = unlocks[id];
   const status = u
     ? `<span class="badge ok">已解鎖・${u.method === "qr" ? "掃樹牌" : "定位"}・${new Date(u.at).toLocaleDateString("zh-TW")}</span>`
-    : `<span class="badge lock">🔒 還沒解鎖</span>`;
+    : `<span class="badge lock">${mi("i-lock")} 還沒解鎖</span>`;
   const how = u ? "" : `<p class="howto">站到這棵樹旁邊（5 公尺內），按地圖右下角的綠色定位按鈕（準星圖示）就能解鎖。${f ? "這是主角樹，GPS 不準時也可以用手機相機掃樹上的 QR 樹牌。" : ""}</p>`;
   const head = `
     <p class="eyebrow">${f ? "主角樹 · " : ""}樹木編號 423301-${esc(id)}</p>
@@ -204,6 +207,7 @@ function walkToPoint(x, z) {
 /* ================= 解鎖 ================= */
 async function doUnlock(id, method, key) {
   const before = unlockedSpecies();
+  const lvBefore = levelOf(before.size), rewBefore = openRewards(lvBefore.lv, unlocks);
   let res;
   try { res = await api.unlock(id, method, key, treeById[id].sp); }
   catch (err) { toast(err.message, 4000); openSheet(id); return; }
@@ -213,12 +217,30 @@ async function doUnlock(id, method, key) {
   const t = treeById[id];
   const newSp = !before.has(t.sp);
   if (!res.first) { toast(`${short(t.sp)}之前已經解鎖過了`); openSheet(id); return; }
+  const lvNow = levelOf(unlockedSpecies().size);
+  const gained = REWARDS.filter((r) => rewardOpen(r, lvNow.lv, unlocks) && !rewBefore.has(r.k + r.v));
+  const lvUp = lvNow.lv > lvBefore.lv;
+  // 演出：主角樹的公仔（或樹的插圖）彈出來，四周噴出葉子和花瓣；配上合成的提示音
+  const feat = !!featuredById[id];
+  const art = feat && hasClay(t.sp)
+    ? `<img src="img/clay/${CLAY_THUMB[t.sp]}.webp" alt="">`
+    : icon(t.sp);
+  const BURST = ["#7fdc5a", "#ffd23f", "#ff8fae", "#5fc8f5", "#ff8877", "#b49cf0"];
+  const burst = reduced ? "" : Array.from({ length: 14 }, (_, i) =>
+    `<i style="--a:${(i / 14) * 360 + (i % 3) * 9}deg;--c:${BURST[i % BURST.length]};--d:${70 + (i % 4) * 16}px;--s:${0.7 + (i % 3) * 0.25}"></i>`).join("");
   modal(`
-    <div class="logo" aria-hidden="true">${icon(t.sp)}</div>
-    <h1>解鎖成功！</h1>
-    <p style="text-align:center">你認識了 <b>${esc(t.sp)}</b>${featuredById[id] ? "（主角樹）" : ""}</p>
-    ${newSp ? `<p class="muted" style="text-align:center">📖 圖鑑新增一種樹，目前 ${unlockedSpecies().size} / ${SPECIES.length} 種</p>` : `<p class="muted" style="text-align:center">這個樹種已經在圖鑑裡了，又多找到一棵！</p>`}
-    <button class="btn primary big" data-close type="button">好</button>`);
+    <div class="celebrate ${feat ? "feat" : ""}"><div class="burst" aria-hidden="true">${burst}</div><div class="pop" aria-hidden="true">${art}</div></div>
+    <h1>${feat ? "找到主角樹了！" : "解鎖成功！"}</h1>
+    <p style="text-align:center">你認識了 <b>${esc(t.sp)}</b>${feat ? "（主角樹）" : ""}</p>
+    ${newSp ? `<p class="muted" style="text-align:center">${mi("i-book")} 圖鑑新增一種樹，目前 ${unlockedSpecies().size} / ${SPECIES.length} 種</p>` : `<p class="muted" style="text-align:center">這個樹種已經在圖鑑裡了，又多找到一棵！</p>`}
+    ${lvUp ? `<div class="reward-card">升級了！<b>Lv.${lvNow.lv}「${esc(lvNow.name)}」</b></div>` : ""}
+    ${gained.length ? `<div class="reward-card">新造型解鎖：<b>${gained.map((r) => esc(rewardName(r))).join("、")}</b></div>` : ""}
+    <div class="row-btns">${gained.length ? `<button class="btn" data-dress type="button">去換裝</button>` : ""}<button class="btn primary big" data-close type="button">好</button></div>`,
+    (e, close) => { if (e.target.closest("[data-dress]")) { close(); go("avatar"); } });
+  SFX.unlock();
+  if (newSp) SFX.newSpecies();
+  if (lvUp || gained.length) SFX.levelUp();
+  navigator.vibrate?.(lvUp || feat ? [40, 60, 40] : 30);
   openSheet(id);
 }
 
@@ -335,10 +357,11 @@ function refreshHud() {
 const SHIRTS = ["#2f7a4f", "#3a86ff", "#e4572e", "#f2c94c", "#9b5de5", "#f15bb5", "#ffffff"];
 const PANTS = ["#3b4a6b", "#2b2b2b", "#8d6e63", "#5c7a3a", "#6c757d"];
 const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a"];
-const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["straw", "草帽"], ["leaf", "葉子"]];
+const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["leaf", "葉子"], ["straw", "草帽"], ["kapok", "木棉花"], ["grad", "畢業帽"], ["crown", "神木葉冠"]];
 const HAIRS = [["short", "短髮"], ["long", "長髮"], ["pony", "馬尾"]];
 const HAIR_COLORS = ["#1f1a18", "#3a2a20", "#6b4430", "#a8723f", "#c9a46a"];
-const ACCS = [["none", "不帶"], ["bag", "背包"], ["lens", "放大鏡"]];
+const ACCS = [["none", "不帶"], ["bag", "背包"], ["lens", "放大鏡"], ["bird", "綠繡眼"]];
+const COLOR_NAMES = { "#9b5de5": "紫色上衣", "#f15bb5": "粉紅上衣", "#ffffff": "白色上衣", "#5c7a3a": "橄欖綠褲子" };
 // 10 級：[名稱, 需要認識幾種樹]。越後面越難升，第 10 級＝全校 50 種集滿
 const LEVELS = [["種子", 0], ["發芽", 1], ["嫩芽", 3], ["小苗", 6], ["幼樹", 10], ["小樹", 15], ["大樹", 21], ["老樹", 28], ["巨木", 38], ["神木", SPECIES.length]];
 function levelOf(nSp) {
@@ -346,17 +369,50 @@ function levelOf(nSp) {
   while (i < LEVELS.length - 1 && nSp >= LEVELS[i + 1][1]) i++;
   return { lv: i + 1, name: LEVELS[i][0], next: i < LEVELS.length - 1 ? LEVELS[i + 1][1] - nSp : 0 };
 }
+/* 造型獎勵：沒列在這裡的一開始就能用（髮型、髮色、膚色永遠不鎖，那是學生的樣子）。
+   lv＝角色等級到了才能用；tree＝解鎖那棵主角樹才能用（配件跟公仔的特色呼應）。
+   只在前端鎖，伺服器不檢查（純外觀，作弊也不影響別人）。 */
+const REWARDS = [
+  { k: "hat", v: "leaf", lv: 2 },
+  { k: "acc", v: "bag", lv: 3 },
+  { k: "hat", v: "straw", lv: 4 },
+  { k: "acc", v: "lens", lv: 5 },
+  { k: "shirt", v: "#9b5de5", lv: 6 },
+  { k: "shirt", v: "#f15bb5", lv: 7 },
+  { k: "shirt", v: "#ffffff", lv: 8 },
+  { k: "pants", v: "#5c7a3a", lv: 9 },
+  { k: "hat", v: "crown", lv: 10 },
+  { k: "acc", v: "bird", tree: "507806" },   // 山櫻花：綠繡眼
+  { k: "hat", v: "grad", tree: "507769" },   // 鳳凰木：畢業帽
+  { k: "hat", v: "kapok", tree: "508247" },  // 木棉：木棉花
+];
+const rewardFor = (k, v) => REWARDS.find((r) => r.k === k && r.v === v);
+const rewardName = (r) => COLOR_NAMES[r.v] || (r.k === "hat" ? HATS : ACCS).find(([v]) => v === r.v)?.[1] || r.v;
+const rewardNeed = (r) => (r.lv ? `Lv.${r.lv}「${LEVELS[r.lv - 1][0]}」` : `解鎖主角樹「${short(treeById[r.tree]?.sp || "")}」`);
+const curLevel = () => levelOf(unlockedSpecies().size).lv;
+const rewardOpen = (r, lv = curLevel(), u = unlocks) => !r || (r.lv ? lv >= r.lv : !!u[r.tree]);
+const openRewards = (lv, u) => new Set(REWARDS.filter((r) => rewardOpen(r, lv, u)).map((r) => r.k + r.v));
 
 async function renderAvatar() {
   const el = $("#tab-avatar");
   const { createAvatarPreview, AVATAR_DEFAULT } = await import("./world.js");
   const a = { ...AVATAR_DEFAULT, ...player.avatar }, nSp = unlockedSpecies().size, L = levelOf(nSp);
-  const sw = (key, list) => `<div class="swatches">${list.map((c) => `<button class="swatch ${a[key] === c ? "on" : ""}" style="background:${c}" data-k="${key}" data-v="${c}" type="button" aria-label="${c}"></button>`).join("")}</div>`;
-  const seg = (key, list) => `<div class="seg">${list.map(([v, n]) => `<button class="${a[key] === v ? "on" : ""}" data-k="${key}" data-v="${v}" type="button">${n}</button>`).join("")}</div>`;
+  // 還沒拿到的造型：顯示鎖頭，點了告訴學生怎麼拿（已經穿在身上的舊造型不會被強制換掉）
+  const lockAttr = (key, v) => {
+    const r = rewardFor(key, v);
+    return rewardOpen(r, L.lv) ? "" : `data-locked="${esc(rewardName(r))}：${esc(rewardNeed(r))}才能用" aria-label="${esc(rewardName(r))}（還沒解鎖）"`;
+  };
+  const sw = (key, list) => `<div class="swatches">${list.map((c) => { const lk = lockAttr(key, c); return `<button class="swatch ${a[key] === c ? "on" : ""} ${lk ? "locked" : ""}" style="background:${c}" data-k="${key}" data-v="${c}" type="button" ${lk || `aria-label="${c}"`}>${lk ? mi("i-lock") : ""}</button>`; }).join("")}</div>`;
+  const seg = (key, list) => `<div class="seg">${list.map(([v, n]) => { const lk = lockAttr(key, v); return `<button class="${a[key] === v ? "on" : ""} ${lk ? "locked" : ""}" data-k="${key}" data-v="${v}" type="button" ${lk}>${lk ? mi("i-lock") + " " : ""}${n}</button>`; }).join("")}</div>`;
+  const nextR = REWARDS.filter((r) => r.lv && r.lv > L.lv).sort((x, y) => x.lv - y.lv)[0];
+  const treeR = REWARDS.filter((r) => r.tree);
   el.innerHTML = `<div class="page-inner">
     <h1>角色</h1>
     <div class="avatar-stage"><canvas id="avatar-canvas"></canvas></div>
-    <div class="card level"><span class="lv">Lv.${L.lv}</span><div class="grow"><b>${esc(L.name)}</b><div class="muted tiny">${L.next ? `再認識 ${L.next} 種樹升級` : "已經是最高等級"}・已認識 ${nSp} 種、解鎖 ${Object.keys(unlocks).length} 棵</div></div></div>
+    <div class="card level"><span class="lv">Lv.${L.lv}</span><div class="grow"><b>${esc(L.name)}</b><div class="muted tiny">${L.next ? `再認識 ${L.next} 種樹升級` : "已經是最高等級"}・已認識 ${nSp} 種、解鎖 ${Object.keys(unlocks).length} 棵</div>
+      ${nextR ? `<div class="next-reward">下一個獎勵：Lv.${nextR.lv} ${esc(rewardName(nextR))}</div>` : ""}</div></div>
+    <div class="card"><h2>主角樹獎勵</h2>
+      <ul class="reward-list">${treeR.map((r) => `<li class="${rewardOpen(r, L.lv) ? "got" : ""}">${rewardOpen(r, L.lv) ? mi("b-star") : mi("i-lock")}<b>${esc(rewardName(r))}</b><span class="muted tiny">${esc(rewardNeed(r))}</span></li>`).join("")}</ul></div>
     <div class="card"><h2>髮型</h2>${seg("hair", HAIRS)}</div>
     <div class="card"><h2>髮色</h2>${sw("hairColor", HAIR_COLORS)}</div>
     <div class="card"><h2>上衣</h2>${sw("shirt", SHIRTS)}</div>
@@ -373,6 +429,7 @@ async function renderAvatar() {
   el.onclick = async (e) => {
     const b = e.target.closest("[data-k]");
     if (!b) return;
+    if (b.dataset.locked) return toast(b.dataset.locked);
     player = await api.updateMe({ avatar: { [b.dataset.k]: b.dataset.v } });
     world.setAvatar(player.avatar);
     preview.set(player.avatar);
@@ -396,9 +453,9 @@ function renderDex() {
       const clayOn = on && hasClay(sp);
       // 還沒認識的樹：只放一個大大的灰色樹，不放文字
       return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""} ${clayOn ? "clay" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}">
-        <span class="ic" aria-hidden="true">${clayOn ? `<img class="clay-thumb" src="img/clay/${CLAY_THUMB[sp]}.webp" alt="" width="100" height="100" decoding="async">` : icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}</span>` : ""}${featuredSpecies.has(sp) ? `<span class="st" aria-hidden="true">⭐</span>` : ""}</button>`;
+        <span class="ic" aria-hidden="true">${clayOn ? `<img class="clay-thumb" src="img/clay/${CLAY_THUMB[sp]}.webp" alt="" width="100" height="100" decoding="async">` : icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}</span>` : ""}${featuredSpecies.has(sp) ? `<span class="st">${mi("b-star")}</span>` : ""}</button>`;
     }).join("") || `<p class="muted">這裡還沒有樹。</p>`}</div>
-    <p class="tiny muted">⭐ 代表有主角樹的樹種。樹種以學校樹木調查清冊為準。</p>
+    <p class="tiny muted">${mi("b-star")} 代表有主角樹的樹種。樹種以學校樹木調查清冊為準。</p>
   </div>`;
   // 有已認識的主角樹：趁空閒先把 3D 公仔的程式抓下來，點進去時就不用等
   if (el.querySelector(".dex-item.clay")) (window.requestIdleCallback || setTimeout)(() => loadClay().catch(() => { clayMod = null; }));
@@ -431,7 +488,7 @@ function showSpecies(sp) {
     ? `<div class="clay-stage"><img class="clay-still" src="img/clay/${CLAY_THUMB[sp]}.webp" alt=""><canvas aria-label="${esc(short(sp))}的黏土公仔，左右拖曳可以轉著看"></canvas><span class="hint">← 拖曳轉轉看 →</span></div>`
     : `<div class="logo" aria-hidden="true">${icon(sp)}</div>`}
     <h2>${esc(sp)}</h2>
-    <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">⭐ 主角樹</span>` : ""}</div>
+    <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">${mi("b-star")} 主角樹</span>` : ""}</div>
     ${feat ? `<p>${esc(feat.desc)}</p><p class="muted tiny">季節：${esc(feat.season)}</p>` : ""}
     <dl class="facts"><dt>你解鎖了</dt><dd>${mineUnlocked} 棵</dd><dt>最近一棵</dt><dd>${esc(whereText(nearest.x, nearest.z))}</dd></dl>
     <div class="row-btns"><button class="btn" data-close type="button">關閉</button></div>`);
@@ -471,6 +528,9 @@ function renderMe() {
         ? `<p class="code" id="rc">••••••••</p><button class="linkbtn" data-act="showrc" type="button">顯示恢復碼</button>`
         : `<p class="tiny">這支手機沒有存到恢復碼。如果你之前有抄下來，那組碼仍然有效。</p>`}
       <p class="tiny muted">在新手機第一次打開時，點「我有恢復碼」輸入這組碼。用恢復碼登入後，舊手機會自動登出。</p></div>
+    <div class="card"><h2>音效</h2>
+      <div class="seg"><button class="${isMuted() ? "" : "on"}" data-snd="on" type="button">${mi("i-sound")} 開</button><button class="${isMuted() ? "on" : ""}" data-snd="off" type="button">${mi("i-mute")} 關</button></div>
+      <p class="tiny muted">解鎖、升級時會有提示音。上課時可以先關掉。iPhone 沒聲音的話，確認側邊的靜音開關沒有打開。</p></div>
     <div class="card"><h2>畫質</h2>
       <div class="seg">${["高", "中", "低"].map((n, i) => `<button class="${q === i ? "on" : ""}" data-q="${i}" type="button">${n}</button>`).join("")}</div>
       <p class="tiny muted">手機發燙或卡頓時改成「低」。切換後會重新載入。</p></div>
@@ -509,6 +569,13 @@ function renderMe() {
   el.onclick = async (e) => {
     const qb = e.target.closest("[data-q]");
     if (qb) { store.set("quality", +qb.dataset.q); store.set("loading", 0); location.reload(); return; }
+    const sb = e.target.closest("[data-snd]");
+    if (sb) {
+      setMuted(sb.dataset.snd === "off");
+      el.querySelectorAll("[data-snd]").forEach((x) => x.classList.toggle("on", x === sb));
+      if (!isMuted()) SFX.unlock();   // 打開時讓學生聽一下
+      return;
+    }
     const a = e.target.closest("[data-act]")?.dataset.act;
     if (a === "showrc") { $("#rc").textContent = player.recoveryCode; e.target.remove(); }
     if (a === "rename") renameDialog();
@@ -580,7 +647,7 @@ async function renderTeam() {
       <div class="level"><span class="lv">${union.size}</span><div class="grow"><b>/ ${SPECIES.length} 種</b><div class="progress"><i style="width:${(union.size / SPECIES.length) * 100}%"></i></div></div></div>
       <p class="tiny muted">全隊認識的樹種合起來算。你貢獻了 ${mine.size} 種。</p></div>
     <div class="card"><h2>成員</h2><ul class="list">${team.members.map((m) => `
-      <li><span>${m.id === team.ownerId ? "👑" : "🧑"}</span>
+      <li><span class="member-ic" ${m.id === team.ownerId ? `title="隊長"` : ""}>${m.id === team.ownerId ? mi("b-crown") : mi("i-person")}</span>
         <span class="grow"><b>${esc(m.nickname)}</b> <span class="tag">#${esc(m.tag)}</span>${m.self ? "（你）" : ""}${m.mock ? `<span class="mock">示範</span>` : ""}
         <div class="tiny muted">認識 ${m.self ? mine.size : (m.species || []).length} 種</div></span>
         ${m.self ? "" : `<button class="linkbtn" data-report="${esc(m.id)}" data-name="${esc(m.nickname)}" type="button">檢舉暱稱</button>`}</li>`).join("")}</ul></div>
