@@ -627,7 +627,9 @@ void main() {
     const el = document.createElement("button");
     el.type = "button";
     el.className = "pin";
-    el.innerHTML = `<span class="no">${esc(f.no)}</span><span class="nm">${esc(f.sp.split("/")[0])}</span>`;
+    // 標記不放編號：圓形小圖示（未解鎖是葉子、解鎖後變勾勾）＋樹名；拉遠時只剩圖示
+    el.innerHTML = `<span class="mk" aria-hidden="true"><svg class="leaf" viewBox="0 0 16 16"><path d="M13.5 2.5C7 2.5 3 5.5 3 10.2c0 1.2.4 2.2 1 3l-1.5 1.3.8.8L4.8 14c.8.6 1.9 1 3 1 4.7 0 7.2-4.4 5.7-12.5zM6 12.3c1.5-2.4 3.4-4.3 5.6-5.8-1.7 2-3.4 3.9-5 6.3z"/></svg><svg class="ok" viewBox="0 0 16 16"><path d="M6.4 11.6 3 8.2l1.2-1.2 2.2 2.2 5.4-5.4L13 5z"/></svg></span><span class="nm">${esc(f.sp.split("/")[0])}</span>`;
+    el.setAttribute("aria-label", `主角樹 ${f.sp.split("/")[0]}`);
     el.addEventListener("click", (e) => { e.stopPropagation(); onTapTree?.(f.id); });
     const pin = new CSS2DObject(el);
     pin.position.set(f.x, box.max.y + 3, f.z);

@@ -144,7 +144,7 @@ function treeCard(id) {
     : `<span class="badge lock">🔒 還沒解鎖</span>`;
   const how = u ? "" : `<p class="howto">站到這棵樹旁邊（5 公尺內），按地圖右下角的綠色定位按鈕（準星圖示）就能解鎖。${f ? "這是主角樹，GPS 不準時也可以用手機相機掃樹上的 QR 樹牌。" : ""}</p>`;
   const head = `
-    <p class="eyebrow">${f ? `主角樹 No.${esc(f.no)} · ` : ""}樹木編號 423301-${esc(id)}</p>
+    <p class="eyebrow">${f ? "主角樹 · " : ""}樹木編號 423301-${esc(id)}</p>
     <h2>${esc(t.sp)}</h2>
     <div class="badges">${badge(t.origin)}${t.status === "正常" ? "" : `<span class="badge warn">${esc(t.status)}</span>`}${status}</div>`;
   const facts = `
@@ -203,7 +203,7 @@ async function doUnlock(id, method, key) {
   modal(`
     <div class="logo" aria-hidden="true">${icon(t.sp)}</div>
     <h1>解鎖成功！</h1>
-    <p style="text-align:center">你認識了 <b>${esc(t.sp)}</b>${featuredById[id] ? `（主角樹 No.${esc(featuredById[id].no)}）` : ""}</p>
+    <p style="text-align:center">你認識了 <b>${esc(t.sp)}</b>${featuredById[id] ? "（主角樹）" : ""}</p>
     ${newSp ? `<p class="muted" style="text-align:center">📖 圖鑑新增一種樹，目前 ${unlockedSpecies().size} / ${SPECIES.length} 種</p>` : `<p class="muted" style="text-align:center">這個樹種已經在圖鑑裡了，又多找到一棵！</p>`}
     <button class="btn primary big" data-close type="button">好</button>`);
   openSheet(id);
@@ -323,8 +323,13 @@ const SHIRTS = ["#2f7a4f", "#3a86ff", "#e4572e", "#f2c94c", "#9b5de5", "#f15bb5"
 const PANTS = ["#3b4a6b", "#2b2b2b", "#8d6e63", "#5c7a3a", "#6c757d"];
 const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a"];
 const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["straw", "草帽"], ["leaf", "葉子"]];
-const LEVELS = ["種子", "嫩芽", "小苗", "小樹", "大樹", "老樹", "神木"];
-function levelOf(nSp) { const lv = Math.min(LEVELS.length - 1, Math.floor(nSp / 3)); return { lv: lv + 1, name: LEVELS[lv], next: lv < LEVELS.length - 1 ? (lv + 1) * 3 - nSp : 0 }; }
+// 10 級：[名稱, 需要認識幾種樹]。越後面越難升，第 10 級＝全校 50 種集滿
+const LEVELS = [["種子", 0], ["發芽", 1], ["嫩芽", 3], ["小苗", 6], ["幼樹", 10], ["小樹", 15], ["大樹", 21], ["老樹", 28], ["巨木", 38], ["神木", SPECIES.length]];
+function levelOf(nSp) {
+  let i = 0;
+  while (i < LEVELS.length - 1 && nSp >= LEVELS[i + 1][1]) i++;
+  return { lv: i + 1, name: LEVELS[i][0], next: i < LEVELS.length - 1 ? LEVELS[i + 1][1] - nSp : 0 };
+}
 
 async function renderAvatar() {
   const el = $("#tab-avatar");
@@ -367,8 +372,9 @@ function renderDex() {
     <div class="seg">${[["all", "全部"], ["got", "已認識"], ["not", "還沒認識"]].map(([v, n]) => `<button class="${dexFilter === v ? "on" : ""}" data-f="${v}" type="button">${n}</button>`).join("")}</div>
     <div class="dex-grid">${list.map((sp) => {
       const on = got.has(sp);
-      return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""}" data-sp="${esc(sp)}" type="button">
-        <span class="ic">${icon(sp)}</span><span class="nm">${on ? esc(short(sp)) : "？？？"}</span><span class="ct">全校 ${spCount[sp]} 棵${featuredSpecies.has(sp) ? "・⭐" : ""}</span></button>`;
+      // 還沒認識的樹：只放一個大大的灰色樹，不放文字
+      return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}">
+        <span class="ic" aria-hidden="true">${icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}</span>` : ""}${featuredSpecies.has(sp) ? `<span class="st" aria-hidden="true">⭐</span>` : ""}</button>`;
     }).join("") || `<p class="muted">這裡還沒有樹。</p>`}</div>
     <p class="tiny muted">⭐ 代表有主角樹的樹種。樹種以學校樹木調查清冊為準。</p>
   </div>`;
@@ -388,7 +394,7 @@ function showSpecies(sp) {
   if (!on) {
     modal(`<div class="logo" aria-hidden="true" style="filter:brightness(0) opacity(.3)">${icon(sp)}</div>
       <h2>還沒認識的樹</h2>
-      <p class="muted">全校有 ${spCount[sp]} 棵。離你最近的一棵在 <b>${esc(whereText(nearest.x, nearest.z))}</b>。</p>
+      <p class="muted">離你最近的一棵在 <b>${esc(whereText(nearest.x, nearest.z))}</b>。</p>
       <div class="row-btns"><button class="btn" data-close type="button">關閉</button><button class="btn primary" data-goto="${esc(nearest.id)}" type="button">在地圖上看</button></div>`,
       (e, close) => { const b = e.target.closest("[data-goto]"); if (b) { close(); go("map"); const t = treeById[b.dataset.goto]; world.focus(t.x, t.z, 90, false); } });
     return;
@@ -396,9 +402,9 @@ function showSpecies(sp) {
   const mineUnlocked = mine.filter(({ t }) => unlocks[t.id]).length;
   modal(`<div class="logo" aria-hidden="true">${icon(sp)}</div>
     <h2>${esc(sp)}</h2>
-    <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">⭐ 主角樹 No.${esc(feat.no)}</span>` : ""}</div>
+    <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">⭐ 主角樹</span>` : ""}</div>
     ${feat ? `<p>${esc(feat.desc)}</p><p class="muted tiny">季節：${esc(feat.season)}</p>` : ""}
-    <dl class="facts"><dt>全校</dt><dd>${spCount[sp]} 棵</dd><dt>你解鎖了</dt><dd>${mineUnlocked} 棵</dd><dt>最近一棵</dt><dd>${esc(whereText(nearest.x, nearest.z))}</dd></dl>
+    <dl class="facts"><dt>你解鎖了</dt><dd>${mineUnlocked} 棵</dd><dt>最近一棵</dt><dd>${esc(whereText(nearest.x, nearest.z))}</dd></dl>
     <div class="row-btns"><button class="btn" data-close type="button">關閉</button><button class="btn primary" data-goto="${esc(nearest.id)}" type="button">在地圖上看</button></div>`,
     (e, close) => { const b = e.target.closest("[data-goto]"); if (b) { close(); go("map"); const t = treeById[b.dataset.goto]; world.focus(t.x, t.z, 90, false); } });
 }
