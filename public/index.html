@@ -69,11 +69,19 @@
   <section id="tab-map" class="tab active" data-tab="map">
     <div id="stage" class="stage">
       <div class="topbar">
-        <div class="chip brand"><strong>復興大樹</strong></div>
-        <button id="daily-chip" class="chip daily-chip" type="button" hidden><svg class="mi" aria-hidden="true"><use href="#b-star"/></svg><span>今日主角樹</span></button>
+        <div class="chip brand"><svg class="brand-logo" aria-hidden="true"><use href="#logo-tree"/></svg><strong>復興大樹</strong></div>
+        <!-- 可收合的按鈕：展開＝圖示＋文字＋箭頭；收合＝圖示＋箭頭（點圖示或箭頭展開） -->
+        <div id="daily-pill" class="pill daily-pill" data-name="今日主角樹" hidden>
+          <button class="pill-main" type="button"><svg class="mi" aria-hidden="true"><use href="#b-star"/></svg><span class="pill-txt">今日主角樹</span></button>
+          <button class="pill-tog" type="button"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
+        </div>
+        <div id="fortune-pill" class="pill fortune-pill right" data-name="大樹靈籤">
+          <button class="pill-tog" type="button"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
+          <button class="pill-main" type="button"><svg class="tube" aria-hidden="true"><use href="#b-tube"/></svg><span class="pill-txt">大樹靈籤</span><span class="dot" hidden></span></button>
+        </div>
+        <span class="brk"></span>
         <span class="chip proto" id="stage-chip" hidden></span>
       </div>
-      <button id="btn-fortune" class="fab fortune-btn" type="button" aria-label="大樹靈籤" title="大樹靈籤"><svg class="ic tube" aria-hidden="true"><use href="#b-tube"/></svg><span class="dot" hidden></span></button>
       <div class="map-tools">
         <button id="btn-compass" class="fab compass" type="button" aria-label="轉回正北" title="轉回正北" hidden>
           <svg class="needle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 15.2 12H8.8z" fill="#d6453d"/><path d="M12 21.5 8.8 12h6.4z" fill="currentColor" opacity=".7"/></svg>

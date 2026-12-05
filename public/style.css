@@ -97,7 +97,7 @@ button, input { font: inherit; color: inherit; }
 .labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
 .topbar {
   position: absolute; z-index: 3; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-  top: calc(12px + env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); right: 72px; /* 右邊讓出靈籤鈕 */ pointer-events: none;
+  top: calc(12px + env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); pointer-events: none;
 }
 .chip {
   background: var(--chip); border: 2px solid var(--ink); border-radius: 999px; color: var(--fg);
@@ -171,16 +171,38 @@ button, input { font: inherit; color: inherit; }
 .pin.daily { background: #ffd23f; }
 .pin.daily.active { background: #222; color: #ffd23f; }
 .stage.far .pin.daily .nm { display: inline; } /* 今日主角樹拉遠也留著字 */
-/* 地圖上方「今日主角樹」按鈕：點了鏡頭飛過去 */
-.daily-chip { pointer-events: auto; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; background: #ffd23f; color: #222; padding: 5px 12px 5px 8px; }
-.daily-chip .mi { width: 18px; height: 18px; }
-.daily-chip.done { background: var(--chip); }
+/* 地圖上方可收合的按鈕（今日主角樹、大樹靈籤）：.min＝收成圖示。點文字區開功能，點箭頭（或收合時點圖示）切換 */
+.pill { pointer-events: auto; display: inline-flex; align-items: stretch; border: 2px solid var(--ink); border-radius: 999px; box-shadow: var(--pop-s); overflow: hidden; }
+.pill button { font: inherit; color: inherit; background: none; border: 0; margin: 0; cursor: pointer; display: inline-flex; align-items: center; }
+.pill-main { position: relative; gap: 5px; padding: 0 10px 0 8px; font-weight: 700; transition: padding .3s ease, gap .3s ease; }
+.pill-txt { white-space: nowrap; overflow: hidden; max-width: 10em; transition: max-width .3s ease, opacity .2s ease; }
+.pill.min .pill-txt { max-width: 0; opacity: 0; }
+.pill.min .pill-main { gap: 0; padding-right: 2px; }
+.pill-tog { justify-content: center; width: 30px; padding: 0; }
+.pill.right .pill-tog { border-right: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); }
+.pill:not(.right) .pill-tog { border-left: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); }
+.pill.min .pill-tog { border-color: transparent; }
+.chev { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s ease; }
+/* 箭頭朝「會收進去的方向」：靠左的按鈕展開時朝左；靠右的展開時朝右 */
+.pill:not(.right).min .chev, .pill.right:not(.min) .chev { transform: rotate(180deg); }
+.daily-pill { min-height: 36px; font-size: 13px; background: #ffd23f; color: #222; }
+.daily-pill .mi { width: 18px; height: 18px; flex: none; }
+.daily-pill.done { background: var(--chip); color: var(--fg); }
+.brk { flex-basis: 100%; height: 0; }   /* 讓「測試站」標籤換到第二行 */
+.brand-logo { display: none; width: 26px; height: 26px; }
+@media (max-width: 360px) {   /* 很窄的手機：「復興大樹」縮成小樹圖示，讓位給主要功能 */
+  .brand { padding: 3px 6px; align-items: center; }
+  .brand strong { display: none; }
+  .brand-logo { display: block; }
+}
 
-/* ===== 大樹靈籤：地圖右上角籤筒鈕＋抽籤視窗 ===== */
-.fortune-btn { position: absolute; z-index: 3; top: calc(8px + env(safe-area-inset-top, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); }
-.fortune-btn .tube { width: 30px; height: 30px; }
-.fortune-btn .dot { position: absolute; top: -3px; right: -3px; width: 14px; height: 14px; border-radius: 50%; background: #ff4d4d; border: 2px solid var(--ink); }
-.fortune-btn.new .tube { animation: tube-wiggle 4s ease-in-out infinite; transform-origin: 50% 90%; }
+/* ===== 大樹靈籤：地圖右上角（主要功能，比其他按鈕大一號）＋抽籤視窗 ===== */
+.fortune-pill { margin-left: auto; min-height: 46px; font-size: 17px; letter-spacing: .08em; background: #d6453d; color: #fff; box-shadow: inset 0 0 0 2px #ffd23f, var(--pop-s); }
+.fortune-pill .pill-main { padding: 0 14px 0 6px; gap: 4px; }
+.fortune-pill.min .pill-main { padding-right: 6px; }
+.fortune-pill .tube { width: 32px; height: 32px; flex: none; }
+.fortune-pill .dot { position: absolute; top: 4px; left: 28px; width: 12px; height: 12px; border-radius: 50%; background: #ffd23f; border: 2px solid var(--ink); }
+.fortune-pill.new .tube { animation: tube-wiggle 4s ease-in-out infinite; transform-origin: 50% 90%; }
 @keyframes tube-wiggle { 0%, 82%, 100% { transform: rotate(0); } 85% { transform: rotate(-12deg); } 89% { transform: rotate(10deg); } 93% { transform: rotate(-6deg); } 97% { transform: rotate(3deg); } }
 
 .fortune-draw { text-align: center; }
@@ -219,7 +241,8 @@ button, input { font: inherit; color: inherit; }
 .ft-foot { text-align: center; margin: 10px 0 0; }
 .fortune-res .row-btns { margin-top: 14px; }
 @media (prefers-reduced-motion: reduce) {
-  .fortune-btn.new .tube, .ft-stage.shaking .big-tube, .ft-card { animation: none; }
+  .fortune-pill.new .tube, .ft-stage.shaking .big-tube, .ft-card { animation: none; }
+  .pill-txt, .pill-main, .chev { transition: none; }
 }
 .stage.far .pin .nm { display: none; }
 .stage.far .pin { padding-right: 4px; }
@@ -327,6 +350,10 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
 .cand .tree-art { display: inline-block; width: 34px; height: 34px; vertical-align: middle; margin: -4px 4px -4px -6px; }
 .cand button { display: flex; align-items: center; }
 .dex-item .nm { font-size: 14px; font-weight: 700; line-height: 1.3; }
+.dex-item .cnt { display: block; font-family: var(--font-num); font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--muted); font-variant-numeric: tabular-nums; }/* 圖鑑上方：一行「N / 50 種」＋進度條 */
+.dex-sum { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 15px; }
+.dex-sum b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dex-sum .progress { flex: 1; height: 12px; }
 .dex-item .st { position: absolute; top: 6px; right: 8px; font-size: 13px; }
 .dex-item.star:not(.locked) { background: color-mix(in srgb, var(--mark) 26%, var(--panel)); }
 /* 黏土公仔卡：主角樹專屬，暖色光暈底＋小圓點，跟一般平面插圖的格子區分開 */

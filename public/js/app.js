@@ -308,17 +308,49 @@ async function doUnlock(id, method, key) {
   openSheet(id);
 }
 
+/* ================= 地圖上方可收合按鈕 ================= */
+// 預設：靈籤展開（抽過就收）、主角樹收合。做完當下自動收（抽完籤、澆完今日主角樹）；
+// 學生自己點箭頭（或收合時點圖示）可以切換，選擇記到當天（fuxing.pills），過了午夜回到預設。
+function pillMin(k) {
+  const s = store.get("pills");
+  if (s?.day === taipeiToday() && typeof s[k] === "boolean") return s[k];
+  return k === "daily" ? true : fortuneDrawn();
+}
+function applyPill(k) {
+  const el = $(`#${k}-pill`), min = pillMin(k), name = el.dataset.name;
+  el.classList.toggle("min", min);
+  const tog = el.querySelector(".pill-tog");
+  tog.setAttribute("aria-expanded", String(!min));
+  tog.setAttribute("aria-label", (min ? "展開" : "收合") + name);
+  tog.title = (min ? "展開" : "收合") + name;
+}
+function setPillMin(k, min) {
+  const s = store.get("pills"), day = taipeiToday();
+  store.set("pills", { ...(s?.day === day ? s : {}), day, [k]: min });
+  applyPill(k);
+}
+function setupPill(k, act) {
+  const el = $(`#${k}-pill`);
+  el.querySelector(".pill-tog").addEventListener("click", () => { SFX.tap(); setPillMin(k, !pillMin(k)); });
+  el.querySelector(".pill-main").addEventListener("click", () => (pillMin(k) ? (SFX.tap(), setPillMin(k, false)) : act()));
+  applyPill(k);
+}
+
 /* ================= 今日主角樹 ================= */
-// 地圖上那一棵發光＋上方「今日主角樹」按鈕（點了鏡頭飛過去、打開樹卡片）。今天澆過它，按鈕變灰。
-let dailyShown = null;
+// 地圖上那一棵發光＋上方「今日主角樹」按鈕（點了鏡頭飛過去、打開樹卡片）。今天澆過它，按鈕變灰並收合。
+let dailyShown = null, dailyWasDone = null;
 function refreshDaily() {
-  const id = dailyId(), chip = $("#daily-chip");
-  if (!treeById[id]) { chip.hidden = true; return; }
-  if (id !== dailyShown) { world.setDaily(id); dailyShown = id; }
-  chip.hidden = false;
+  const id = dailyId(), pill = $("#daily-pill");
+  if (!treeById[id]) { pill.hidden = true; return; }
+  if (id !== dailyShown) { world.setDaily(id); dailyShown = id; dailyWasDone = null; }
+  pill.hidden = false;
   const done = !!water?.todayTrees.includes(id);
-  chip.classList.toggle("done", done);
-  chip.querySelector("span").textContent = done ? "今日主角樹・已澆水" : "今日主角樹";
+  if (done && dailyWasDone === false) setPillMin("daily", true);   // 剛澆完：收起來
+  dailyWasDone = done;
+  pill.classList.toggle("done", done);
+  pill.querySelector(".pill-txt").textContent = done ? "今日主角樹・已澆水" : "今日主角樹";
+  pill.querySelector(".pill-main").setAttribute("aria-label", done ? "今日主角樹（已澆水）" : "今日主角樹");
+  applyPill("daily");
 }
 function goDaily() {
   const id = dailyId(), p = world.featuredPos(id);
@@ -332,10 +364,11 @@ function goDaily() {
 const fortuneWho = () => player.id ?? `${player.nickname}#${player.tag}`;
 const fortuneDrawn = () => store.get("fortune") === taipeiToday();
 function refreshFortune() {
-  const btn = $("#btn-fortune"), drawn = fortuneDrawn();
-  btn.querySelector(".dot").hidden = drawn;
-  btn.classList.toggle("new", !drawn);
-  btn.setAttribute("aria-label", drawn ? "大樹靈籤（今天抽過了）" : "大樹靈籤（今天還沒抽）");
+  const pill = $("#fortune-pill"), drawn = fortuneDrawn();
+  pill.querySelector(".dot").hidden = drawn;
+  pill.classList.toggle("new", !drawn);
+  pill.querySelector(".pill-main").setAttribute("aria-label", drawn ? "大樹靈籤（今天抽過了）" : "大樹靈籤（今天還沒抽）");
+  applyPill("fortune");
 }
 function fortuneHtml(f) {
   const g = GRADES[f.grade], t = treeById[f.id], ft = featuredById[f.id], sp = t?.sp || "";
@@ -386,6 +419,7 @@ function openFortune() {
     setTimeout(() => {
       if (!stageEl.isConnected) return;      // 動畫途中關掉視窗：不算抽過，下次打開再搖（結果還是同一支）
       store.set("fortune", day);
+      setPillMin("fortune", true);   // 抽完：收成籤筒圖示
       refreshFortune();
       m.body.innerHTML = fortuneHtml(f);
     }, reduced ? 250 : 1900);
@@ -678,17 +712,21 @@ function renderDex() {
   const el = $("#tab-dex");
   const got = unlockedSpecies();
   const list = SPECIES.filter((sp) => dexFilter === "all" || (dexFilter === "got" ? got.has(sp) : !got.has(sp)));
+  // 每個樹種認識了幾棵（名字下面顯示「(認識幾棵/全校幾棵)」）
+  const spGot = {};
+  for (const id of Object.keys(unlocks)) { const sp = treeById[id]?.sp; if (sp) spGot[sp] = (spGot[sp] || 0) + 1; }
+  const cnt = (sp) => `<span class="cnt">(${spGot[sp] || 0}/${spCount[sp]})</span>`;
   el.innerHTML = `<div class="page-inner">
     <h1>圖鑑</h1>
-    <div class="card"><div class="level"><span class="lv">${got.size}</span><div class="grow"><b>/ ${SPECIES.length} 種</b><div class="progress"><i style="width:${(got.size / SPECIES.length) * 100}%"></i></div></div></div></div>
+    <div class="dex-sum"><b>${got.size} / ${SPECIES.length} 種</b><div class="progress" role="progressbar" aria-label="已認識樹種" aria-valuemin="0" aria-valuemax="${SPECIES.length}" aria-valuenow="${got.size}"><i style="width:${(got.size / SPECIES.length) * 100}%"></i></div></div>
     <div class="seg">${[["all", "全部"], ["got", "已認識"], ["not", "還沒認識"]].map(([v, n]) => `<button class="${dexFilter === v ? "on" : ""}" data-f="${v}" type="button">${n}</button>`).join("")}</div>
     <div class="dex-grid">${list.map((sp) => {
       const on = got.has(sp);
       // 已認識的主角樹且有黏土公仔：格子裡放公仔小圖（先放插圖，公仔算好再換上）
       const clayOn = on && hasClay(sp);
       // 還沒認識的樹：灰色樹＋「？？？」（2026-12-05 使用者要加問號）
-      return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""} ${clayOn ? "clay" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}">
-        <span class="ic" aria-hidden="true">${clayOn ? `<img class="clay-thumb" src="img/clay/${CLAY_THUMB[sp]}.webp" alt="" width="100" height="100" decoding="async">` : icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}</span>` : `<span class="nm" aria-hidden="true">？？？</span>`}${featuredSpecies.has(sp) ? `<span class="st">${mi("b-star")}</span>` : ""}</button>`;
+      return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""} ${clayOn ? "clay" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}${on ? `，認識 ${spGot[sp] || 0} 棵，共 ${spCount[sp]} 棵` : ""}">
+        <span class="ic" aria-hidden="true">${clayOn ? `<img class="clay-thumb" src="img/clay/${CLAY_THUMB[sp]}.webp" alt="" width="100" height="100" decoding="async">` : icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}${cnt(sp)}</span>` : `<span class="nm" aria-hidden="true">？？？</span>`}${featuredSpecies.has(sp) ? `<span class="st">${mi("b-star")}</span>` : ""}</button>`;
     }).join("") || `<p class="muted">這裡還沒有樹。</p>`}</div>
     <p class="tiny muted">${mi("b-star")} 代表有主角樹的樹種。樹種以學校樹木調查清冊為準。</p>
   </div>`;
@@ -1119,11 +1157,12 @@ function onboard() {
   world.place(start[0], start[1]);
   refreshHud();
 
+  setupPill("daily", goDaily);
+  setupPill("fortune", openFortune);
   refreshDaily();
-  $("#daily-chip").addEventListener("click", goDaily);
   refreshFortune();
-  $("#btn-fortune").addEventListener("click", openFortune);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshFortune(); }); // 過了午夜紅點再亮
+  // 過了午夜回到畫面：紅點再亮、兩個按鈕回到預設展開／收合
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshFortune(); applyPill("daily"); } });
   // 過了午夜回到畫面：換成新的一天的今日主角樹、澆水次數
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden || !water || water.today === taipeiToday()) return;
