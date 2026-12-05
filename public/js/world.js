@@ -3,8 +3,74 @@
 // 畫質分級做法參考 Abyssal Garden (c) 2026 Maksymilian Dendura, MIT License
 import * as THREE from "three";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const V3 = THREE.Vector3;
+
+/* ================= Q 版卡通材質（2026-12-05 定案）=================
+   三階明暗（暗面／中間／亮面）＋粗黑描邊。 */
+export const INK = 0x222222;
+export const TOON_GRAD = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([120, 195, 255]), 3, 1, THREE.RedFormat);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return t;
+})();
+export const toonMat = (color, o = {}) => new THREE.MeshToonMaterial({ color, gradientMap: TOON_GRAD, ...o });
+// 把資料裡偏暗、偏灰的顏色調成 Q 版的高彩度
+export function popColor(c, ds = 0.22, dl = 0.07) {
+  const col = new THREE.Color(c), hsl = {};
+  col.getHSL(hsl);
+  return col.setHSL(hsl.h, Math.min(1, hsl.s + ds), Math.min(0.78, hsl.l + dl)).getHex();
+}
+
+/* 描邊外殼：同一個模型再畫一次「背面」，沿法線往螢幕外推固定像素，
+   正面蓋住中間，只剩外圈一道黑邊。離鏡頭越遠越細（最細 40%），遠看才不會糊成一團黑。
+   InstancedMesh 也能用（three 會自動加 USE_INSTANCING）。 */
+export function makeOutlineMat(px = 2.2, near = 70) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uPx: { value: px }, uNear: { value: near }, uRes: { value: new THREE.Vector2(800, 600) }, uColor: { value: new THREE.Color(INK) } },
+    vertexShader: `
+uniform float uPx; uniform float uNear; uniform vec2 uRes;
+void main() {
+  vec4 p = vec4(position, 1.0);
+  vec3 n = normal;
+#ifdef USE_INSTANCING
+  p = instanceMatrix * p;
+  n = mat3(instanceMatrix) * n;
+#endif
+  vec4 clip = projectionMatrix * modelViewMatrix * p;
+  vec2 dir = (normalMatrix * n).xy;
+  float l = length(dir);
+  dir = l > 1e-4 ? dir / l : vec2(0.0);
+  float k = clamp(uNear / max(clip.w, 1.0), 0.4, 1.0);
+  clip.xy += dir * (uPx * k * 2.0 / uRes) * clip.w;
+  gl_Position = clip;
+}`,
+    fragmentShader: `uniform vec3 uColor; void main() { gl_FragColor = vec4(uColor, 1.0); }`,
+    side: THREE.BackSide,
+  });
+}
+// 幫一個模型加描邊；InstancedMesh 共用同一份位置資料（藏樹冠時描邊一起藏）
+export function addOutline(mesh, mat) {
+  let o;
+  if (mesh.isInstancedMesh) {
+    o = new THREE.InstancedMesh(mesh.geometry, mat, mesh.count);
+    o.instanceMatrix = mesh.instanceMatrix;
+    o.frustumCulled = false;
+    mesh.parent.add(o);
+  } else {
+    o = new THREE.Mesh(mesh.geometry, mat);
+    mesh.add(o);
+  }
+  o.userData.outline = true;
+  o.raycast = () => {};
+  return o;
+}
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /* ================= 小人（原創，地圖和角色頁共用）=================
@@ -167,7 +233,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const renderer = new THREE.WebGLRenderer({ antialias: Q.aa, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio));
   renderer.shadowMap.enabled = Q.shadow > 0;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // Q 版：邊緣比較硬的影子
   renderer.domElement.className = "world";
   stage.prepend(renderer.domElement);
   const labelRenderer = new CSS2DRenderer();
@@ -194,9 +260,13 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const mats = new Map();
   const mat = (c) => {
     const k = typeof c === "string" ? c : c.toString(16);
-    if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, flatShading: true }));
+    if (!mats.has(k)) mats.set(k, toonMat(c));
     return mats.get(k);
   };
+  // 描邊：低畫質不畫（省一半的繪製量）
+  const OUTLINE = quality < 2;
+  const outlineMat = makeOutlineMat(2.2);
+  const outlineMats = [outlineMat];
   function add(parent, geo, color, x = 0, y = 0, z = 0, shadow = true) {
     const m = new THREE.Mesh(geo, mat(color));
     m.position.set(x, y, z);
@@ -224,9 +294,9 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
   /* ---------- 校內地面 ---------- */
-  slab(C.boundary, 0.3, 0xb9d98f, -0.3);
-  const AREA = { park: [0xa5cf7c, 0.12], track: [0xd98a6c, 0.24], pitch: [0x86bd5c, 0.36] };
-  C.areas.forEach((a) => flat(a.poly, AREA[a.kind]?.[0] ?? 0xa5cf7c, AREA[a.kind]?.[1] ?? 0.1));
+  slab(C.boundary, 0.3, 0xa6e283, -0.3);
+  const AREA = { park: [0x8fd96a, 0.12], track: [0xff8f6b, 0.24], pitch: [0x6fcf55, 0.36] };
+  C.areas.forEach((a) => flat(a.poly, AREA[a.kind]?.[0] ?? 0x8fd96a, AREA[a.kind]?.[1] ?? 0.1));
 
   /* ---------- 校外：真實街區（OSM）＋外圍程式產生的街廓＋遠山 ----------
      校內全彩，校外一律淡灰米色、不加標籤，視線自然留在校園。
@@ -257,18 +327,21 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   }
   function ribbon(g, line, w, y, hex) {
     const r = w / 2;
+    const hx = typeof hex === "function" ? hex : () => hex; // 顏色可以依位置決定（每一段各自算）
     for (let i = 0; i < line.length - 1; i++) {
       const [x1, z1] = line[i], [x2, z2] = line[i + 1];
       const L = Math.hypot(x2 - x1, z2 - z1) || 1, nx = (-(z2 - z1) / L) * r, nz = ((x2 - x1) / L) * r;
-      tri(g, [x1 + nx, y, z1 + nz], [x2 + nx, y, z2 + nz], [x2 - nx, y, z2 - nz], hex);
-      tri(g, [x1 + nx, y, z1 + nz], [x2 - nx, y, z2 - nz], [x1 - nx, y, z1 - nz], hex);
+      const c = hx((x1 + x2) / 2, (z1 + z2) / 2);
+      tri(g, [x1 + nx, y, z1 + nz], [x2 + nx, y, z2 + nz], [x2 - nx, y, z2 - nz], c);
+      tri(g, [x1 + nx, y, z1 + nz], [x2 - nx, y, z2 - nz], [x1 - nx, y, z1 - nz], c);
     }
     // 轉角補一個八角形，接縫才不會缺一角
     for (let i = 1; i < line.length - 1; i++) {
       const [x, z] = line[i];
+      const c = hx(x, z);
       for (let k = 0; k < 8; k++) {
         const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2;
-        tri(g, [x, y, z], [x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], hex);
+        tri(g, [x, y, z], [x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], c);
       }
     }
   }
@@ -295,7 +368,9 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   // OSM 範圍內：道路、溪流、周邊建築
   const town = newBuf();
   const ROAD_W = { primary: 12, secondary: 10, tertiary: 9, residential: 6, service: 4, pedestrian: 4 };
-  (C.roads || []).forEach(([kind, line]) => ribbon(town, line, ROAD_W[kind] || 6, 0.02, 0xb4b3ab));
+  // 校內的步道用奶油黃（Q 版），校外道路維持淡灰
+  const roadHex = (x, z) => (insidePoly(x, z, C.boundary) ? 0xffe39a : 0xb4b3ab);
+  (C.roads || []).forEach(([kind, line]) => ribbon(town, line, ROAD_W[kind] || 6, 0.02, roadHex));
   (C.water || []).forEach(([, line]) => ribbon(town, line, 6, 0.03, 0x9dbcc0));
   (C.context || []).forEach(([levels, poly]) => {
     const h = levels > 0 ? levels * 3.2 : 9 + Math.floor(rand2() * 4) * 3.2; // 沒標樓層的當 3～6 層
@@ -535,10 +610,11 @@ void main() {
 
   /* ---------- 建築 ---------- */
   const bldgLabels = [];
-  const edgeMat = new THREE.LineBasicMaterial({ color: 0x7d7566, transparent: true, opacity: 0.5 });
-  // 每棟牆面、屋頂顏色略有不同，避免整片同一種灰
-  const WALLS = [0xf4efe6, 0xefe6d6, 0xe9ede5, 0xf2e8db, 0xebeae4];
-  const ROOFS = [0xb7a38b, 0xa6b19e, 0xc2a98f, 0x9daeb1, 0xb6ab9a];
+  // 建築輪廓：粗黑線（像素寬度固定），全部合成一條線網格；低畫質用 1 像素細線
+  const edgePos = [];
+  // 每棟牆面、屋頂顏色不同：奶油色系牆面＋糖果色屋頂
+  const WALLS = [0xfff0c4, 0xffe6d2, 0xe4f3ff, 0xfff6de, 0xeafbdc];
+  const ROOFS = [0xff8877, 0x6cc0f0, 0xffbe5c, 0x5ccbab, 0xb49cf0];
   // 窗戶：每層一排，全部合成一個網格（一次繪製）
   const winPos = [];
   const FLOOR = 3.6;
@@ -569,11 +645,11 @@ void main() {
   C.buildings.forEach((b, i) => {
     const g = new THREE.ExtrudeGeometry(shapeOf(b.poly), { depth: b.h, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
-    add(scene, g, b.kind === "dormitory" ? 0xf1e2cf : WALLS[i % WALLS.length]);
+    add(scene, g, b.kind === "dormitory" ? 0xffe0c2 : WALLS[i % WALLS.length]);
     const roof = new THREE.ShapeGeometry(shapeOf(b.poly));
     roof.rotateX(-Math.PI / 2);
-    add(scene, roof, b.kind === "dormitory" ? 0xc49a7a : ROOFS[i % ROOFS.length], 0, b.h + 0.05, 0, false);
-    scene.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), edgeMat));
+    add(scene, roof, b.kind === "dormitory" ? 0xe0785a : ROOFS[i % ROOFS.length], 0, b.h + 0.05, 0, false);
+    edgePos.push(...new THREE.EdgesGeometry(g, 30).attributes.position.array);
     if (quality < 2) addWindows(b.poly, b.h);
     const el = document.createElement("div");
     el.className = "bldg";
@@ -587,7 +663,19 @@ void main() {
     const wg = new THREE.BufferGeometry();
     wg.setAttribute("position", new THREE.Float32BufferAttribute(winPos, 3));
     wg.computeVertexNormals();
-    scene.add(new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: 0x6f8e9b, roughness: 0.35, metalness: 0.1, side: THREE.DoubleSide })));
+    scene.add(new THREE.Mesh(wg, toonMat(0x5fc8f5, { side: THREE.DoubleSide })));
+  }
+  let edgeLineMat = null;
+  if (edgePos.length) {
+    if (OUTLINE) {
+      edgeLineMat = new LineMaterial({ color: INK, linewidth: 2.6 });
+      const eg = new LineSegmentsGeometry().setPositions(edgePos);
+      scene.add(new LineSegments2(eg, edgeLineMat));
+    } else {
+      const eg = new THREE.BufferGeometry();
+      eg.setAttribute("position", new THREE.Float32BufferAttribute(edgePos, 3));
+      scene.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: INK })));
+    }
   }
 
   /* ---------- 樹冠不要穿進建築：算樹到最近牆面的距離，太近就把模型縮小 ---------- */
@@ -627,10 +715,17 @@ void main() {
   /* ---------- 一般樹（InstancedMesh）---------- */
   const featuredIds = new Set(featured.map((f) => f.id));
   const others = trees.filter((t) => !featuredIds.has(t.id));
-  const trunkGeo = new THREE.CylinderGeometry(0.22, 0.32, 3, 5).translate(0, 1.5, 0);
-  const crownGeo = new THREE.IcosahedronGeometry(2.1, 0).translate(0, 4.4, 0);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x7a5a3a, flatShading: true }), others.length);
-  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 0.9 }), others.length);
+  const trunkGeo = new THREE.CylinderGeometry(0.22, 0.32, 3, 8).translate(0, 1.5, 0);
+  // Q 版樹冠：一顆大球＋兩顆小球疊成一朵雲（平滑圓球，不是多面體）
+  // 面數抓「看起來圓、又不會太重」：300 棵樹 × 描邊會畫兩次，每多一點面數都會放大
+  const segs = quality === 0 ? [11, 8, 8, 6] : quality === 1 ? [9, 6, 7, 5] : [7, 5, 6, 4];
+  const crownGeo = mergeGeometries([
+    new THREE.SphereGeometry(1.95, segs[0], segs[1]).translate(0, 4.6, 0),
+    new THREE.SphereGeometry(1.35, segs[2], segs[3]).translate(1.35, 3.75, 0.35),
+    new THREE.SphereGeometry(1.35, segs[2], segs[3]).translate(-1.15, 3.85, -0.55),
+  ]);
+  const trunks = new THREE.InstancedMesh(trunkGeo, toonMat(0xc98a5a), others.length);
+  const crowns = new THREE.InstancedMesh(crownGeo, toonMat(0xffffff), others.length);
   const tmp = new THREE.Object3D(), col = new THREE.Color();
   const baseColors = [];
   others.forEach((t, i) => {
@@ -643,11 +738,12 @@ void main() {
     tmp.updateMatrix();
     trunks.setMatrixAt(i, tmp.matrix);
     crowns.setMatrixAt(i, tmp.matrix);
-    col.set(pink ? 0xd98aa0 : conifer ? 0x3f7a55 : palm ? 0x9bbd5a : 0x5f9a52).offsetHSL(0, 0, (rand() - 0.5) * 0.08);
+    col.set(pink ? 0xff9cbc : conifer ? 0x3fb46a : palm ? 0xa6dc5a : 0x6fd45a).offsetHSL((rand() - 0.5) * 0.03, 0, (rand() - 0.5) * 0.1);
     baseColors.push(col.clone());
     crowns.setColorAt(i, col);
   });
   [trunks, crowns].forEach((m) => { m.castShadow = m.receiveShadow = !!Q.shadow; scene.add(m); });
+  if (OUTLINE) [trunks, crowns].forEach((m) => addOutline(m, outlineMat));
 
   // 近看時，擋在鏡頭和小人中間的樹冠先藏起來（只藏樹冠，樹幹留著）
   const crownMats = others.map((_, i) => { const m4 = new THREE.Matrix4(); crowns.getMatrixAt(i, m4); return m4; });
@@ -680,8 +776,9 @@ void main() {
   scene.add(leafMarks);
 
   /* ---------- 主角樹 ---------- */
-  const ico = (r) => new THREE.IcosahedronGeometry(r, 0);
-  function trunk(g, h, r, color = 0x7a5a3a) { add(g, new THREE.CylinderGeometry(r * 0.7, r, h, 6), color, 0, h / 2, 0); }
+  // Q 版：主角樹也改圓球（名字沿用 ico，少改一點程式）
+  const ico = (r) => (r >= 1 ? new THREE.SphereGeometry(r, 18, 12) : new THREE.SphereGeometry(r, 8, 6));
+  function trunk(g, h, r, color = 0xc98a5a) { add(g, new THREE.CylinderGeometry(r * 0.7, r, h, 10), color, 0, h / 2, 0); }
   function blob(g, r, x, y, z, color, sx = 1, sy = 1, sz = 1) { add(g, ico(r), color, x, y, z).scale.set(sx, sy, sz); }
   function dots(g, n, cy, r, colors, sy = 1, upper = false) {
     for (let i = 0; i < n; i++) {
@@ -698,29 +795,29 @@ void main() {
       if (f.dots) dots(g, quality < 2 ? 30 : 12, 7.4, 4.1, f.dots);
     },
     banyan(g, f) {
-      trunk(g, 4.2, 0.9, 0x8a6a4a);
+      trunk(g, 4.2, 0.9, 0xb5835a);
       blob(g, 5, 0, 7.2, 0, f.leaf, 1.4, 0.65, 1.4);
       for (let i = 0; i < 5; i++) { const a = i * 1.26; blob(g, 3, Math.cos(a) * 4.5, 6.6, Math.sin(a) * 4.5, f.leaf, 1, 0.7, 1); }
       for (let i = 0; i < 10; i++) {
         const a = rand() * Math.PI * 2, r = 2 + rand() * 3.5, h = 3 + rand() * 3;
-        add(g, new THREE.CylinderGeometry(0.06, 0.1, h, 4), 0x9a7a58, Math.cos(a) * r, 6.2 - h / 2, Math.sin(a) * r);
+        add(g, new THREE.CylinderGeometry(0.06, 0.1, h, 4), 0xc99a6a, Math.cos(a) * r, 6.2 - h / 2, Math.sin(a) * r);
       }
     },
     umbrella(g, f) {
       trunk(g, 5, 0.55);
       for (const a of [0.6, 2.6, 4.4]) {
-        const b = add(g, new THREE.CylinderGeometry(0.18, 0.28, 4, 5), 0x7a5a3a, Math.cos(a) * 1.3, 6, Math.sin(a) * 1.3);
+        const b = add(g, new THREE.CylinderGeometry(0.18, 0.28, 4, 8), 0xc98a5a, Math.cos(a) * 1.3, 6, Math.sin(a) * 1.3);
         b.rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7);
       }
       blob(g, 5, 0, 8, 0, f.leaf, 1.5, 0.42, 1.5);
       if (f.dots) dots(g, quality < 2 ? 46 : 16, 8, 6.6, f.dots, 0.32, true);
     },
     kapok(g, f) {
-      add(g, new THREE.CylinderGeometry(0.3, 0.65, 13, 6), 0x8b7a68, 0, 6.5, 0);
+      add(g, new THREE.CylinderGeometry(0.3, 0.65, 13, 10), 0xc0926a, 0, 6.5, 0);
       [[5.5, 3.2], [8.5, 2.5], [11.3, 1.7]].forEach(([y, len], k) => {
         for (let i = 0; i < 4; i++) {
           const a = i * 1.57 + k * 0.6;
-          const br = add(g, new THREE.CylinderGeometry(0.1, 0.16, len, 5), 0x8b7a68, Math.cos(a) * len / 2, y, Math.sin(a) * len / 2);
+          const br = add(g, new THREE.CylinderGeometry(0.1, 0.16, len, 6), 0xc0926a, Math.cos(a) * len / 2, y, Math.sin(a) * len / 2);
           br.rotation.set(Math.sin(a) * Math.PI / 2, 0, -Math.cos(a) * Math.PI / 2);
           blob(g, 0.9, Math.cos(a) * len, y + 0.4, Math.sin(a) * len, f.leaf, 1, 0.6, 1);
           for (let j = 0; j < 3; j++) add(g, ico(0.42), f.dots[0], Math.cos(a) * (len - j * 0.7), y + 0.6, Math.sin(a) * (len - j * 0.7), false);
@@ -730,26 +827,26 @@ void main() {
     },
     bottle(g, f) {
       const prof = [[0, 0], [0.9, 0], [1.35, 1.6], [1.4, 3], [1.0, 4.8], [0.55, 6.5], [0.45, 8.2]].map(([r, y]) => new THREE.Vector2(r, y));
-      add(g, new THREE.LatheGeometry(prof, 8), 0x7f9e5e);
+      add(g, new THREE.LatheGeometry(prof, 14), 0x9fd36a);
       for (let i = 0; i < 14; i++) {
         const a = rand() * Math.PI * 2, y = 0.8 + rand() * 4, r = 1.25 - Math.abs(y - 2.4) * 0.12;
-        const sp = add(g, new THREE.ConeGeometry(0.08, 0.35, 4), 0x5a6e44, Math.cos(a) * r, y, Math.sin(a) * r, false);
+        const sp = add(g, new THREE.ConeGeometry(0.08, 0.35, 4), 0x5f8a3e, Math.cos(a) * r, y, Math.sin(a) * r, false);
         sp.rotation.set(Math.sin(a) * Math.PI / 2, 0, -Math.cos(a) * Math.PI / 2);
       }
       blob(g, 3.6, 0, 10, 0, f.leaf, 1.2, 0.8, 1.2);
       if (f.dots) dots(g, quality < 2 ? 40 : 14, 10, 4.2, f.dots, 0.8);
     },
     weeping(g, f) {
-      trunk(g, 4.5, 0.45, 0x6e5a45);
+      trunk(g, 4.5, 0.45, 0xb08660);
       blob(g, 2.6, 0, 7.2, 0, f.leaf);
       for (let i = 0; i < 9; i++) {
         const a = (i / 9) * Math.PI * 2, r = 2.3 + (i % 2) * 0.6;
-        const c = add(g, new THREE.ConeGeometry(0.9, 4.2, 5), f.leaf, Math.cos(a) * r, 5.4, Math.sin(a) * r);
+        const c = add(g, new THREE.ConeGeometry(0.9, 4.2, 10), f.leaf, Math.cos(a) * r, 5.4, Math.sin(a) * r);
         c.rotation.x = Math.PI;
       }
     },
     blossom(g, f) {
-      trunk(g, 3.2, 0.35, 0x6b4a3a);
+      trunk(g, 3.2, 0.35, 0xa8704f);
       blob(g, 2.7, 0, 5.4, 0, f.leaf);
       for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.8; blob(g, 1.8, Math.cos(a) * 2, 4.8, Math.sin(a) * 2, f.leaf); }
     },
@@ -763,7 +860,9 @@ void main() {
   const ringGeo = new THREE.RingGeometry(5.2, 6.4, 36).rotateX(-Math.PI / 2);
   featured.forEach((f) => {
     const g = new THREE.Group();
-    (BUILD[f.model] || BUILD.round)(g, f);
+    // 資料裡的葉色偏暗，畫的時候調亮、調鮮豔（資料本身不改）
+    const fq = { ...f, leaf: popColor(f.leaf), dots: f.dots?.map((c) => popColor(c, 0.15, 0.05)) };
+    (BUILD[f.model] || BUILD.round)(g, fq);
     let s = 1.45 * (f.size || 1);
     const r0 = new THREE.Box3().setFromObject(g).getSize(new V3());
     s *= fitScale(f.x, f.z, (Math.max(r0.x, r0.z) / 2) * s);
@@ -771,6 +870,12 @@ void main() {
     g.position.set(f.x, 0, f.z);
     g.rotation.y = rand() * Math.PI;
     g.traverse((o) => { if (o.isMesh) { o.userData.tid = f.id; pickables.push(o); } });
+    // 描邊：花、果的小圓點不描（太多又太小），其他零件都描
+    if (OUTLINE) [...g.children].forEach((o) => {
+      if (!o.isMesh) return;
+      o.geometry.computeBoundingSphere();
+      if (o.geometry.boundingSphere.radius >= 0.5) addOutline(o, outlineMat);
+    });
     scene.add(g);
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffc23d, transparent: true, opacity: 0.6, depthWrite: false }));
     ring.position.set(f.x, 0.5, f.z);
@@ -1073,6 +1178,8 @@ void main() {
     el.style.width = w + "px";
     el.style.height = h + "px";
     labelRenderer.setSize(w, h);
+    outlineMats.forEach((m) => m.uniforms.uRes.value.set(w, h));
+    edgeLineMat?.resolution.set(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     applyCam();
