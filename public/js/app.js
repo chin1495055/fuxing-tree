@@ -403,6 +403,7 @@ const curLevel = () => levelOf(unlockedSpecies().size).lv;
 const rewardOpen = (r, lv = curLevel(), u = unlocks) => !r || (r.lv ? lv >= r.lv : !!u[r.tree]);
 const openRewards = (lv, u) => new Set(REWARDS.filter((r) => rewardOpen(r, lv, u)).map((r) => r.k + r.v));
 
+let avTab = "hair"; // 角色頁目前開的分頁（切走再回來還在同一頁）
 async function renderAvatar() {
   const el = $("#tab-avatar");
   const { createAvatarPreview, AVATAR_DEFAULT } = await import("./world.js");
@@ -416,27 +417,47 @@ async function renderAvatar() {
   const seg = (key, list) => `<div class="seg">${list.map(([v, n]) => { const lk = lockAttr(key, v); return `<button class="${a[key] === v ? "on" : ""} ${lk ? "locked" : ""}" data-k="${key}" data-v="${v}" type="button" ${lk}>${lk ? mi("i-lock") + " " : ""}${n}</button>`; }).join("")}</div>`;
   const nextR = REWARDS.filter((r) => r.lv && r.lv > L.lv).sort((x, y) => x.lv - y.lv)[0];
   const treeR = REWARDS.filter((r) => r.tree);
-  el.innerHTML = `<div class="page-inner">
+  // 等級進度條：這一級到下一級之間走了多少
+  const lvFrom = LEVELS[L.lv - 1][1], lvTo = L.next ? LEVELS[L.lv][1] : lvFrom;
+  const lvPct = L.next ? Math.round(((nSp - lvFrom) / (lvTo - lvFrom)) * 100) : 100;
+  // 4 個分頁：一次只顯示一類，人物預覽固定在上面，換造型馬上看得到
+  const group = (t, body) => `<div class="av-group"><h3>${t}</h3>${body}</div>`;
+  const PANELS = {
+    hair: ["頭髮", group("髮型", seg("hair", HAIRS)) + group("髮色", sw("hairColor", HAIR_COLORS))],
+    clothes: ["衣服", group("上衣", sw("shirt", SHIRTS)) + group("褲子", sw("pants", PANTS)) + group("膚色", sw("skin", SKINS))],
+    hat: ["帽子", seg("hat", HATS)],
+    acc: ["配件", seg("acc", ACCS)],
+  };
+  if (!PANELS[avTab]) avTab = "hair";
+  el.innerHTML = `<div class="page-inner av-page">
     <h1>角色</h1>
-    <div class="avatar-stage"><canvas id="avatar-canvas"></canvas></div>
-    <div class="card level"><span class="lv">Lv.${L.lv}</span><div class="grow"><b>${esc(L.name)}</b><div class="muted tiny">${L.next ? `再認識 ${L.next} 種樹升級` : "已經是最高等級"}・已認識 ${nSp} 種、解鎖 ${Object.keys(unlocks).length} 棵</div>
-      ${nextR ? `<div class="next-reward">下一個獎勵：Lv.${nextR.lv} ${esc(rewardName(nextR))}</div>` : ""}</div></div>
-    <div class="card"><h2>主角樹獎勵</h2>
-      <ul class="reward-list">${treeR.map((r) => `<li class="${rewardOpen(r, L.lv) ? "got" : ""}">${rewardOpen(r, L.lv) ? mi("b-star") : mi("i-lock")}<b>${esc(rewardName(r))}</b><span class="muted tiny">${esc(rewardNeed(r))}</span></li>`).join("")}</ul></div>
-    <div class="card"><h2>髮型</h2>${seg("hair", HAIRS)}</div>
-    <div class="card"><h2>髮色</h2>${sw("hairColor", HAIR_COLORS)}</div>
-    <div class="card"><h2>上衣</h2>${sw("shirt", SHIRTS)}</div>
-    <div class="card"><h2>褲子</h2>${sw("pants", PANTS)}</div>
-    <div class="card"><h2>膚色</h2>${sw("skin", SKINS)}</div>
-    <div class="card"><h2>帽子</h2>${seg("hat", HATS)}</div>
-    <div class="card"><h2>配件</h2>${seg("acc", ACCS)}</div>
+    <div class="avatar-stage"><canvas id="avatar-canvas"></canvas>
+      <button class="lv-chip" type="button" data-lvinfo aria-label="等級 ${L.lv} ${esc(L.name)}，看升級說明">
+        <b>Lv.${L.lv}</b> ${esc(L.name)}<span class="lv-bar"><i style="width:${lvPct}%"></i></span></button></div>
+    <div class="av-tabs" role="tablist">${Object.entries(PANELS).map(([k, [n]]) => `<button role="tab" type="button" data-avtab="${k}" aria-selected="${k === avTab}" class="${k === avTab ? "on" : ""}">${n}</button>`).join("")}</div>
+    <div class="av-panel card">${Object.entries(PANELS).map(([k, [, body]]) => `<div data-panel="${k}" role="tabpanel" ${k === avTab ? "" : "hidden"}>${body}</div>`).join("")}</div>
   </div>`;
+  const showLevel = () => modal(`<div class="level"><span class="lv">Lv.${L.lv}</span><div class="grow"><b>${esc(L.name)}</b>
+      <div class="progress"><i style="width:${lvPct}%"></i></div></div></div>
+    <p class="muted tiny">${L.next ? `再認識 ${L.next} 種樹升級` : "已經是最高等級"}・已認識 ${nSp} 種、解鎖 ${Object.keys(unlocks).length} 棵</p>
+    ${nextR ? `<div class="next-reward">下一個獎勵：Lv.${nextR.lv} ${esc(rewardName(nextR))}</div>` : ""}
+    <h3>主角樹獎勵</h3>
+    <ul class="reward-list">${treeR.map((r) => `<li class="${rewardOpen(r, L.lv) ? "got" : ""}">${rewardOpen(r, L.lv) ? mi("b-star") : mi("i-lock")}<b>${esc(rewardName(r))}</b><span class="muted tiny">${esc(rewardNeed(r))}</span></li>`).join("")}</ul>
+    <div class="row-btns"><button class="btn primary" data-close type="button">知道了</button></div>`);
   preview = preview || null;
   preview?.stop();
   preview = createAvatarPreview($("#avatar-canvas"));
   preview.set(a);
   preview.start();
   el.onclick = async (e) => {
+    if (e.target.closest("[data-lvinfo]")) return showLevel();
+    const t = e.target.closest("[data-avtab]");
+    if (t) {
+      avTab = t.dataset.avtab;
+      el.querySelectorAll("[data-avtab]").forEach((x) => { const on = x === t; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); });
+      el.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== avTab; });
+      return;
+    }
     const b = e.target.closest("[data-k]");
     if (!b) return;
     if (b.dataset.locked) return toast(b.dataset.locked);
