@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#2f7a4f">
+<meta name="theme-color" content="#bfe8ff">
 <title>復興大樹</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 粉圓體（Huninn）：圓頭字，配 Q 版卡通介面 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="loading">
@@ -14,7 +16,7 @@
 <!-- 載入／錯誤 -->
 <section id="boot" class="boot" aria-live="polite">
   <div class="boot-card">
-    <div class="logo" aria-hidden="true">🌳</div>
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#logo-tree"/></svg></div>
     <h1>復興大樹</h1>
     <p id="boot-msg">載入中…</p>
     <div class="bar"><i id="boot-bar"></i></div>
@@ -25,7 +27,7 @@
 <!-- 第一次進入：輸入暱稱 -->
 <section id="onboard" class="overlay" hidden>
   <form id="onboard-form" class="sheet-card" autocomplete="off">
-    <div class="logo" aria-hidden="true">🌳</div>
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#logo-tree"/></svg></div>
     <h1>歡迎來到復興大樹</h1>
     <p class="muted">走遍校園，找到每一棵樹。先幫自己取個暱稱吧！</p>
     <label class="field">
@@ -38,7 +40,7 @@
     <button id="to-recover" class="linkbtn" type="button">我玩過了，有恢復碼</button>
   </form>
   <form id="recover-form" class="sheet-card" autocomplete="off" hidden>
-    <div class="logo" aria-hidden="true">🔑</div>
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#logo-key"/></svg></div>
     <h1>用恢復碼找回進度</h1>
     <p class="muted">輸入你在「我的」頁抄下來的 8 碼恢復碼。</p>
     <label class="field">
@@ -108,6 +110,24 @@
     <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20.5c.8-3.8 3.7-6.3 7.2-6.3s6.4 2.5 7.2 6.3"/></symbol>
     <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></symbol>
+    <!-- Q 版大圖（固定配色，不跟深色模式） -->
+    <symbol id="logo-tree" viewBox="0 0 64 64">
+      <ellipse cx="32" cy="57" rx="20" ry="4.5" fill="#9fe07a" stroke="#222" stroke-width="2.5"/>
+      <path d="M27 38h10l1.5 18h-13z" fill="#c98a5a" stroke="#222" stroke-width="2.5" stroke-linejoin="round"/>
+      <g fill="#222"><circle cx="18" cy="30" r="13.5"/><circle cx="32" cy="19" r="16.5"/><circle cx="46" cy="30" r="13.5"/><circle cx="32" cy="34" r="14.5"/></g>
+      <g fill="#7fdc5a"><circle cx="18" cy="30" r="11"/><circle cx="32" cy="19" r="14"/><circle cx="46" cy="30" r="11"/><circle cx="32" cy="34" r="12"/></g>
+      <path d="M21 17q5-7 13-7" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" opacity=".85"/>
+      <ellipse cx="27" cy="31" rx="2.3" ry="3.1" fill="#222"/><ellipse cx="37" cy="31" rx="2.3" ry="3.1" fill="#222"/>
+      <circle cx="27.7" cy="30" r=".9" fill="#fff"/><circle cx="37.7" cy="30" r=".9" fill="#fff"/>
+      <ellipse cx="22.5" cy="37" rx="3" ry="1.8" fill="#ff8fa8"/><ellipse cx="41.5" cy="37" rx="3" ry="1.8" fill="#ff8fa8"/>
+      <path d="M29 37q3 3.2 6 0" stroke="#222" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="logo-key" viewBox="0 0 64 64">
+      <path d="M30 34 52 56M44 48l5-5M49 53l4-4" stroke="#222" stroke-width="9" stroke-linecap="round"/>
+      <path d="M30 34 52 56M44 48l5-5M49 53l4-4" stroke="#ffd23f" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="22" cy="24" r="15" fill="#ffd23f" stroke="#222" stroke-width="2.5"/>
+      <circle cx="18" cy="20" r="4.5" fill="#fff" stroke="#222" stroke-width="2.5"/>
+    </symbol>
   </defs>
 </svg>
 

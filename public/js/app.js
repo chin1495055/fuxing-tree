@@ -425,7 +425,7 @@ function renderMe() {
   const nFeat = FEATURED.filter((f) => unlocks[f.id]).length;
   el.innerHTML = `<div class="page-inner">
     <h1>我的</h1>
-    <div class="card level"><span class="logo" style="font-size:36px">🧑</span>
+    <div class="card level"><span class="me-badge" aria-hidden="true"><svg class="ic"><use href="#i-user"/></svg></span>
       <div class="grow"><b style="font-size:20px">${esc(player.nickname)}</b> <span class="tag">#${esc(player.tag)}</span>
       <div class="tiny muted">加入於 ${new Date(player.createdAt).toLocaleDateString("zh-TW")}</div></div>
       <button class="btn" data-act="rename" type="button">改暱稱</button></div>
