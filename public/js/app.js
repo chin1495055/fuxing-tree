@@ -24,6 +24,7 @@ function dayLabel(day) {
 }
 import { SFX, isMuted, setMuted } from "./sfx.js";
 import { dailyFeatured } from "./daily.js";
+import { drawFortune, GRADES } from "./fortune.js";
 import { ZONES } from "./zones.js";
 import { BADGE_SHAPES, BADGE_COLORS, BADGE_ICONS, badgeSvg } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
@@ -324,6 +325,71 @@ function goDaily() {
   if (!p) return;
   world.focus(p.x, p.z, 60);
   openSheet(id);
+}
+
+/* ================= 大樹靈籤 ================= */
+// 每天一支、只有好籤；抽到哪支由 fortune.js 用「玩家編號＋臺北日期」算，不能重抽。手機只記今天抽過沒（fuxing.fortune＝日期）。
+const fortuneWho = () => player.id ?? `${player.nickname}#${player.tag}`;
+const fortuneDrawn = () => store.get("fortune") === taipeiToday();
+function refreshFortune() {
+  const btn = $("#btn-fortune"), drawn = fortuneDrawn();
+  btn.querySelector(".dot").hidden = drawn;
+  btn.classList.toggle("new", !drawn);
+  btn.setAttribute("aria-label", drawn ? "大樹靈籤（今天抽過了）" : "大樹靈籤（今天還沒抽）");
+}
+function fortuneHtml(f) {
+  const g = GRADES[f.grade], t = treeById[f.id], ft = featuredById[f.id], sp = t?.sp || "";
+  const row = (k, v) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`;
+  return `<div class="fortune-res">
+    <h2 class="ft-title">今天的大樹靈籤</h2>
+    <div class="ft-card" style="--g:${g.color}">
+      <div class="ft-head"><span class="ft-no">第 ${f.no} 籤</span><span class="ft-grade">${g.name}</span></div>
+      <p class="ft-note">${esc(g.note)}</p>
+      <div class="ft-poem">${f.poem.map((l) => `<span>${esc(l)}</span>`).join("")}</div>
+      <dl class="ft-rows">${row("讀書", f.study)}${row("朋友", f.friend)}${row("心情", f.mood)}</dl>
+      ${t ? `<div class="ft-task">${icon(sp)}<div><b>今日幸運樹：${esc(short(sp))}</b>${ft?.look ? `<p>小任務：${esc(ft.look)}</p>` : ""}</div></div>` : ""}
+      <p class="ft-color"><i style="background:${f.color[1]}"></i>幸運色：${esc(f.color[0])}</p>
+    </div>
+    <div class="row-btns">${t ? `<button class="btn primary" data-ft-tree type="button">去找這棵樹</button>` : ""}<button class="btn" data-close type="button">好</button></div>
+    <p class="tiny muted ft-foot">大樹給你的小祝福，好玩就好。明天再來抽新的一支！</p>
+  </div>`;
+}
+function openFortune() {
+  const day = taipeiToday(), f = drawFortune(fortuneWho(), day);
+  const goTree = (close) => {
+    const t = treeById[f.id];
+    close();
+    if (!t) return;
+    world.focus(t.x, t.z, 60);
+    openSheet(f.id);
+  };
+  if (fortuneDrawn()) {
+    modal(fortuneHtml(f), (e, close) => { if (e.target.closest("[data-ft-tree]")) goTree(close); });
+    return;
+  }
+  let busy = false;
+  const m = modal(`<div class="fortune-draw">
+      <h2>大樹靈籤</h2>
+      <p class="muted">心裡想著今天想問的事，搖一搖籤筒。<br>每天可以抽一支。</p>
+      <div class="ft-stage"><svg class="big-tube" viewBox="0 0 24 24" aria-hidden="true"><use href="#b-tube"/></svg><i class="ft-stick"></i></div>
+      <button class="btn primary big" data-shake type="button">搖一搖</button>
+    </div>`, (e, close) => {
+    if (e.target.closest("[data-ft-tree]")) return goTree(close);
+    if (!e.target.closest("[data-shake]") || busy) return;
+    busy = true;
+    const stageEl = m.body.querySelector(".ft-stage");
+    e.target.closest("[data-shake]").disabled = true;
+    stageEl.classList.add("shaking");
+    SFX.shake();
+    if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.([25, 45, 25, 45, 25, 45, 25]);
+    setTimeout(() => { stageEl.classList.add("out"); SFX.fortune(); }, reduced ? 50 : 1150);
+    setTimeout(() => {
+      if (!stageEl.isConnected) return;      // 動畫途中關掉視窗：不算抽過，下次打開再搖（結果還是同一支）
+      store.set("fortune", day);
+      refreshFortune();
+      m.body.innerHTML = fortuneHtml(f);
+    }, reduced ? 250 : 1900);
+  });
 }
 
 /* ================= 澆水 ================= */
@@ -1055,6 +1121,9 @@ function onboard() {
 
   refreshDaily();
   $("#daily-chip").addEventListener("click", goDaily);
+  refreshFortune();
+  $("#btn-fortune").addEventListener("click", openFortune);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshFortune(); }); // 過了午夜紅點再亮
   // 過了午夜回到畫面：換成新的一天的今日主角樹、澆水次數
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden || !water || water.today === taipeiToday()) return;

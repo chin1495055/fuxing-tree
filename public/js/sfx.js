@@ -91,6 +91,20 @@ export const SFX = {
     }
     [0, 4, 7].forEach((n, k) => note(t + 0.85, hz(n), 1.0, 0.09, (k - 1) * 0.3));
   },
+  // 搖籤筒：一串短促往下掉的木頭碰撞聲（約 1 秒）
+  shake() {
+    if (!ready()) return;
+    const t = AC.currentTime + 0.02;
+    for (let i = 0; i < 9; i++) note(t + i * 0.12 + Math.random() * 0.03, 360 + Math.random() * 280, 0.06, 0.16, (Math.random() - 0.5) * 1.2, 0.7);
+  },
+  // 籤掉出來：清脆的「叮」＋往上三個音
+  fortune() {
+    if (!ready()) return;
+    const t = AC.currentTime + 0.02;
+    note(t, 520, 0.07, 0.18, 0, 0.8);
+    [7, 12, 16, 19].forEach((n, i) => note(t + 0.12 + i * 0.09, hz(n), i === 3 ? 1.3 : 0.35, 0.13, -0.3 + i * 0.2));
+    note(t + 0.39, hz(31), 1.0, 0.05, 0.3);
+  },
   // 輕輕的按鍵音（只給主要動作用）
   tap() {
     if (!ready()) return;

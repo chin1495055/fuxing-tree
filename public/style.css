@@ -97,7 +97,7 @@ button, input { font: inherit; color: inherit; }
 .labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
 .topbar {
   position: absolute; z-index: 3; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-  top: calc(12px + env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); right: 12px; pointer-events: none;
+  top: calc(12px + env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); right: 72px; /* 右邊讓出靈籤鈕 */ pointer-events: none;
 }
 .chip {
   background: var(--chip); border: 2px solid var(--ink); border-radius: 999px; color: var(--fg);
@@ -175,6 +175,52 @@ button, input { font: inherit; color: inherit; }
 .daily-chip { pointer-events: auto; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; background: #ffd23f; color: #222; padding: 5px 12px 5px 8px; }
 .daily-chip .mi { width: 18px; height: 18px; }
 .daily-chip.done { background: var(--chip); }
+
+/* ===== 大樹靈籤：地圖右上角籤筒鈕＋抽籤視窗 ===== */
+.fortune-btn { position: absolute; z-index: 3; top: calc(8px + env(safe-area-inset-top, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); }
+.fortune-btn .tube { width: 30px; height: 30px; }
+.fortune-btn .dot { position: absolute; top: -3px; right: -3px; width: 14px; height: 14px; border-radius: 50%; background: #ff4d4d; border: 2px solid var(--ink); }
+.fortune-btn.new .tube { animation: tube-wiggle 4s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes tube-wiggle { 0%, 82%, 100% { transform: rotate(0); } 85% { transform: rotate(-12deg); } 89% { transform: rotate(10deg); } 93% { transform: rotate(-6deg); } 97% { transform: rotate(3deg); } }
+
+.fortune-draw { text-align: center; }
+.fortune-draw p { margin: 4px 0 0; }
+.ft-stage { position: relative; height: 190px; display: grid; place-items: end center; padding-bottom: 8px; overflow: hidden; }
+.ft-stage .big-tube { width: 130px; height: 150px; transform-origin: 50% 95%; position: relative; z-index: 1; }
+.ft-stage.shaking .big-tube { animation: tube-shake .14s ease-in-out 8 alternate; }
+@keyframes tube-shake { from { transform: rotate(-11deg) translateY(-3px); } to { transform: rotate(11deg) translateY(2px); } }
+.ft-stick { position: absolute; left: calc(50% - 8px); bottom: 70px; width: 16px; height: 96px; border: 2px solid var(--ink); border-radius: 6px; background: linear-gradient(#d6453d 0 20%, #f3d9a4 20%); opacity: 0; }
+.ft-stage.out .ft-stick { animation: stick-out .75s cubic-bezier(.2, 1.4, .4, 1) both; z-index: 2; }
+@keyframes stick-out { 0% { transform: translateY(60px) rotate(0); opacity: 1; } 100% { transform: translateY(-30px) rotate(14deg); opacity: 1; } }
+
+.ft-title { text-align: center; margin-bottom: 8px; }
+.ft-card {
+  text-align: center; padding: 14px 14px 12px; border: var(--bw) solid var(--ink); border-radius: 18px; box-shadow: var(--pop);
+  background: color-mix(in srgb, #fff3d6 80%, var(--panel)); color: var(--fg); animation: ft-flip .55s ease-out both;
+}
+@keyframes ft-flip { 0% { transform: perspective(600px) rotateY(80deg) scale(.9); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.ft-head { display: flex; justify-content: center; align-items: center; gap: 8px; }
+.ft-no { font-size: 14px; color: var(--muted); font-weight: 700; }
+.ft-grade { font-size: 20px; font-weight: 800; padding: 2px 14px; border: 2px solid var(--ink); border-radius: 999px; background: var(--g); color: #222; box-shadow: 2px 2px 0 var(--ink); }
+.ft-note { margin: 6px 0 4px; font-size: 13px; color: var(--muted); }
+/* 籤詩直書，由右到左 */
+.ft-poem span { display: block; }
+.ft-poem span + span { margin-right: 8px; }
+.ft-poem { writing-mode: vertical-rl; display: inline-block; text-align: start; margin: 6px auto 10px; padding: 10px 12px; font-size: 19px; letter-spacing: .14em; line-height: 1.5; border: 2px solid var(--ink); border-radius: 10px; background: var(--panel); }
+.ft-rows { margin: 0; text-align: left; display: grid; gap: 6px; font-size: 14px; }
+.ft-rows div { display: flex; gap: 8px; align-items: baseline; }
+.ft-rows dt { flex: none; font-size: 12px; font-weight: 700; padding: 1px 8px; border: 2px solid var(--ink); border-radius: 999px; background: var(--panel); }
+.ft-rows dd { margin: 0; }
+.ft-task { display: flex; gap: 10px; align-items: center; text-align: left; margin-top: 10px; padding: 8px 10px; border: 2px dashed color-mix(in srgb, var(--accent-ink) 60%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); font-size: 14px; }
+.ft-task svg { width: 56px; height: 56px; flex: none; }
+.ft-task p { margin: 2px 0 0; }
+.ft-color { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 13px; }
+.ft-color i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink); }
+.ft-foot { text-align: center; margin: 10px 0 0; }
+.fortune-res .row-btns { margin-top: 14px; }
+@media (prefers-reduced-motion: reduce) {
+  .fortune-btn.new .tube, .ft-stage.shaking .big-tube, .ft-card { animation: none; }
+}
 .stage.far .pin .nm { display: none; }
 .stage.far .pin { padding-right: 4px; }
 .bldg {
