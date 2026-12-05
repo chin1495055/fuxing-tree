@@ -55,11 +55,12 @@ void main() {
     side: THREE.BackSide,
   });
 }
-/* 樹的臉（12/05 定：樹要有表情）：一張 2×2 的表情貼圖，四種表情隨機分給每棵樹。
-   0 微笑、1 張嘴笑、2 瞇眼笑（^^）、3 眨眼 */
+/* 樹的臉（12/05 定：樹要有表情，且跟解鎖連動）：一張 4×2 的表情貼圖。
+   上排：醒著（已認識）0 微笑、1 張嘴笑、2 瞇眼笑（^^）、3 眨眼，依樹隨機
+   下排：睡著（還沒認識）4 閉眼小嘴、5 閉眼＋「z z」，依樹隨機 */
 function makeFaceAtlas() {
   const S = 128, cv = document.createElement("canvas");
-  cv.width = cv.height = S * 2;
+  cv.width = S * 4; cv.height = S * 2;
   const x = cv.getContext("2d");
   x.lineCap = x.lineJoin = "round";
   const ink = "#222222";
@@ -70,8 +71,20 @@ function makeFaceAtlas() {
   function happyEye(cx, cy) { x.strokeStyle = ink; x.lineWidth = 5.5; x.beginPath(); x.arc(cx, cy + 4, 8, Math.PI * 1.1, Math.PI * 1.9); x.stroke(); }
   function blush(cx, cy) { x.fillStyle = "rgba(255,120,150,0.75)"; x.beginPath(); x.ellipse(cx, cy, 10, 6, 0, 0, Math.PI * 2); x.fill(); }
   function smile(cx, cy, w) { x.strokeStyle = ink; x.lineWidth = 5.5; x.beginPath(); x.arc(cx, cy - w * 0.55, w, Math.PI * 0.2, Math.PI * 0.8); x.stroke(); }
+  // 睡著：眼睛是往下彎的弧線（像 ‿），小小的嘴，腮紅淡一點
+  function sleepEye(cx, cy) { x.strokeStyle = ink; x.lineWidth = 5; x.beginPath(); x.arc(cx, cy - 4, 8, Math.PI * 0.15, Math.PI * 0.85); x.stroke(); }
+  for (let k = 4; k < 6; k++) {
+    const cx = (k - 4) * S + S / 2, cy = S + S / 2;
+    sleepEye(cx - 24, cy - 2); sleepEye(cx + 24, cy - 2);
+    x.globalAlpha = 0.55; blush(cx - 40, cy + 12); blush(cx + 40, cy + 12); x.globalAlpha = 1;
+    x.fillStyle = ink; x.beginPath(); x.ellipse(cx, cy + 20, 4.5, 5.5, 0, 0, Math.PI * 2); x.fill();
+    if (k === 5) {
+      x.fillStyle = "#ffffff"; x.strokeStyle = ink; x.lineWidth = 4; x.font = "bold 26px sans-serif";
+      [["z", cx + 34, cy - 28], ["z", cx + 48, cy - 46]].forEach(([s, zx, zy]) => { x.strokeText(s, zx, zy); x.fillText(s, zx, zy); });
+    }
+  }
   for (let k = 0; k < 4; k++) {
-    const ox = (k % 2) * S, oy = Math.floor(k / 2) * S, cx = ox + S / 2, cy = oy + S / 2;
+    const ox = k * S, oy = 0, cx = ox + S / 2, cy = oy + S / 2;
     if (k === 2) { happyEye(cx - 24, cy - 4); happyEye(cx + 24, cy - 4); }
     else if (k === 3) { eye(cx - 24, cy - 4); happyEye(cx + 24, cy - 4); }
     else { eye(cx - 24, cy - 4); eye(cx + 24, cy - 4); }
@@ -94,9 +107,13 @@ let faceAtlas = null;
 function makeFaceMat(anchor, R, fade) {
   faceAtlas ??= makeFaceAtlas();
   return new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: faceAtlas }, uAnchor: { value: new V3(...anchor) }, uR: { value: new V3(...R) }, uFade: { value: new THREE.Vector2(...fade) } },
+    uniforms: {
+      uMap: { value: faceAtlas }, uAnchor: { value: new V3(...anchor) }, uR: { value: new V3(...R) }, uFade: { value: new THREE.Vector2(...fade) },
+      uPop: { value: -1 }, uPopK: { value: 0 }, // 剛認識的那棵樹：臉彈一下（uPopK 0→1 的動畫進度）
+    },
     vertexShader: `
-uniform vec3 uAnchor; uniform vec3 uR; uniform vec2 uFade;
+uniform vec3 uAnchor; uniform vec3 uR; uniform vec2 uFade; uniform float uPop; uniform float uPopK;
+attribute float aAwake;
 varying vec2 vUv;
 void main() {
   mat4 M = modelMatrix * instanceMatrix;
@@ -107,11 +124,16 @@ void main() {
   vec3 d = toCam / max(dist, 0.001);
   vec3 p = c + vec3(d.x * sx * uR.x, d.y * sy * uR.y, d.z * sx * uR.x);
   float size = sz * uR.z * (1.0 - smoothstep(uFade.x, uFade.y, dist));
+  float id = float(gl_InstanceID);
+  if (abs(id - uPop) < 0.5) size *= 1.0 + 0.6 * sin(uPopK * 3.14159) * (1.0 - uPopK * 0.5);
   vec4 mv = viewMatrix * vec4(p, 1.0);
   mv.xy += position.xy * size;
   gl_Position = projectionMatrix * mv;
-  float e = floor(fract(sin(float(gl_InstanceID) * 12.9898 + 4.1) * 43758.5453) * 4.0);
-  vUv = (uv + vec2(mod(e, 2.0), 1.0 - floor(e / 2.0))) * 0.5;
+  float h = fract(sin(id * 12.9898 + 4.1) * 43758.5453);
+  // 醒著：上排 4 種；睡著：下排 2 種
+  float col = aAwake > 0.5 ? floor(h * 4.0) : floor(h * 2.0);
+  float row = aAwake > 0.5 ? 1.0 : 0.0;
+  vUv = vec2((uv.x + col) * 0.25, (uv.y + row) * 0.5);
 }`,
     fragmentShader: `
 uniform sampler2D uMap; varying vec2 vUv;
@@ -124,7 +146,10 @@ void main() {
   });
 }
 function makeFaces(count, mat) {
-  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), mat, count);
+  const geo = new THREE.PlaneGeometry(2, 2);
+  // 每棵樹醒著（1，已認識）或睡著（0，還沒認識）
+  geo.setAttribute("aAwake", new THREE.InstancedBufferAttribute(new Float32Array(count), 1));
+  const m = new THREE.InstancedMesh(geo, mat, count);
   m.frustumCulled = false;
   m.raycast = () => {};
   return m;
@@ -153,8 +178,10 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
    模型單位：腳底 y=0，頭頂約 3.0；地圖上再整體縮成真人大小。
    造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf）、acc（none/bag/lens） */
 export const AVATAR_DEFAULT = { shirt: "#2f7a4f", pants: "#3b4a6b", skin: "#f1c9a0", hat: "none", hair: "short", hairColor: "#3a2a20", acc: "none" };
-export function buildAvatar(shadow = false) {
-  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, ...o });
+export function buildAvatar(shadow = false, outlinePx = 2.2) {
+  // Q 版：卡通三階材質（只沿用 side；粗糙度、金屬感這類寫實參數卡通材質沒有）
+  const mat = (c, o = {}) => toonMat(c, o.side ? { side: o.side } : {});
+  const outline = outlinePx > 0 ? makeOutlineMat(outlinePx) : null;
   const M = {
     skin: mat(0xf1c9a0), shirt: mat(0x2f7a4f), pants: mat(0x3b4a6b), hair: mat(0x3a2a20, { roughness: 0.5, side: THREE.DoubleSide }),
     shoe: mat(0x3b3532), sole: mat(0xf4f1ea), collar: mat(0xf7f4ee),
@@ -198,24 +225,27 @@ export function buildAvatar(shadow = false) {
   });
 
   // 頭（五官放在頭的表面上：a 是左右角度、b 是上下角度）
-  const head = new THREE.Group(); head.position.y = 2.46; body.add(head);
+  // Q 版 2.5 頭身（12/05 定）：整顆頭（含頭髮、帽子）放大 1.1 倍、往上移一點。全身高約 3.15，頭直徑約 1.23。
+  const head = new THREE.Group(); head.position.y = 2.53; head.scale.setScalar(1.1); body.add(head);
   part(S(0.56, 28, 20), M.skin, 0, 0, 0, head).scale.set(1, 0.96, 0.98);
   const onHead = (a, b, r = 0.55) => new THREE.Vector3(Math.sin(a) * Math.cos(b) * r, Math.sin(b) * r, Math.cos(a) * Math.cos(b) * r);
   // 把零件貼在頭的表面、正面（+z）朝外。只用頭的區域座標，小人在場景裡轉向後重做頭髮也不會歪
   const Z = new THREE.Vector3(0, 0, 1);
   const stick = (mesh, a, b, r) => { const p = onHead(a, b, r); mesh.position.copy(p); mesh.quaternion.setFromUnitVectors(Z, p.clone().normalize()); return mesh; };
   [-1, 1].forEach((sd) => {
-    const eye = stick(part(S(0.075, 14, 10), M.eye, 0, 0, 0, head), sd * 0.34, 0.0, 0.535);
+    // Q 版大眼睛：放大、稍微往下（眼睛低一點看起來比較可愛）
+    const eye = stick(part(S(0.1, 16, 12), M.eye, 0, 0, 0, head), sd * 0.31, -0.04, 0.53);
     eye.scale.set(0.95, 1.3, 0.45);
-    stick(part(S(0.026, 8, 6), M.shine, 0, 0, 0, head), sd * 0.34 + 0.05, 0.07, 0.565);   // 眼睛的反光點
-    stick(part(new THREE.CircleGeometry(0.075, 16), M.blush, 0, 0, 0, head), sd * 0.56, -0.17, 0.553); // 腮紅
+    stick(part(S(0.036, 8, 6), M.shine, 0, 0, 0, head), sd * 0.31 + 0.06, 0.05, 0.566);   // 眼睛的反光點
+    stick(part(new THREE.CircleGeometry(0.085, 16), M.blush, 0, 0, 0, head), sd * 0.53, -0.2, 0.553); // 腮紅
     part(S(0.1, 12, 8), M.skin, sd * 0.55, -0.02, 0, head).scale.set(0.55, 1, 0.8);       // 耳朵
   });
-  const mouth = stick(part(new THREE.TorusGeometry(0.075, 0.022, 6, 14, Math.PI), M.mouth, 0, 0, 0, head), 0, -0.2, 0.55);
+  const mouth = stick(part(new THREE.TorusGeometry(0.07, 0.022, 6, 14, Math.PI), M.mouth, 0, 0, 0, head), 0, -0.25, 0.55);
   mouth.rotateZ(Math.PI); // 半圓弧朝下＝微笑
   const brows = [-1, 1].map((sd) => {
-    const b = stick(part(new THREE.CapsuleGeometry(0.018, 0.09, 3, 6), M.hair, 0, 0, 0, head), sd * 0.33, 0.21, 0.552);
+    const b = stick(part(new THREE.CapsuleGeometry(0.018, 0.09, 3, 6), M.hair, 0, 0, 0, head), sd * 0.31, 0.2, 0.552);
     b.rotateZ(Math.PI / 2 + sd * 0.12);
+    b.userData.noLine = true; // 眉毛太細，描邊會變一團黑
     return b;
   });
 
@@ -223,7 +253,15 @@ export function buildAvatar(shadow = false) {
   const hairG = new THREE.Group(), hatG = new THREE.Group(), accBack = new THREE.Group();
   head.add(hairG); head.add(hatG); body.add(accBack);
   const accHand = new THREE.Group(); accHand.position.set(0, -0.72, 0.05); arms[1].add(accHand);
-  const clear = (g) => { g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== M.hair && o.material !== M.shirt) o.material.dispose?.(); } }); g.clear(); };
+  const clear = (g) => { g.traverse((o) => { if (o.isMesh && !o.userData.outline) { o.geometry.dispose(); if (o.material !== M.hair && o.material !== M.shirt) o.material.dispose?.(); } }); g.clear(); };
+  // 描邊：五官、腮紅、透明鏡片不描，其他零件都描
+  const noLine = new Set([M.eye, M.shine, M.mouth, M.blush]);
+  function outlineIn(g) {
+    if (!outline) return;
+    const list = [];
+    g.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.noLine && !noLine.has(o.material) && !o.material.transparent && !o.children.some((c) => c.userData.outline)) list.push(o); });
+    list.forEach((o) => addOutline(o, outline));
+  }
 
   function buildHair(style) {
     clear(hairG);
@@ -291,10 +329,11 @@ export function buildAvatar(shadow = false) {
     if (c.hair !== cur.hair) buildHair(c.hair);
     if (c.hat !== cur.hat || (c.hat === "cap" && c.shirt !== cur.shirt)) buildHat(c.hat, c.shirt);
     if (c.acc !== cur.acc) buildAcc(c.acc);
+    outlineIn(root); // 只會幫還沒描邊的零件（新換上的頭髮、帽子、配件）加
     cur = c;
   }
   set(AVATAR_DEFAULT);
-  return { root, body, legL: legs[0], legR: legs[1], armL: arms[0], armR: arms[1], set };
+  return { root, body, legL: legs[0], legR: legs[1], armL: arms[0], armR: arms[1], set, outline };
 }
 
 export function createWorld(stage, { C, trees, featured, quality = 1, reduced = false, onTapTree, onTapGround, onView }) {
@@ -984,9 +1023,10 @@ void main() {
     round: [7.0, 4.4, 3.8, 1.9], banyan: [7.0, 7.0, 3.2, 2.3], umbrella: [8.0, 7.4, 2.2, 2.1],
     kapok: [6.0, 0.62, 0, 0.6], bottle: [2.8, 1.5, 0, 1.0], weeping: [6.8, 2.9, 2.6, 1.5], blossom: [5.2, 2.9, 2.6, 1.6],
   };
+  let featFaceMesh = null;
   if (featFaces.length) {
     // 主角樹不論多遠都有臉（fade 設很遠）
-    const fm = makeFaces(featFaces.length, makeFaceMat([0, 0, 0], [1, 1, 1], [5000, 6000]));
+    const fm = featFaceMesh = makeFaces(featFaces.length, makeFaceMat([0, 0, 0], [1, 1, 1], [5000, 6000]));
     featFaces.forEach(([f, s], i) => {
       const [y, rh, rv, r] = FACE_AT[f.model] || FACE_AT.round;
       tmp.position.set(f.x, y * s, f.z);
@@ -1000,11 +1040,13 @@ void main() {
   }
 
   /* ---------- 小人（和角色頁共用 buildAvatar）---------- */
-  const A = buildAvatar(!!Q.shadow);
+  // 地圖上小人很小，描邊細一點；低畫質不描
+  const A = buildAvatar(!!Q.shadow, OUTLINE ? 1.6 : 0);
+  if (A.outline) outlineMats.push(A.outline);
   const avatar = A.root, body = A.body;
-  // 真人比例：模型含帽子約 3.1 單位高 → 縮成約 1.7 公尺。
+  // 真人比例：模型含帽子約 3.2 單位高（Q 版頭變大後）→ 縮成約 1.7 公尺。
   // 從高處看時人會很小，靠腳下光圈（隨遠近放大）和「你」標籤讓學生找得到自己。
-  const AV_SCALE = 0.55;
+  const AV_SCALE = 0.535;
   avatar.scale.setScalar(AV_SCALE);
   const marker = new THREE.Mesh(new THREE.RingGeometry(1.4, 2.1, 32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0x2f7a4f, transparent: true, opacity: 0.8, depthWrite: false }));
@@ -1267,7 +1309,29 @@ void main() {
     });
     leafMarks.count = n;
     leafMarks.instanceMatrix.needsUpdate = true;
+
+    // 樹的臉：認識了就醒來。這次新認識的樹，臉會彈一下（第一次載入時不彈）
+    let popped = null;
+    const wake = (mesh, ids) => {
+      if (!mesh) return;
+      const a = mesh.geometry.attributes.aAwake;
+      ids.forEach((id, i) => {
+        const on = unlocks[id] ? 1 : 0;
+        if (on && !a.array[i] && facesSynced && !popped) popped = [mesh, i];
+        a.array[i] = on;
+      });
+      a.needsUpdate = true;
+    };
+    wake(faces, others.map((t) => t.id));
+    wake(featFaceMesh, featFaces.map(([f]) => f.id));
+    facesSynced = true;
+    if (popped) {
+      [faces, featFaceMesh].forEach((m) => m && (m.material.uniforms.uPop.value = -1));
+      popped[0].material.uniforms.uPop.value = popped[1];
+      popT = reduced ? 1 : 0;
+    }
   }
+  let facesSynced = false, popT = 1;
   let selectedId = null;
   function select(id) {
     selectedId = id;
@@ -1327,6 +1391,11 @@ void main() {
     avatar.rotation.y = me.heading;
     placeAvatar();
     marker.material.opacity = 0.55 + (reduced ? 0 : Math.sin(t * 3) * 0.2);
+    // 剛認識的樹：臉彈一下（約 0.8 秒）
+    if (popT < 1) {
+      popT = Math.min(1, popT + dt * 1.25);
+      [faces, featFaceMesh].forEach((m) => m && (m.material.uniforms.uPopK.value = popT));
+    }
 
     // 主角樹選取效果
     featuredViews.forEach((v, id) => {
@@ -1411,12 +1480,12 @@ export function createAvatarPreview(canvas) {
   sun.position.set(3, 6, 5);
   scene.add(sun);
   const g = new THREE.Group();
-  const A = buildAvatar(false);
+  const A = buildAvatar(false, 2.6);
   g.add(A.root);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.1, 40),
-    new THREE.MeshStandardMaterial({ color: 0xb9d98f, roughness: 0.9 }));
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.1, 40), toonMat(0x9fe07a));
   disc.position.y = -0.05;
   g.add(disc);
+  addOutline(disc, A.outline);
   scene.add(g);
   const set = (cfg) => A.set(cfg);
   let running = false, raf = 0;
@@ -1424,7 +1493,7 @@ export function createAvatarPreview(canvas) {
   function loop() {
     if (!running) return;
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+    if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); A.outline.uniforms.uRes.value.set(w, h); }
     g.rotation.y = Math.sin(clock.getElapsedTime() * 0.6) * 0.6;
     renderer.render(scene, camera);
     raf = requestAnimationFrame(loop);
