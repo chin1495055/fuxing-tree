@@ -23,6 +23,7 @@ function dayLabel(day) {
   return `${m} 月 ${d} 日`;
 }
 import { SFX, isMuted, setMuted } from "./sfx.js";
+import { dailyFeatured } from "./daily.js";
 // 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
 let clayMod = null;
@@ -108,7 +109,12 @@ let world = null, nav = null, player = null, unlocks = {}, team = null;
 // 澆水狀態（伺服器給）：today 臺北日期、limit 一天幾次、todayTrees 今天澆過的樹、days 累積天數、counts 每棵樹澆過幾次。
 // null＝伺服器還沒有澆水功能（資料表還沒建），畫面就不顯示澆水。
 let water = null;
-const waterLeft = () => (water ? Math.max(0, water.limit - water.todayTrees.length) : 0);
+const waterLeft = () => (water ? Math.max(0, water.limit - (water.used ?? water.todayTrees.length)) : 0);
+// 今日主角樹（每天輪一棵，規則在 daily.js）：伺服器給的為準，沒有就用手機日期自己算
+const taipeiToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+const dailyId = () => water?.bonusTree || dailyFeatured(taipeiToday());
+// 今天能不能澆這棵：今天還沒澆過，而且（是今日主角樹＝不算次數，或還有次數）
+const canWater = (id) => !!water && !!unlocks[id] && !water.todayTrees.includes(id) && (id === dailyId() || waterLeft() > 0);
 // 最近一次定位：澆水要「人在樹旁」，用最近 3 分鐘內的定位判斷（位置只留在手機上）
 let lastFix = null;
 const FIX_TTL = 3 * 60e3;
@@ -188,17 +194,19 @@ function treeCard(id) {
       <dt>全校同種</dt><dd>${spCount[t.sp]} 棵</dd>
     </dl>`;
   const w = u ? waterBlock(id) : "";
-  if (f) return `${head}${w}<p class="desc">${esc(f.desc)}</p>${facts}<p class="look"><b>現場觀察：</b>${esc(f.look)}</p>${how}`;
+  const today = id === dailyId()
+    ? `<div class="daily-note">${mi("b-star")}<span><b>今日主角樹</b>${u ? "：今天幫它澆水不算次數" : "：認識它之後，今天幫它澆水不算次數"}</span></div>` : "";
+  if (f) return `${today}${head}${w}<p class="desc">${esc(f.desc)}</p>${facts}<p class="look"><b>現場觀察：</b>${esc(f.look)}</p>${how}`;
   return `${head}${w}${facts}${how}`;
 }
 // 樹卡片上的澆水區：已認識的樹才有
 function waterBlock(id) {
   if (!water) return "";
-  const n = water.counts[id] || 0, done = water.todayTrees.includes(id), left = waterLeft();
+  const n = water.counts[id] || 0, done = water.todayTrees.includes(id), left = waterLeft(), bonus = id === dailyId();
   let act;
   if (done) act = `<span class="water-state ok">${mi("b-drop")} 今天澆過了，明天再來</span>`;
-  else if (!left) act = `<span class="water-state">今天的澆水次數用完了，明天再來</span>`;
-  else if (nearByFix(treeById[id])) act = `<button class="btn primary water-btn" data-water="${esc(id)}" type="button">${mi("b-drop")} 澆水${water.limit > 1 ? `（今天還有 ${left} 次）` : ""}</button>`;
+  else if (!canWater(id)) act = `<span class="water-state">今天的澆水次數用完了，明天再來</span>`;
+  else if (nearByFix(treeById[id])) act = `<button class="btn primary water-btn" data-water="${esc(id)}" type="button">${mi("b-drop")} 澆水${bonus ? "（今日主角樹，不算次數）" : water.limit > 1 ? `（今天還有 ${left} 次）` : ""}</button>`;
   else act = `<span class="water-state">站在這棵樹旁邊按定位（準星）後，就能幫它澆水</span>`;
   return `<div class="water-box">${act}<p class="tiny muted">${n ? `你幫這棵樹澆過 ${n} 次水・` : ""}遊戲裡的澆水，不用真的倒水喔</p></div>`;
 }
@@ -275,6 +283,25 @@ async function doUnlock(id, method, key) {
   openSheet(id);
 }
 
+/* ================= 今日主角樹 ================= */
+// 地圖上那一棵發光＋上方「今日主角樹」按鈕（點了鏡頭飛過去、打開樹卡片）。今天澆過它，按鈕變灰。
+let dailyShown = null;
+function refreshDaily() {
+  const id = dailyId(), chip = $("#daily-chip");
+  if (!treeById[id]) { chip.hidden = true; return; }
+  if (id !== dailyShown) { world.setDaily(id); dailyShown = id; }
+  chip.hidden = false;
+  const done = !!water?.todayTrees.includes(id);
+  chip.classList.toggle("done", done);
+  chip.querySelector("span").textContent = done ? "今日主角樹・已澆水" : "今日主角樹";
+}
+function goDaily() {
+  const id = dailyId(), p = world.featuredPos(id);
+  if (!p) return;
+  world.focus(p.x, p.z, 60);
+  openSheet(id);
+}
+
 /* ================= 澆水 ================= */
 let watering = false;
 async function doWater(id) {
@@ -297,11 +324,13 @@ async function doWater(id) {
     <p style="text-align:center">你幫 <b>${esc(short(t.sp))}</b> 澆了水，它看起來很開心</p>
     <p class="muted" style="text-align:center">${mi("b-drop")} 累積澆水 <b>${water.days}</b> 天${nextR ? `・再 ${nextR.water - water.days} 天拿到「${esc(rewardName(nextR))}」` : ""}</p>
     ${gained.length ? `<div class="reward-card">新造型解鎖：<b>${gained.map((r) => esc(rewardName(r))).join("、")}</b></div>` : ""}
+    ${id === water.bonusTree ? `<div class="reward-card">${mi("b-star")} 今日主角樹加碼：這次不算今天的澆水次數</div>` : ""}
     <p class="tiny muted" style="text-align:center">${left ? `今天還可以再澆 ${left} 棵` : "今天的澆水完成了，明天再來"}・遊戲裡的澆水，不用真的倒水喔</p>
     <div class="row-btns">${gained.length ? `<button class="btn" data-dress type="button">去換裝</button>` : ""}<button class="btn primary big" data-close type="button">好</button></div>`,
     (e, close) => { if (e.target.closest("[data-dress]")) { close(); go("avatar"); } });
   SFX.water();
   if (gained.length) SFX.levelUp();
+  refreshDaily();
   if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.([20, 40, 20]);
   openSheet(id);
 }
@@ -312,14 +341,14 @@ function offerWater(list, acc) {
     modal(`
       <div class="logo" aria-hidden="true">${icon(t.sp)}</div>
       <h2>要幫${esc(short(t.sp))}澆水嗎？</h2>
-      <p class="muted">距離約 ${Math.max(1, Math.round(d))} 公尺・今天還可以澆 ${waterLeft()} 棵</p>
+      <p class="muted">距離約 ${Math.max(1, Math.round(d))} 公尺・${t.id === dailyId() ? "今日主角樹，澆它不算次數" : `今天還可以澆 ${waterLeft()} 棵`}</p>
       <div class="row-btns"><button class="btn" data-close type="button">等一下</button><button class="btn primary" data-water="${esc(t.id)}" type="button">${mi("b-drop")} 澆水</button></div>`,
       (e, close) => { const b = e.target.closest("[data-water]"); if (b) { close(); doWater(b.dataset.water); } });
   } else {
     modal(`
       <h2>要幫哪一棵澆水？</h2>
       <p class="muted">選你現在站在旁邊的那一棵（定位誤差約 ${Math.round(acc)} 公尺）・今天還可以澆 ${waterLeft()} 棵</p>
-      <div class="cand">${list.map(({ t, d }) => `<button class="btn" data-water="${esc(t.id)}" type="button">${icon(t.sp)} ${esc(t.sp)}・約 ${Math.max(1, Math.round(d))} 公尺</button>`).join("")}</div>
+      <div class="cand">${list.map(({ t, d }) => `<button class="btn" data-water="${esc(t.id)}" type="button">${icon(t.sp)} ${esc(t.sp)}・約 ${Math.max(1, Math.round(d))} 公尺${t.id === dailyId() ? `・${mi("b-star")}不算次數` : ""}</button>`).join("")}</div>
       <button class="btn" data-close type="button">取消</button>`,
       (e, close) => { const b = e.target.closest("[data-water]"); if (b) { close(); doWater(b.dataset.water); } });
   }
@@ -360,7 +389,7 @@ async function locate() {
       .sort((a, b) => a.d - b.d);
     const cands = near.filter(({ t, d }) => canUnlock(d, pos.acc) && !unlocks[t.id]).slice(0, 6);
     // 附近沒有新樹可以解鎖時，看看能不能幫認識的樹澆水（有新樹時先解鎖，解鎖完的樹卡片上也有澆水鈕）
-    const waterable = waterLeft() ? near.filter(({ t, d }) => canUnlock(d, pos.acc) && unlocks[t.id] && !water.todayTrees.includes(t.id)).slice(0, 6) : [];
+    const waterable = near.filter(({ t, d }) => canUnlock(d, pos.acc) && canWater(t.id)).slice(0, 6);
     if (!cands.length && waterable.length) return offerWater(waterable, pos.acc);
     if (!cands.length) {
       const nextLocked = near.find(({ t }) => !unlocks[t.id]);
@@ -723,6 +752,17 @@ function renameDialog() {
 }
 
 /* ================= 隊伍 ================= */
+// 加油貼圖（固定幾種、不能打字）。隊友的動態：可以按；自己的動態：只顯示收到幾個
+const CHEERS = [["wow", "好厲害"], ["want", "我也想去看"], ["clap", "加油"]];
+function cheerRow(a) {
+  const n = (k) => a.cheers?.[k] || 0;
+  if (a.self) {
+    const got = CHEERS.filter(([k]) => n(k));
+    return got.length ? `<div class="cheers got">${got.map(([k, label]) => `<span class="cheer-tag">${label} ×${n(k)}</span>`).join("")}</div>` : "";
+  }
+  return `<div class="cheers">${CHEERS.map(([k, label]) =>
+    `<button type="button" class="${a.myCheer === k ? "on" : ""}" data-cheer="${k}" data-to="${esc(a.playerId)}" data-sp="${esc(a.species)}" aria-pressed="${a.myCheer === k}">${label}${n(k) ? ` ${n(k)}` : ""}</button>`).join("")}</div>`;
+}
 async function renderTeam() {
   const el = $("#tab-team");
   try { team = await api.getMyTeam(); }
@@ -767,10 +807,11 @@ async function renderTeam() {
     <div class="card"><h2>隊伍動態</h2>
       ${(team.activity || []).length ? `<ul class="feed">${team.activity.map((a) => `
         <li><span class="feed-art" aria-hidden="true">${icon(a.species)}</span>
-          <span class="grow"><b>${a.self ? "你" : esc(a.nickname)}</b> 認識了 <b>${esc(short(a.species))}</b>${featuredSpecies.has(a.species) ? ` ${mi("b-star")}` : ""}${a.mock ? `<span class="mock">示範</span>` : ""}</span>
+          <div class="grow"><b>${a.self ? "你" : esc(a.nickname)}</b> 認識了 <b>${esc(short(a.species))}</b>${featuredSpecies.has(a.species) ? ` ${mi("b-star")}` : ""}${a.mock ? `<span class="mock">示範</span>` : ""}
+            ${cheerRow(a)}</div>
           <span class="tiny muted">${esc(dayLabel(a.day))}</span></li>`).join("")}</ul>`
         : `<p class="tiny muted">還沒有動態。隊友認識新的樹種時，會出現在這裡。</p>`}
-      <p class="tiny muted">只顯示是哪一天，不顯示時間和是哪一棵樹，保護大家的位置。</p></div>
+      <p class="tiny muted">只顯示是哪一天，不顯示時間和是哪一棵樹，保護大家的位置。隊友的動態可以按貼圖幫他加油。</p></div>
     <div class="card"><h2>成員</h2><ul class="list">${team.members.map((m) => `
       <li><span class="member-ic" ${m.id === team.ownerId ? `title="隊長"` : ""}>${m.id === team.ownerId ? mi("b-crown") : mi("i-person")}</span>
         <span class="grow"><b>${esc(m.nickname)}</b> <span class="tag">#${esc(m.tag)}</span>${m.self ? "（你）" : ""}${m.mock ? `<span class="mock">示範</span>` : ""}
@@ -781,6 +822,17 @@ async function renderTeam() {
   </div>`;
   el.onclick = async (e) => {
     const r = e.target.closest("[data-report]");
+    const c = e.target.closest("[data-cheer]");
+    if (c) {
+      // 按同一個貼圖第二次＝收回
+      const next = c.classList.contains("on") ? "none" : c.dataset.cheer;
+      c.closest(".cheers").querySelectorAll("button").forEach((b) => (b.disabled = true));
+      try {
+        team = await api.cheer(c.dataset.to, c.dataset.sp, next);
+        if (next !== "none") SFX.tap();
+      } catch (err) { toast(err.message, 4000); }
+      return renderTeam();
+    }
     try {
       if (r && await confirmBox(`檢舉「${r.dataset.name}」？`, "老師會收到通知，確認暱稱不適當後會請對方改名。", "檢舉")) {
         await api.reportNickname(r.dataset.report, "nickname");
@@ -877,6 +929,14 @@ function onboard() {
   world.place(start[0], start[1]);
   refreshHud();
 
+  refreshDaily();
+  $("#daily-chip").addEventListener("click", goDaily);
+  // 過了午夜回到畫面：換成新的一天的今日主角樹、澆水次數
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden || !water || water.today === taipeiToday()) return;
+    try { water = await api.getWater(); } catch { /* 下次再試 */ }
+    refreshDaily();
+  });
   $("#btn-locate").addEventListener("click", locate);
   $("#btn-me").addEventListener("click", () => world.centerOnMe());
   $("#btn-home").addEventListener("click", () => world.home());

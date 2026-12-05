@@ -900,7 +900,7 @@ void main() {
     const pin = new CSS2DObject(el);
     pin.position.set(f.x, box.max.y + 3, f.z);
     if (SHOW_FEATURED) scene.add(pin);
-    featuredViews.set(f.id, { group: g, ring, pin: el, baseScale: s, k: 0 });
+    featuredViews.set(f.id, { group: g, ring, pin: el, pinObj: pin, name: f.sp.split("/")[0], baseScale: s, k: 0 });
   });
 
   /* ---------- 小人（和角色頁共用 buildAvatar）---------- */
@@ -1181,6 +1181,28 @@ void main() {
     leafMarks.count = n;
     leafMarks.instanceMatrix.needsUpdate = true;
   }
+  // 今日主角樹：就算主角樹平常不標（SHOW_FEATURED=false），今天輪到的那一棵也要顯示光圈和「今日主角樹」標記。
+  // 標記不寫樹名，留給學生自己去認。
+  let dailyId = null;
+  function setDaily(id) {
+    const old = featuredViews.get(dailyId);
+    if (old) {
+      old.ring.visible = SHOW_FEATURED;
+      old.pin.classList.remove("daily");
+      old.pin.querySelector(".nm").textContent = old.name;
+      old.pin.setAttribute("aria-label", `主角樹 ${old.name}`);
+      if (!SHOW_FEATURED) scene.remove(old.pinObj);
+    }
+    dailyId = id;
+    const v = featuredViews.get(id);
+    if (!v) return;
+    v.ring.visible = true;
+    v.pin.classList.add("daily");
+    v.pin.querySelector(".nm").textContent = "今日主角樹";
+    v.pin.setAttribute("aria-label", "今日主角樹");
+    scene.add(v.pinObj);
+  }
+  function featuredPos(id) { const v = featuredViews.get(id); return v ? { x: v.group.position.x, z: v.group.position.z } : null; }
   let selectedId = null;
   function select(id) {
     selectedId = id;
@@ -1247,7 +1269,7 @@ void main() {
       v.k += ((on ? 1 : 0) - v.k) * Math.min(1, dt * 8);
       v.group.scale.setScalar(v.baseScale * (1 + v.k * 0.1));
       const pulse = reduced ? 0 : Math.sin(t * 3) * 0.15;
-      v.ring.material.opacity = 0.45 + v.k * (0.4 + pulse);
+      v.ring.material.opacity = id === dailyId ? 0.7 + pulse : 0.45 + v.k * (0.4 + pulse);
     });
 
     // 瞬移光柱、定位光圈
@@ -1297,7 +1319,7 @@ void main() {
   return {
     renderer,
     get me() { return { x: me.x, z: me.z }; },
-    setAvatar, setUnlocked, select, walk, stop, teleport, focus, setActive,
+    setAvatar, setUnlocked, setDaily, featuredPos, select, walk, stop, teleport, focus, setActive,
     place(x, z) { me.x = x; me.z = z; placeAvatar(); },
     home() { focus(0, 10, homeDistance(), false, 0); },
     northUp() {

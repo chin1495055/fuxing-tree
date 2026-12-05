@@ -21,7 +21,8 @@
 <ol id="out"></ol>
 <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
 <script type="module">
-import { handleApi, qrKey } from "../src/api.js";
+import { handleApi, qrKey, taipeiDay } from "../src/api.js";
+import { FEATURED_IDS, dailyFeatured } from "../public/js/daily.js";
 import { handleAdmin } from "../src/admin.js";
 import { createFakeDb, makeD1 } from "./fake-d1.js";
 
@@ -43,6 +44,8 @@ async function main() {
   db.exec(await (await fetch("../db/migrations/0002_admin.sql", { cache: "no-store" })).text()); // 已經是新版時再跑 migration 也不能出錯
   db.exec(await (await fetch("../db/migrations/0003_water.sql", { cache: "no-store" })).text());
   db.exec((await (await fetch("../db/migrations/0003_water.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " ")); // 併成一行（D1 Console）也要能跑
+  db.exec(await (await fetch("../db/migrations/0004_cheers.sql", { cache: "no-store" })).text());
+  db.exec((await (await fetch("../db/migrations/0004_cheers.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " "));
   const env = { DB: makeD1(db), STAGE: "test", QR_SECRET: "test-secret-for-local-only", ADMIN_PASSWORD: "local-admin-password" };
 
   async function req(method, path, body, token, e = env) {
@@ -61,7 +64,7 @@ async function main() {
 
   // 基本
   let r = await req("GET", "/health");
-  check("health：資料庫連得上、schema 第 3 版、有 QR 金鑰和管理密碼", r.ok && r.db && r.schema === 3 && r.qrSecret && r.adminPassword && r.stage === "test", JSON.stringify(r));
+  check("health：資料庫連得上、schema 第 4 版、有 QR 金鑰和管理密碼", r.ok && r.db && r.schema === 4 && r.qrSecret && r.adminPassword && r.stage === "test", JSON.stringify(r));
   r = await req("GET", "/nothing");
   check("不存在的 API 回 404", r.status === 404);
 
@@ -151,6 +154,26 @@ async function main() {
   r = await req("GET", "/water", undefined, A);
   check("澆水：累積天數算「不同的日子」，不是次數", r.ok && r.water.days === 2 && r.water.counts["507806"] === 2 && r.water.todayTrees.length === 3, JSON.stringify(r.water));
 
+  // 今日主角樹
+  const feat = (await (await fetch("../public/data/featured.js", { cache: "no-store" })).text()).match(/id:\s*"(\d+)"/g)?.map((s) => s.match(/\d+/)[0]) || [];
+  check("今日主角樹：輪流的名單和 featured.js 的 10 棵主角樹一樣", feat.length === 10 && feat.slice().sort().join() === FEATURED_IDS.slice().sort().join(), feat.join());
+  const seen = new Set(Array.from({ length: 10 }, (_, i) => dailyFeatured(taipeiDay(Date.parse("2026-12-01T12:00:00Z") + i * 864e5))));
+  check("今日主角樹：連續 10 天剛好輪完 10 棵、每天不一樣", seen.size === 10);
+  const bonus = dailyFeatured(taipeiDay(Date.now()));
+  check("今日主角樹：狀態裡有 bonusTree", r.water.bonusTree === bonus, r.water.bonusTree);
+  const W = await newPlayer("澆水測試");
+  await req("POST", "/unlock", { treeId: "500001", method: "gps", species: "榕樹" }, W);
+  await req("POST", "/unlock", { treeId: bonus, method: "gps", species: "主角樹" }, W);
+  r = await req("POST", "/water", { treeId: bonus }, W);
+  check("今日主角樹：澆主角樹不佔每天的次數", r.ok && r.water.used === 0 && r.water.todayTrees.includes(bonus), JSON.stringify(r.water || r));
+  r = await req("POST", "/water", { treeId: "500001" }, W);
+  check("今日主角樹：澆過主角樹後還能再澆 1 棵", r.ok && r.water.used === 1 && r.water.todayTrees.length === 2, JSON.stringify(r.water || r));
+  r = await req("POST", "/water", { treeId: bonus }, W);
+  check("今日主角樹：同一天也只能澆一次", r.status === 409 && /這棵樹今天/.test(r.error), r.error);
+  r = await req("GET", "/water", undefined, W);
+  check("今日主角樹：兩棵都算同一天，累積 1 天", r.ok && r.water.days === 1, JSON.stringify(r.water));
+  await req("DELETE", "/me", undefined, W);
+
   // 隊伍
   const B = await newPlayer("綠繡眼");
   r = await req("POST", "/teams", { name: "幹部" }, A);
@@ -175,6 +198,33 @@ async function main() {
   check("隊伍動態：只給日期，不給時間和樹編號", /^\d{4}-\d{2}-\d{2}$/.test(act[0]?.day) && !("at" in (act[0] || {})) && !JSON.stringify(act).includes("700001"), JSON.stringify(act));
   r = await req("POST", "/teams/join", { code }, B);
   check("已經在隊伍裡不能再加入", r.status === 409);
+
+  // 加油貼圖
+  const bId0 = act[0]?.playerId;
+  r = await req("POST", "/teams/cheer", { playerId: bId0, species: "鳳凰木", kind: "wow" }, A);
+  let it = r.team?.activity?.find((a) => a.species === "鳳凰木");
+  check("加油：幫隊友的動態按「好厲害」", r.ok && it?.cheers?.wow === 1 && it.myCheer === "wow", JSON.stringify(r.team?.activity || r));
+  r = await req("POST", "/teams/cheer", { playerId: bId0, species: "鳳凰木", kind: "clap" }, A);
+  it = r.team?.activity?.find((a) => a.species === "鳳凰木");
+  check("加油：再按別的貼圖會換掉，不會變兩個", r.ok && it?.cheers?.clap === 1 && !it.cheers.wow && it.myCheer === "clap", JSON.stringify(it));
+  r = await req("GET", "/teams/mine", undefined, B);
+  it = r.team?.activity?.find((a) => a.species === "鳳凰木");
+  check("加油：被加油的人看得到收到幾個，但自己沒按", it?.self === true && it.cheers?.clap === 1 && it.myCheer === null, JSON.stringify(it));
+  r = await req("POST", "/teams/cheer", { playerId: bId0, species: "鳳凰木", kind: "boo" }, A);
+  check("加油：不是固定貼圖的被擋", r.status === 400, r.error);
+  r = await req("POST", "/teams/cheer", { playerId: bId0, species: "鳳凰木", kind: "wow" }, B);
+  check("加油：不能幫自己加油", r.status === 400, r.error);
+  r = await req("POST", "/teams/cheer", { playerId: bId0, species: "榕樹", kind: "wow" }, A);
+  check("加油：隊友沒認識的樹種不能按", r.status === 400 || r.status === 404, `${r.status} ${r.error}`);
+  const G = await newPlayer("路人甲");
+  r = await req("POST", "/teams/cheer", { playerId: bId0, species: "鳳凰木", kind: "wow" }, G);
+  check("加油：不是同一隊的人不能按", r.status === 403, `${r.status} ${r.error}`);
+  await req("DELETE", "/me", undefined, G);
+  r = await req("POST", "/teams/cheer", { playerId: bId0, species: "鳳凰木", kind: "none" }, A);
+  it = r.team?.activity?.find((a) => a.species === "鳳凰木");
+  check("加油：再按一次收回", r.ok && Object.keys(it?.cheers || {}).length === 0 && it.myCheer === null, JSON.stringify(it));
+  await req("POST", "/teams/cheer", { playerId: bId0, species: "鳳凰木", kind: "want" }, A);
+  check("加油：資料庫只存一筆", db.exec("SELECT COUNT(*) FROM cheers")[0].values[0][0] === 1);
   const C = await newPlayer("小松鼠"), D = await newPlayer("台灣藍鵲"), E = await newPlayer("五色鳥"), F = await newPlayer("白頭翁");
   for (const t of [C, D, E]) await req("POST", "/teams/join", { code }, t);
   r = await req("POST", "/teams/join", { code }, F);
@@ -210,6 +260,7 @@ async function main() {
   // 刪除帳號
   r = await req("DELETE", "/me", undefined, B);
   check("刪除帳號", r.ok && r.deleted);
+  check("刪除帳號時收到的加油也一起刪掉", db.exec("SELECT COUNT(*) FROM cheers")[0].values[0][0] === 0);
   r = await req("GET", "/me", undefined, B);
   check("刪除後 token 失效", r.status === 401);
   r = await req("GET", "/teams/mine", undefined, C);

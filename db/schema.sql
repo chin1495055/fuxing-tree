@@ -1,4 +1,4 @@
-/* 復興大樹資料表（Cloudflare D1 / SQLite）第 3 版（已包含 migrations/0002_admin.sql、0003_water.sql）
+/* 復興大樹資料表（Cloudflare D1 / SQLite）第 4 版（已包含 migrations/0002_admin.sql、0003_water.sql、0004_cheers.sql）
    用法：Cloudflare 後台 → D1 → 選資料庫 → Console，全選整份貼進輸入框，按 Execute。
    Console 的輸入框只有一行，貼上後換行會被併掉，所以註解一律用這種斜線星號寫法，不能用兩個減號。
    可以重複執行：已經存在的表不會被改掉，也不會刪資料。
@@ -109,3 +109,19 @@ CREATE TABLE IF NOT EXISTS waterings (
 CREATE INDEX IF NOT EXISTS idx_waterings_tree ON waterings(tree_id);
 
 INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (3, datetime('now'));
+
+/* ===== 第 4 版：給隊友加油 ===== */
+
+/* 加油：from_id 對 to_id 的「認識了某樹種」這則動態按的貼圖。一人對一則動態只留一個（換貼圖就覆蓋）。
+   kind 只能是固定幾種（程式裡的 CHEERS），不存任何文字。 */
+CREATE TABLE IF NOT EXISTS cheers (
+  from_id    TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  to_id      TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  species    TEXT NOT NULL,
+  kind       TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (from_id, to_id, species)
+);
+CREATE INDEX IF NOT EXISTS idx_cheers_to ON cheers(to_id);
+
+INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (4, datetime('now'));

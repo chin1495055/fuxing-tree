@@ -3,6 +3,7 @@
 // 標 mock: true 的資料是示範用，不是真的玩家。
 import { store } from "./store.js";
 import { checkName } from "./moderation.js";
+import { dailyFeatured } from "./daily.js";
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const rid = (n = 12) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join("");
@@ -57,7 +58,16 @@ function teamActivity(t, p) {
       if (at >= joined) out.push({ playerId: p.id, nickname: p.nickname, tag: p.tag, self: true, species: sp, day: taipeiDay(at), _t: at });
     }
   }
-  return out.sort((a, b) => b._t - a._t).slice(0, 20).map(({ _t, ...a }) => a);
+  // 加油貼圖：自己按的存在 team.cheers；示範隊友會幫你最新的一則動態按「好厲害」
+  const mine = t.cheers || {};
+  const list = out.sort((a, b) => b._t - a._t).slice(0, 20).map(({ _t, ...a }) => {
+    const k = a.playerId + "|" + a.species, counts = {};
+    if (mine[k]) counts[mine[k]] = 1;
+    return { ...a, cheers: counts, myCheer: mine[k] || null };
+  });
+  const firstSelf = list.find((a) => a.self);
+  if (firstSelf && t.id === "mock-team-1") firstSelf.cheers = { wow: 1, clap: 1 };
+  return list;
 }
 
 // ---- 澆水（本機版）：跟正式 API 一樣的規則。正式站的次數在 wrangler.jsonc 的 WATER_PER_DAY ----
@@ -71,7 +81,9 @@ function waterStatus() {
     days.add(w.day);
     if (w.day === today) todayTrees.push(w.treeId);
   }
-  return { today, limit: WATER_PER_DAY, todayTrees, days: days.size, counts };
+  const bonusTree = dailyFeatured(today);
+  const used = todayTrees.filter((id) => id !== bonusTree).length;
+  return { today, limit: WATER_PER_DAY, todayTrees, used, bonusTree, days: days.size, counts };
 }
 
 function me() { return store.get("player"); }
@@ -138,7 +150,7 @@ export const api = {
     if (!store.get("unlocks", {})[treeId]) fail("要先認識這棵樹，才能幫它澆水");
     const s = waterStatus();
     if (s.todayTrees.includes(treeId)) fail("這棵樹今天已經澆過水了，明天再來");
-    if (s.todayTrees.length >= s.limit) fail(s.limit > 1 ? `今天的 ${s.limit} 次澆水都用完了，明天再來` : "今天已經澆過水了，明天再來");
+    if (treeId !== s.bonusTree && s.used >= s.limit) fail(s.limit > 1 ? `今天的 ${s.limit} 次澆水都用完了，明天再來` : "今天已經澆過水了，明天再來");
     store.set("waterings", [...store.get("waterings", []), { treeId, day: s.today }]);
     return waterStatus();
   },
@@ -186,6 +198,19 @@ export const api = {
   },
 
   async leaveTeam() { await delay(); store.remove("team"); return true; },
+
+  async cheer(playerId, species, kind) {
+    await delay(60);
+    const p = requireMe(), t = store.get("team");
+    if (!t) fail("只能幫同一隊的隊友加油");
+    if (playerId === p.id) fail("不能幫自己加油");
+    if (kind !== "none" && !["wow", "want", "clap"].includes(kind)) fail("貼圖不正確");
+    t.cheers = t.cheers || {};
+    const k = playerId + "|" + species;
+    if (kind === "none") delete t.cheers[k]; else t.cheers[k] = kind;
+    store.set("team", t);
+    return this.getMyTeam();
+  },
 
   async reportNickname(playerId, reason) {
     await delay();

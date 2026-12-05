@@ -72,6 +72,8 @@ const realApi = {
   async joinTeam(code) { return (await call("POST", "/teams/join", { code })).team; },
   async getMyTeam() { return (await call("GET", "/teams/mine")).team; },
   async leaveTeam() { await call("POST", "/teams/leave", {}); return true; },
+  /** 給隊友的動態按加油貼圖（kind: wow/want/clap，none＝收回），回傳更新後的隊伍 */
+  async cheer(playerId, species, kind) { return (await call("POST", "/teams/cheer", { playerId, species, kind })).team; },
 
   async reportNickname(playerId, reason) { await call("POST", "/reports", { playerId, reason }); return true; },
 

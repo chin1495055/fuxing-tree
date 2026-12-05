@@ -8,12 +8,13 @@
 //   DELETE /api/me             刪除我的帳號（連同解鎖紀錄、隊伍成員資格）
 //   GET    /api/unlocks        我的解鎖紀錄 {treeId: {method, at}}
 //   POST   /api/unlock         解鎖 {treeId, method: "gps"|"qr", key?, species}
-//   GET    /api/water          我的澆水狀態 {today, limit, todayTrees, days, counts}
+//   GET    /api/water          我的澆水狀態 {today, limit, todayTrees, used, bonusTree, days, counts}（bonusTree＝今日主角樹，澆它不算次數）
 //   POST   /api/water          幫一棵已認識的樹澆水 {treeId} → {water}（一天幾次見 WATER_PER_DAY）
 //   POST   /api/teams          建立隊伍 {name}
 //   POST   /api/teams/join     加入隊伍 {code}
 //   GET    /api/teams/mine     我的隊伍（沒有隊伍回 team: null；含 activity 隊伍動態，只到日期）
 //   POST   /api/teams/leave    退出隊伍
+//   POST   /api/teams/cheer    給隊友的動態按加油貼圖 {playerId, species, kind: "wow"|"want"|"clap"|"none"} → {team}
 //   POST   /api/reports        檢舉暱稱 {playerId, reason}
 //   GET    /api/health         檢查資料庫連線，回傳 stage
 //   GET    /api/dev/qr-links   （只有測試站）取得 QR 樹牌測試連結的驗證碼
@@ -23,6 +24,7 @@
 // 暱稱、隊名的檢查規則和前端共用 public/js/moderation.js，以伺服器的檢查為準。
 
 import { checkName } from "../public/js/moderation.js";
+import { dailyFeatured } from "../public/js/daily.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 個字，去掉容易看錯的 0 O 1 I
 const MAX_TEAM = 5;
@@ -172,8 +174,12 @@ async function updateMe(request, env) {
 /** 真的刪除一個玩家：先處理隊伍（隊長交接／解散），再刪解鎖紀錄和玩家本身。檢舉紀錄只留 id。 */
 export async function deletePlayer(env, playerId) {
   await leaveTeamOf(env, playerId);
+  // 新功能的資料表：資料庫還沒跑到那一版（沒有這張表）時跳過，刪帳號不能因此失敗
+  for (const sql of ["DELETE FROM cheers WHERE from_id = ?1 OR to_id = ?1", "DELETE FROM waterings WHERE player_id = ?1"]) {
+    try { await env.DB.prepare(sql).bind(playerId).run(); }
+    catch (e) { if (!/no such table/i.test(String(e?.message || e))) throw e; }
+  }
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM waterings WHERE player_id = ?").bind(playerId),
     env.DB.prepare("DELETE FROM unlocks WHERE player_id = ?").bind(playerId),
     env.DB.prepare("DELETE FROM players WHERE id = ?").bind(playerId),
   ]);
@@ -231,10 +237,11 @@ async function unlock(request, env) {
 
 /* ---------------- 澆水 ---------------- */
 // 規則：只能澆自己認識的樹；一天（臺北時間）最多 waterLimit 次，同一棵一天只算一次。
+// 今日主角樹（public/js/daily.js）是加碼：澆它不佔當天的次數。
 // 「站在樹旁 5 公尺內」由前端用 GPS 判斷（跟定位解鎖一樣，伺服器拿不到位置）。
 
 async function waterStatus(env, playerId) {
-  const today = taipeiDay();
+  const today = taipeiDay(), bonusTree = dailyFeatured(today);
   const { results } = await env.DB.prepare("SELECT tree_id, day FROM waterings WHERE player_id = ?").bind(playerId).all();
   const counts = {}, days = new Set(), todayTrees = [];
   for (const r of results) {
@@ -242,7 +249,8 @@ async function waterStatus(env, playerId) {
     days.add(r.day);
     if (r.day === today) todayTrees.push(r.tree_id);
   }
-  return { today, limit: waterLimit(env), todayTrees, days: days.size, counts };
+  const used = todayTrees.filter((id) => id !== bonusTree).length;
+  return { today, limit: waterLimit(env), todayTrees, used, bonusTree, days: days.size, counts };
 }
 
 async function getWater(request, env) {
@@ -263,10 +271,12 @@ async function water(request, env) {
   let res;
   try {
     // 次數檢查和寫入在同一句：同時按兩下也不會超過上限
+    // 今日主角樹不算次數（limit 給一個不會到的大數）；其他樹只數「不是今日主角樹」的筆數
+    const bonus = dailyFeatured(day);
     res = await env.DB.prepare(
       `INSERT INTO waterings (player_id, tree_id, day, created_at)
-       SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM waterings WHERE player_id = ? AND day = ?) < ?`
-    ).bind(me.id, treeId, day, now(), me.id, day, limit).run();
+       SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM waterings WHERE player_id = ? AND day = ? AND tree_id != ?) < ?`
+    ).bind(me.id, treeId, day, now(), me.id, day, bonus, treeId === bonus ? 1e9 : limit).run();
   } catch (e) {
     if (isUnique(e)) fail(409, "這棵樹今天已經澆過水了，明天再來");
     throw e;
@@ -301,6 +311,20 @@ async function teamView(env, teamId, meId) {
       ORDER BY at DESC LIMIT 20`
   ).bind(teamId).all();
   const nameOf = Object.fromEntries(members.map((m) => [m.id, m]));
+  // 加油貼圖：只算現在還在隊上的人按的。資料表還沒建（沒跑 0004）時當作沒有，隊伍頁照常顯示
+  const cheerOf = {};
+  try {
+    const { results: ch } = await env.DB.prepare(
+      `SELECT c.from_id, c.to_id, c.species, c.kind FROM cheers c
+         JOIN team_members a ON a.player_id = c.from_id AND a.team_id = ?
+         JOIN team_members b ON b.player_id = c.to_id AND b.team_id = ?`
+    ).bind(teamId, teamId).all();
+    for (const c of ch) {
+      const k = c.to_id + "|" + c.species, o = (cheerOf[k] ||= { counts: {}, mine: null });
+      o.counts[c.kind] = (o.counts[c.kind] || 0) + 1;
+      if (c.from_id === meId) o.mine = c.kind;
+    }
+  } catch { /* 還沒有 cheers 資料表 */ }
   return {
     id: team.id,
     name: team.name,
@@ -311,6 +335,7 @@ async function teamView(env, teamId, meId) {
     activity: acts.filter((a) => nameOf[a.player_id]).map((a) => ({
       playerId: a.player_id, nickname: nameOf[a.player_id].nickname, tag: nameOf[a.player_id].tag,
       self: a.player_id === meId, species: a.species, day: taipeiDay(Date.parse(a.at)),
+      cheers: cheerOf[a.player_id + "|" + a.species]?.counts || {}, myCheer: cheerOf[a.player_id + "|" + a.species]?.mine || null,
     })),
     goals: [],
     createdAt: team.created_at,
@@ -385,6 +410,31 @@ export async function leaveTeamOf(env, playerId) {
   else if (team?.owner_id === playerId) await env.DB.prepare("UPDATE teams SET owner_id = ? WHERE id = ?").bind(next.player_id, teamId).run();
 }
 
+/** 給隊友加油：對隊伍動態裡隊友「認識了某樹種」按一個預設貼圖。kind="none" 是收回。不能打字、不能按自己的。 */
+const CHEERS = ["wow", "want", "clap"];
+async function cheer(request, env) {
+  const me = await auth(request, env);
+  const body = await readBody(request);
+  const to = String(body.playerId ?? ""), species = String(body.species ?? "").trim(), kind = body.kind;
+  if (!/^p_[a-z0-9]{12}$/.test(to)) fail(400, "隊友不正確");
+  if (!species || [...species].length > 20) fail(400, "樹種名稱不正確");
+  if (kind !== "none" && !CHEERS.includes(kind)) fail(400, "貼圖不正確");
+  if (to === me.id) fail(400, "不能幫自己加油");
+  const teamId = await myTeamId(env, me.id);
+  if (!teamId || teamId !== await myTeamId(env, to)) fail(403, "只能幫同一隊的隊友加油");
+  const has = await env.DB.prepare("SELECT 1 AS ok FROM unlocks WHERE player_id = ? AND species = ?").bind(to, species).first();
+  if (!has) fail(404, "找不到這則動態");
+  if (kind === "none") {
+    await env.DB.prepare("DELETE FROM cheers WHERE from_id = ? AND to_id = ? AND species = ?").bind(me.id, to, species).run();
+  } else {
+    await env.DB.prepare(
+      `INSERT INTO cheers (from_id, to_id, species, kind, created_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (from_id, to_id, species) DO UPDATE SET kind = excluded.kind, created_at = excluded.created_at`
+    ).bind(me.id, to, species, kind, now()).run();
+  }
+  return { team: await teamView(env, teamId, me.id) };
+}
+
 async function leaveTeam(request, env) {
   const me = await auth(request, env);
   await leaveTeamOf(env, me.id);
@@ -441,6 +491,7 @@ const ROUTES = {
   "POST /api/teams/join": joinTeam,
   "GET /api/teams/mine": getMyTeam,
   "POST /api/teams/leave": leaveTeam,
+  "POST /api/teams/cheer": cheer,
   "POST /api/reports": report,
   "GET /api/health": health,
   "GET /api/dev/qr-links": devQrLinks,
