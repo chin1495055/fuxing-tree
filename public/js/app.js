@@ -5,7 +5,15 @@ import { checkName } from "./moderation.js";
 import { createNav } from "./path.js";
 import { readPosition, canUnlock, MAX_ACC } from "./geo.js";
 import { treeArt } from "./tree-art.js";
-import { hasClay, clayThumb, createClayViewer } from "./clay.js";
+// 主角樹的黏土公仔：圖鑑小圖是預先算好的圖片檔（img/clay/），可以轉的 3D 公仔等點進視窗才載入 clay.js。
+// 檔名要跟 clay.js 的 CLAY_FILES 一致。
+const CLAY_THUMB = {
+  "山櫻花": "sakura", "水柳": "willow", "龍眼": "longan", "鳳凰木": "flame", "茄冬/重陽木": "bishopwood",
+  "美人樹": "floss", "臺灣欒樹": "goldenrain", "木棉": "kapok", "樟樹": "camphor", "榕樹": "banyan",
+};
+const hasClay = (sp) => !!CLAY_THUMB[sp];
+let clayMod = null;
+const loadClay = () => (clayMod ??= import("./clay.js"));
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -388,13 +396,12 @@ function renderDex() {
       const clayOn = on && hasClay(sp);
       // 還沒認識的樹：只放一個大大的灰色樹，不放文字
       return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""} ${clayOn ? "clay" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}">
-        <span class="ic" aria-hidden="true" ${clayOn ? `data-clay="${esc(sp)}"` : ""}>${icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}</span>` : ""}${featuredSpecies.has(sp) ? `<span class="st" aria-hidden="true">⭐</span>` : ""}</button>`;
+        <span class="ic" aria-hidden="true">${clayOn ? `<img class="clay-thumb" src="img/clay/${CLAY_THUMB[sp]}.webp" alt="" width="100" height="100" decoding="async">` : icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}</span>` : ""}${featuredSpecies.has(sp) ? `<span class="st" aria-hidden="true">⭐</span>` : ""}</button>`;
     }).join("") || `<p class="muted">這裡還沒有樹。</p>`}</div>
     <p class="tiny muted">⭐ 代表有主角樹的樹種。樹種以學校樹木調查清冊為準。</p>
   </div>`;
-  el.querySelectorAll("[data-clay]").forEach((ic) => {
-    clayThumb(ic.dataset.clay).then((url) => { if (url && ic.isConnected) ic.innerHTML = `<img class="clay-thumb" src="${url}" alt="">`; });
-  });
+  // 有已認識的主角樹：趁空閒先把 3D 公仔的程式抓下來，點進去時就不用等
+  if (el.querySelector(".dex-item.clay")) (window.requestIdleCallback || setTimeout)(() => loadClay().catch(() => { clayMod = null; }));
   el.onclick = (e) => {
     const f = e.target.closest("[data-f]");
     if (f) { dexFilter = f.dataset.f; return renderDex(); }
@@ -421,7 +428,7 @@ function showSpecies(sp) {
   const mineUnlocked = mine.filter(({ t }) => unlocks[t.id]).length;
   const clayOn = hasClay(sp);
   const box = modal(`${clayOn
-    ? `<div class="clay-stage"><canvas aria-label="${esc(short(sp))}的黏土公仔，左右拖曳可以轉著看"></canvas><span class="hint">← 拖曳轉轉看 →</span></div>`
+    ? `<div class="clay-stage"><img class="clay-still" src="img/clay/${CLAY_THUMB[sp]}.webp" alt=""><canvas aria-label="${esc(short(sp))}的黏土公仔，左右拖曳可以轉著看"></canvas><span class="hint">← 拖曳轉轉看 →</span></div>`
     : `<div class="logo" aria-hidden="true">${icon(sp)}</div>`}
     <h2>${esc(sp)}</h2>
     <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">⭐ 主角樹</span>` : ""}</div>
@@ -429,13 +436,15 @@ function showSpecies(sp) {
     <dl class="facts"><dt>你解鎖了</dt><dd>${mineUnlocked} 棵</dd><dt>最近一棵</dt><dd>${esc(whereText(nearest.x, nearest.z))}</dd></dl>
     <div class="row-btns"><button class="btn" data-close type="button">關閉</button></div>`);
   if (clayOn) {
-    try {
-      const v = createClayViewer(box.body.querySelector(".clay-stage canvas"), sp, { reduced: matchMedia("(prefers-reduced-motion: reduce)").matches });
-      modalCleanup = () => v.dispose();
-    } catch (e) {
-      // 手機不支援 WebGL 之類：退回平面插圖
-      box.body.querySelector(".clay-stage").outerHTML = `<div class="logo" aria-hidden="true">${icon(sp)}</div>`;
-    }
+    // 先顯示公仔靜態圖，3D 程式載好後換成可以轉的公仔；載不到或手機不支援 WebGL 就一直用靜態圖
+    const stage = box.body.querySelector(".clay-stage");
+    let closed = false, v = null;
+    modalCleanup = () => { closed = true; v?.dispose(); };
+    loadClay().then(({ createClayViewer }) => {
+      if (closed) return;
+      v = createClayViewer(stage.querySelector("canvas"), sp, { reduced: matchMedia("(prefers-reduced-motion: reduce)").matches });
+      stage.classList.add("live");
+    }).catch(() => { clayMod = null; stage.classList.add("still"); });
   }
 }
 

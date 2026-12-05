@@ -284,6 +284,10 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
   background: radial-gradient(circle at 50% 40%, #fffaf0 0 30%, #ffe9c2 75%);
 }
 .clay-stage canvas { display: block; width: 100%; height: 270px; margin-bottom: 22px; cursor: grab; }
+/* 3D 還沒載好前：靜態公仔圖疊在同一個位置；載好後換成可以轉的公仔 */
+.clay-stage .clay-still { position: absolute; left: 50%; top: 0; height: 270px; width: 270px; transform: translateX(-50%); pointer-events: none; }
+.clay-stage.live .clay-still { display: none; }
+.clay-stage:not(.live) .hint, .clay-stage.still canvas { visibility: hidden; }
 .clay-stage canvas:active { cursor: grabbing; }
 .clay-stage .hint { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 12px; color: #8a6a3a; pointer-events: none; }
 .seg { display: flex; gap: 8px; flex-wrap: wrap; }
