@@ -1318,7 +1318,8 @@ export function createAvatarPreview(canvas) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
   // 鏡頭看高一點＝人物在框裡往下移，帽子頂端跟左上角的等級標籤錯開
-  camera.position.set(0, 2.2, 7.4);
+  // 鏡頭拉遠約 11%＝人物在框裡小約 10%（12/06 使用者要求）
+  camera.position.set(0, 2.24, 8.2);
   camera.lookAt(0, 1.8, 0);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa896, 1.3));
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);

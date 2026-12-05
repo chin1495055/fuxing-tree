@@ -504,12 +504,13 @@ async function renderAvatar() {
   // 等級進度條：這一級到下一級之間走了多少
   const lvFrom = LEVELS[L.lv - 1][1], lvTo = L.next ? LEVELS[L.lv][1] : lvFrom;
   const lvPct = L.next ? Math.round(((nSp - lvFrom) / (lvTo - lvFrom)) * 100) : 100;
-  // 4 個分頁：一次只顯示一類，人物預覽固定在上面，換造型馬上看得到
+  // 5 個分頁：一次只顯示一類；選項多時整頁往下捲
   const group = (t, body) => `<div class="av-group"><h3>${t}</h3>${body}</div>`;
   const PANELS = {
     hair: ["頭髮", group("髮型", seg("hair", HAIRS)) + group("髮色", sw("hairColor", HAIR_COLORS))],
-    clothes: ["衣服", group("上衣", sw("shirt", SHIRTS)) + group("褲子", sw("pants", PANTS)) + group("鞋子", seg("shoes", SHOES)) + group("膚色", sw("skin", SKINS))],
     hat: ["帽子", seg("hat", HATS)],
+    clothes: ["衣服", group("上衣", sw("shirt", SHIRTS)) + group("褲子", sw("pants", PANTS)) + group("膚色", sw("skin", SKINS))],
+    shoes: ["鞋子", seg("shoes", SHOES)],
     acc: ["配件", seg("acc", ACCS)],
   };
   if (!PANELS[avTab]) avTab = "hair";
