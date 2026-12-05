@@ -310,7 +310,9 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   /* 圍牆外的霧：依「離圍牆多遠」決定多濃（不是離鏡頭多遠），
      所以不管從哪個角度看，校園外都像被一圈霧包住。
      圍牆外 MIST_D0 公尺內還隱約看得到街道，到 MIST_D1 公尺完全看不見；邊緣用正弦波打亂，不會是一條死板的線。 */
-  const SKY_HORIZON = 0xe3e9e5;
+  // 地平線：帶一點藍的白霧色（霧、山腳、霧團都用這個色，才會跟天空接在一起）。
+  // 不能太藍：地面上的霧太藍會看起來像湖或海。
+  const SKY_HORIZON = 0xe2edf2;
   const MIST_D0 = 6, MIST_D1 = 70;
   const mistPoly = openRing(C.boundary).map(([x, z]) => new THREE.Vector2(x, z));
   const timeU = { value: 0 }; // 霧、雲共用的時間（秒），在主迴圈更新
@@ -375,11 +377,13 @@ void main() {`)
   const ridgeH = (a, layer) => {
     const north = Math.max(0, Math.cos(a));            // a = 0 是正北
     const ne = Math.max(0, Math.cos(a - 0.9));          // 東北再一個山頭
-    const base = 35 + 170 * Math.pow(north, 1.6) + 80 * Math.pow(ne, 3);
+    // 山城：四周都有山圍著（南邊也有一圈丘陵），北邊陽明山最高
+    const base = 70 + 160 * Math.pow(north, 1.6) + 80 * Math.pow(ne, 3);
     const wig = Math.sin(a * 7 + layer * 2.1) * 0.18 + Math.sin(a * 17 + layer) * 0.08 + Math.sin(a * 3.3 + layer * 5) * 0.14;
     return base * (0.75 + layer * 0.12) * (1 + wig);
   };
-  [[2700, 0xd5dddc, 2], [2250, 0xc9d3d1, 1], [1800, 0xbcc8c3, 0]].forEach(([R, hex, layer]) => {
+  // 越遠越藍越淡（空氣透視），最近一層是看得出綠意的山
+  [[2700, 0x9dbdd6, 2], [2250, 0x7eaea2, 1], [1800, 0x5f9a6c, 0]].forEach(([R, hex, layer]) => {
     const g = newBuf(), N = 120;
     for (let i = 0; i < N; i++) {
       const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
@@ -398,7 +402,7 @@ void main() {`)
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       uTime: timeU,
-      uTop: { value: new THREE.Color(0x7fb5d8) },
+      uTop: { value: new THREE.Color(0x3f97de) },   // 天頂：飽和的天空藍
       uHorizon: { value: new THREE.Color(SKY_HORIZON) },
       uSun: { value: sun.position.clone().normalize() },
     },
@@ -410,7 +414,7 @@ ${NOISE_GLSL}
 void main() {
   vec3 d = normalize(vDir);
   float h = max(d.y, 0.0);
-  vec3 col = mix(uHorizon, uTop, pow(h, 0.55));
+  vec3 col = mix(uHorizon, uTop, pow(h, 0.4));   // 離開地平線很快就轉成天空藍
   float sd = max(dot(d, uSun), 0.0);
   col += vec3(1.0, 0.93, 0.8) * (pow(sd, 8.0) * 0.18 + pow(sd, 200.0) * 0.6);   // 太陽周圍的暖色光暈
   if (d.y > 0.0) {
