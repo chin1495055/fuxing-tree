@@ -171,37 +171,27 @@ button, input { font: inherit; color: inherit; }
 .pin.daily { background: #ffd23f; }
 .pin.daily.active { background: #222; color: #ffd23f; }
 .stage.far .pin.daily .nm { display: inline; } /* 今日主角樹拉遠也留著字 */
-/* 地圖上方可收合的按鈕（今日主角樹、大樹靈籤）：.min＝收成圖示。點文字區開功能，點箭頭（或收合時點圖示）切換 */
+/* 地圖右上角可收合的按鈕（今日主角樹、大樹靈籤）：圖示在右邊，點圖示往左展開文字、再點收合；展開時點文字打開功能。.min＝只剩圖示 */
+.pills { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .pill { pointer-events: auto; display: inline-flex; align-items: stretch; border: 2px solid var(--ink); border-radius: 999px; box-shadow: var(--pop-s); overflow: hidden; }
-.pill button { font: inherit; color: inherit; background: none; border: 0; margin: 0; cursor: pointer; display: inline-flex; align-items: center; }
-.pill-main { position: relative; gap: 5px; padding: 0 10px 0 8px; font-weight: 700; transition: padding .3s ease, gap .3s ease; }
+.pill button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; }
+.pill-main { font-weight: 700; padding: 0 2px 0 12px; transition: padding .3s ease; }
 .pill-txt { white-space: nowrap; overflow: hidden; max-width: 10em; transition: max-width .3s ease, opacity .2s ease; }
 .pill.min .pill-txt { max-width: 0; opacity: 0; }
-.pill.min .pill-main { gap: 0; padding-right: 2px; }
-.pill-tog { justify-content: center; width: 30px; padding: 0; }
-.pill.right .pill-tog { border-right: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); }
-.pill:not(.right) .pill-tog { border-left: 1.5px solid color-mix(in srgb, currentColor 30%, transparent); }
-.pill.min .pill-tog { border-color: transparent; }
-.chev { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s ease; }
-/* 箭頭朝「會收進去的方向」：靠左的按鈕展開時朝左；靠右的展開時朝右 */
-.pill:not(.right).min .chev, .pill.right:not(.min) .chev { transform: rotate(180deg); }
+.pill.min .pill-main { padding: 0; }
+.pill-tog { position: relative; justify-content: center; min-width: 34px; padding: 0 6px !important; }
 .daily-pill { min-height: 36px; font-size: 13px; background: #ffd23f; color: #222; }
 .daily-pill .mi { width: 18px; height: 18px; flex: none; }
 .daily-pill.done { background: var(--chip); color: var(--fg); }
 .brk { flex-basis: 100%; height: 0; }   /* 讓「測試站」標籤換到第二行 */
-.brand-logo { display: none; width: 26px; height: 26px; }
-@media (max-width: 360px) {   /* 很窄的手機：「復興大樹」縮成小樹圖示，讓位給主要功能 */
-  .brand { padding: 3px 6px; align-items: center; }
-  .brand strong { display: none; }
-  .brand-logo { display: block; }
-}
 
 /* ===== 大樹靈籤：地圖右上角（主要功能，比其他按鈕大一號）＋抽籤視窗 ===== */
-.fortune-pill { margin-left: auto; min-height: 46px; font-size: 17px; letter-spacing: .08em; background: #d6453d; color: #fff; box-shadow: inset 0 0 0 2px #ffd23f, var(--pop-s); }
-.fortune-pill .pill-main { padding: 0 14px 0 6px; gap: 4px; }
-.fortune-pill.min .pill-main { padding-right: 6px; }
+.fortune-pill { min-height: 46px; font-size: 17px; letter-spacing: .08em; background: #d6453d; color: #fff; box-shadow: inset 0 0 0 2px #ffd23f, var(--pop-s); }
+.fortune-pill .pill-main { padding-left: 16px; }
+.fortune-pill.min .pill-main { padding: 0; }
+.fortune-pill .pill-tog { min-width: 42px; }
 .fortune-pill .tube { width: 32px; height: 32px; flex: none; }
-.fortune-pill .dot { position: absolute; top: 4px; left: 28px; width: 12px; height: 12px; border-radius: 50%; background: #ffd23f; border: 2px solid var(--ink); }
+.fortune-pill .dot { position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; border-radius: 50%; background: #ffd23f; border: 2px solid var(--ink); }
 .fortune-pill.new .tube { animation: tube-wiggle 4s ease-in-out infinite; transform-origin: 50% 90%; }
 @keyframes tube-wiggle { 0%, 82%, 100% { transform: rotate(0); } 85% { transform: rotate(-12deg); } 89% { transform: rotate(10deg); } 93% { transform: rotate(-6deg); } 97% { transform: rotate(3deg); } }
 
@@ -242,7 +232,7 @@ button, input { font: inherit; color: inherit; }
 .fortune-res .row-btns { margin-top: 14px; }
 @media (prefers-reduced-motion: reduce) {
   .fortune-pill.new .tube, .ft-stage.shaking .big-tube, .ft-card { animation: none; }
-  .pill-txt, .pill-main, .chev { transition: none; }
+  .pill-txt, .pill-main { transition: none; }
 }
 .stage.far .pin .nm { display: none; }
 .stage.far .pin { padding-right: 4px; }

@@ -308,9 +308,10 @@ async function doUnlock(id, method, key) {
   openSheet(id);
 }
 
-/* ================= 地圖上方可收合按鈕 ================= */
+/* ================= 地圖右上角可收合按鈕 ================= */
 // 預設：靈籤展開（抽過就收）、主角樹收合。做完當下自動收（抽完籤、澆完今日主角樹）；
-// 學生自己點箭頭（或收合時點圖示）可以切換，選擇記到當天（fuxing.pills），過了午夜回到預設。
+// 學生點圖示可以展開／收合，選擇記到當天（fuxing.pills），過了午夜回到預設。
+// 兩個都展開但一行塞不下時，收起另一個（剛展開的那個留著）。
 function pillMin(k) {
   const s = store.get("pills");
   if (s?.day === taipeiToday() && typeof s[k] === "boolean") return s[k];
@@ -319,20 +320,51 @@ function pillMin(k) {
 function applyPill(k) {
   const el = $(`#${k}-pill`), min = pillMin(k), name = el.dataset.name;
   el.classList.toggle("min", min);
-  const tog = el.querySelector(".pill-tog");
+  const tog = el.querySelector(".pill-tog"), main = el.querySelector(".pill-main");
   tog.setAttribute("aria-expanded", String(!min));
   tog.setAttribute("aria-label", (min ? "展開" : "收合") + name);
   tog.title = (min ? "展開" : "收合") + name;
+  main.tabIndex = min ? -1 : 0;           // 收起來時文字看不到，也不給鍵盤停留
+  main.setAttribute("aria-hidden", String(min));
 }
 function setPillMin(k, min) {
   const s = store.get("pills"), day = taipeiToday();
   store.set("pills", { ...(s?.day === day ? s : {}), day, [k]: min });
   applyPill(k);
 }
+// 某個按鈕「完全展開」時多寬：複製一份不收合的、藏起來量（不會觸發動畫）
+function pillFullWidth(el) {
+  const c = el.cloneNode(true);
+  c.removeAttribute("id");
+  c.classList.remove("min");
+  c.hidden = false;
+  c.style.cssText = "position:absolute;visibility:hidden;left:0;top:0";
+  el.parentNode.appendChild(c);
+  const w = c.getBoundingClientRect().width;
+  c.remove();
+  return w;
+}
+// 兩個都展開時，跟「復興大樹」擺在同一行放不放得下
+function pillsFit() {
+  const bar = $(".topbar"), daily = $("#daily-pill"), fortune = $("#fortune-pill");
+  if (daily.hidden) return true;
+  const avail = bar.clientWidth - $(".brand").getBoundingClientRect().width - 8;
+  return pillFullWidth(daily) + 8 + pillFullWidth(fortune) <= avail;
+}
+// keep：剛被學生展開、要留著的那一個；沒給就優先收主角樹（靈籤是主要功能）
+function fitPills(keep) {
+  if (pillMin("daily") || pillMin("fortune") || pillsFit()) return;
+  setPillMin(keep === "daily" ? "fortune" : "daily", true);
+}
 function setupPill(k, act) {
   const el = $(`#${k}-pill`);
-  el.querySelector(".pill-tog").addEventListener("click", () => { SFX.tap(); setPillMin(k, !pillMin(k)); });
-  el.querySelector(".pill-main").addEventListener("click", () => (pillMin(k) ? (SFX.tap(), setPillMin(k, false)) : act()));
+  el.querySelector(".pill-tog").addEventListener("click", () => {
+    SFX.tap();
+    const open = pillMin(k);
+    setPillMin(k, !open);
+    if (open) fitPills(k);
+  });
+  el.querySelector(".pill-main").addEventListener("click", () => { if (!pillMin(k)) act(); });
   applyPill(k);
 }
 
@@ -1161,8 +1193,10 @@ function onboard() {
   setupPill("fortune", openFortune);
   refreshDaily();
   refreshFortune();
+  fitPills();
+  addEventListener("resize", () => fitPills());   // 轉橫直或視窗變窄
   // 過了午夜回到畫面：紅點再亮、兩個按鈕回到預設展開／收合
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshFortune(); applyPill("daily"); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshFortune(); applyPill("daily"); fitPills(); } });
   // 過了午夜回到畫面：換成新的一天的今日主角樹、澆水次數
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden || !water || water.today === taipeiToday()) return;

@@ -69,15 +69,17 @@
   <section id="tab-map" class="tab active" data-tab="map">
     <div id="stage" class="stage">
       <div class="topbar">
-        <div class="chip brand"><svg class="brand-logo" aria-hidden="true"><use href="#logo-tree"/></svg><strong>復興大樹</strong></div>
-        <!-- 可收合的按鈕：展開＝圖示＋文字＋箭頭；收合＝圖示＋箭頭（點圖示或箭頭展開） -->
-        <div id="daily-pill" class="pill daily-pill" data-name="今日主角樹" hidden>
-          <button class="pill-main" type="button"><svg class="mi" aria-hidden="true"><use href="#b-star"/></svg><span class="pill-txt">今日主角樹</span></button>
-          <button class="pill-tog" type="button"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
-        </div>
-        <div id="fortune-pill" class="pill fortune-pill right" data-name="大樹靈籤">
-          <button class="pill-tog" type="button"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
-          <button class="pill-main" type="button"><svg class="tube" aria-hidden="true"><use href="#b-tube"/></svg><span class="pill-txt">大樹靈籤</span><span class="dot" hidden></span></button>
+        <div class="chip brand"><strong>復興大樹</strong></div>
+        <!-- 右上角可收合按鈕：右邊是圖示（點了往左展開文字／再點收合），展開時點文字打開功能 -->
+        <div class="pills">
+          <div id="daily-pill" class="pill daily-pill" data-name="今日主角樹" hidden>
+            <button class="pill-main" type="button"><span class="pill-txt">今日主角樹</span></button>
+            <button class="pill-tog" type="button"><svg class="mi" aria-hidden="true"><use href="#b-star"/></svg></button>
+          </div>
+          <div id="fortune-pill" class="pill fortune-pill" data-name="大樹靈籤">
+            <button class="pill-main" type="button"><span class="pill-txt">大樹靈籤</span></button>
+            <button class="pill-tog" type="button"><svg class="tube" aria-hidden="true"><use href="#b-tube"/></svg><span class="dot" hidden></span></button>
+          </div>
         </div>
         <span class="brk"></span>
         <span class="chip proto" id="stage-chip" hidden></span>
