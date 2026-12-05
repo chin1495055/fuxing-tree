@@ -1333,6 +1333,43 @@ void main() {
   };
 }
 
+/* ---------- 隊友小人的靜態圖：共用一個畫布輪流畫，轉成圖片（同樣造型只畫一次） ---------- */
+let snap = null;
+const snapCache = new Map();
+export function avatarSnapshot(cfg, size = 240) {
+  const key = size + JSON.stringify({ ...AVATAR_DEFAULT, ...cfg });
+  if (snapCache.has(key)) return snapCache.get(key);
+  if (!snap) {
+    const canvas = document.createElement("canvas");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(30, 0.8, 0.1, 50);
+    camera.position.set(0, 1.95, 6.9);
+    camera.lookAt(0, 1.6, 0);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa896, 1.3));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    sun.position.set(3, 6, 5);
+    scene.add(sun);
+    const A = buildAvatar(false);
+    A.root.rotation.y = 0.35; // 稍微側一點，看得到背包和配件
+    scene.add(A.root);
+    snap = { canvas, renderer, scene, camera, A };
+  }
+  const w = size, h = Math.round(size / 0.8);
+  snap.renderer.setPixelRatio(1);
+  snap.renderer.setSize(w, h, false);
+  const full = { ...AVATAR_DEFAULT, ...cfg };
+  snap.A.set(full);
+  // 葉子傘、小雨雲比較高：鏡頭拉遠、往上看，才不會被切掉
+  const tall = full.acc === "leafbrella" || full.hat === "cloud";
+  snap.camera.position.set(0, tall ? 2.35 : 1.95, tall ? 8.6 : 6.9);
+  snap.camera.lookAt(0, tall ? 2.05 : 1.6, 0);
+  snap.renderer.render(snap.scene, snap.camera);
+  const url = snap.canvas.toDataURL("image/png");
+  snapCache.set(key, url);
+  return url;
+}
+
 /* ---------- 角色頁的小預覽：另一個小畫布 ---------- */
 export function createAvatarPreview(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });

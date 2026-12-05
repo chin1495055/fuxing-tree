@@ -225,6 +225,46 @@ async function main() {
   check("加油：再按一次收回", r.ok && Object.keys(it?.cheers || {}).length === 0 && it.myCheer === null, JSON.stringify(it));
   await req("POST", "/teams/cheer", { playerId: bId0, species: "鳳凰木", kind: "want" }, A);
   check("加油：資料庫只存一筆", db.exec("SELECT COUNT(*) FROM cheers")[0].values[0][0] === 1);
+
+  // 隊友的小人、隊伍拼圖、隊徽
+  r = await req("GET", "/teams/mine", undefined, B);
+  const mA = r.team?.members?.find((m) => m.id === aId);
+  check("隊友小人：成員帶造型資料", mA?.avatar?.hat === "cap" && mA.avatar.shirt === "#ff0000" && mA.avatar.shoes === "none", JSON.stringify(mA?.avatar));
+  check("隊友小人：不會帶出 token 或恢復碼", !JSON.stringify(r.team).includes("hash"));
+  const pz = r.team?.puzzle || [];
+  const z7 = pz.find((p) => p.id === "z7");
+  check("隊伍拼圖：9 塊，隊友認識的 507806 算進敬業樓那塊", pz.length === 9 && z7?.count === 1 && z7.need === 3 && !z7.done && pz.filter((p) => p.count).length === 1, JSON.stringify(pz));
+  check("隊伍拼圖：只給每塊的數量，不給樹編號和是誰", !JSON.stringify(pz).includes("507806") && !JSON.stringify(pz).includes(aId));
+  for (const id of ["507859", "507862", "507865"]) await req("POST", "/unlock", { treeId: id, method: "gps", species: "樟樹" }, B);
+  r = await req("GET", "/teams/mine", undefined, A);
+  const z7b = r.team?.puzzle?.find((p) => p.id === "z7");
+  check("隊伍拼圖：滿 3 棵就點亮，數字不會超過 3", z7b?.done === true && z7b.count === 3, JSON.stringify(z7b));
+  check("隊徽：沒設定時用預設", r.team?.badge?.shape === "shield" && r.team.badge.icon === "leaf", JSON.stringify(r.team?.badge));
+  r = await req("POST", "/teams/badge", { shape: "hex", color: "orange", icon: "sun" }, B);
+  check("隊徽：不是隊長不能改", r.status === 403, `${r.status} ${r.error}`);
+  r = await req("POST", "/teams/badge", { shape: "hex", color: "<script>", icon: "sun" }, A);
+  check("隊徽：不在選項裡的被擋", r.status === 400, `${r.status} ${r.error}`);
+  r = await req("POST", "/teams/badge", { shape: "hex", color: "orange", icon: "sun" }, A);
+  check("隊徽：隊長改成功", r.ok && r.team.badge.shape === "hex" && r.team.badge.color === "orange" && r.team.badge.icon === "sun", JSON.stringify(r.team?.badge || r));
+  r = await req("GET", "/teams/mine", undefined, B);
+  check("隊徽：隊友看到新的隊徽，人數上限沒被改掉", r.team?.badge?.icon === "sun" && r.team.settings.maxMembers === 5, JSON.stringify(r.team?.settings));
+
+  // 全校足跡
+  r = await req("GET", "/visits?id=507806");
+  check("足跡：沒登入不能看", r.status === 401);
+  r = await req("GET", "/visits?id=507806", undefined, B);
+  check("足跡：這週 1 人（解鎖＋澆水的同一個人只算一次）", r.ok && r.visits.week === 1 && r.visits.total === 1, JSON.stringify(r));
+  r = await req("GET", "/visits?id=507859", undefined, A);
+  check("足跡：別人來過也算", r.ok && r.visits.week === 1, JSON.stringify(r));
+  db.run("INSERT INTO waterings (player_id, tree_id, day, created_at) VALUES (?, '507859', '2000-01-01', '2000-01-01T00:00:00Z')", [aId]);
+  db.run("UPDATE unlocks SET created_at = '2000-01-01T00:00:00Z' WHERE tree_id = '507859'");
+  r = await req("GET", "/visits?id=507859", undefined, A);
+  check("足跡：很久以前來過的不算這週，但算在全部", r.ok && r.visits.week === 0 && r.visits.total === 2, JSON.stringify(r));
+  r = await req("GET", "/visits?id=999999", undefined, A);
+  check("足跡：沒人來過的樹是 0", r.ok && r.visits.week === 0 && r.visits.total === 0, JSON.stringify(r));
+  r = await req("GET", "/visits?id=../x", undefined, A);
+  check("足跡：奇怪的樹編號被擋", r.status === 400);
+  check("足跡：只回傳人數", r.status === 400 && Object.keys((await req("GET", "/visits?id=507806", undefined, A)).visits).join() === "week,total");
   const C = await newPlayer("小松鼠"), D = await newPlayer("台灣藍鵲"), E = await newPlayer("五色鳥"), F = await newPlayer("白頭翁");
   for (const t of [C, D, E]) await req("POST", "/teams/join", { code }, t);
   r = await req("POST", "/teams/join", { code }, F);

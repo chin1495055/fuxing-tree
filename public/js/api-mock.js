@@ -4,6 +4,8 @@
 import { store } from "./store.js";
 import { checkName } from "./moderation.js";
 import { dailyFeatured } from "./daily.js";
+import { puzzleOf, ZONES } from "./zones.js";
+import { BADGE_DEFAULT, cleanBadge } from "./badge.js";
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const rid = (n = 12) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join("");
@@ -24,11 +26,15 @@ export function qrKey(treeId) {
 const DEMO_TEAMS = {
   DEMO01: {
     id: "mock-team-1", name: "榕樹探險隊", code: "DEMO01", ownerId: "mock-p1", mock: true,
-    settings: { maxMembers: 5 },
+    settings: { maxMembers: 5, badge: { shape: "shield", color: "teal", icon: "bird" } },
     members: [
-      { id: "mock-p1", nickname: "小松鼠", tag: "3021", mock: true, species: ["榕樹", "樟樹", "山櫻花", "龍柏", "茄冬/重陽木"] },
-      { id: "mock-p2", nickname: "綠繡眼", tag: "7714", mock: true, species: ["山櫻花", "臺灣欒樹", "美人樹"] },
+      { id: "mock-p1", nickname: "小松鼠", tag: "3021", mock: true, species: ["榕樹", "樟樹", "山櫻花", "龍柏", "茄冬/重陽木"],
+        avatar: { shirt: "#e0533d", pants: "#3b4a6b", hat: "cap", skin: "#f1c9a0", hair: "short", hairColor: "#6b3e1f", acc: "bag", shoes: "none" } },
+      { id: "mock-p2", nickname: "綠繡眼", tag: "7714", mock: true, species: ["山櫻花", "臺灣欒樹", "美人樹"],
+        avatar: { shirt: "#7cc8f0", pants: "#2f3a4a", hat: "rainhat", skin: "#e8b88a", hair: "long", hairColor: "#222222", acc: "can", shoes: "boots" } },
     ],
+    // 示範隊友認識過的樹（拼圖用）：每塊挑幾棵
+    trees: ["z1", "z1", "z1", "z2", "z2", "z4", "z4", "z4", "z8"].map((z, i) => ZONES.find((x) => x.id === z).trees.split(" ")[i]),
   },
 };
 
@@ -192,8 +198,12 @@ export const api = {
   async getMyTeam() {
     const t = store.get("team");
     const p = me();
-    if (t && p) { const self = t.members.find((m) => m.self); if (self) { self.nickname = p.nickname; self.tag = p.tag; } }
-    if (t) t.activity = teamActivity(t, p);
+    if (t && p) { const self = t.members.find((m) => m.self); if (self) { self.nickname = p.nickname; self.tag = p.tag; self.avatar = p.avatar; } }
+    if (t) {
+      t.activity = teamActivity(t, p);
+      t.badge = cleanBadge(t.settings?.badge) || { ...BADGE_DEFAULT };
+      t.puzzle = puzzleOf([...(t.trees || []), ...Object.keys(store.get("unlocks", {}))]);
+    }
     return t;
   },
 
@@ -210,6 +220,30 @@ export const api = {
     if (kind === "none") delete t.cheers[k]; else t.cheers[k] = kind;
     store.set("team", t);
     return this.getMyTeam();
+  },
+
+  async setBadge(badge) {
+    await delay(60);
+    const p = requireMe(), t = store.get("team");
+    if (!t) fail("你還沒有隊伍");
+    if (t.ownerId !== p.id) fail("只有隊長可以改隊徽");
+    const b = cleanBadge(badge);
+    if (!b) fail("隊徽資料不正確");
+    t.settings = { ...t.settings, badge: b };
+    store.set("team", t);
+    return this.getMyTeam();
+  },
+
+  // 本機沒有其他玩家：用樹的編號算一個固定的假人數，再加上自己最近 7 天有沒有來過
+  async visits(treeId) {
+    await delay(60);
+    let h = 0;
+    for (const ch of String(treeId)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const fake = h % 3 === 0 ? 0 : h % 9; // 三分之一的樹「這週沒人來」
+    const since = Date.now() - 7 * 864e5, u = store.get("unlocks", {})[treeId];
+    const today7 = taipeiDay(Date.now() - 6 * 864e5);
+    const me = (u && Date.parse(u.at) >= since) || store.get("waterings", []).some((w) => w.treeId === treeId && w.day >= today7) ? 1 : 0;
+    return { week: fake + me, total: fake + (h % 25) + (u ? 1 : 0) };
   },
 
   async reportNickname(playerId, reason) {

@@ -15,6 +15,8 @@
 //   GET    /api/teams/mine     我的隊伍（沒有隊伍回 team: null；含 activity 隊伍動態，只到日期）
 //   POST   /api/teams/leave    退出隊伍
 //   POST   /api/teams/cheer    給隊友的動態按加油貼圖 {playerId, species, kind: "wow"|"want"|"clap"|"none"} → {team}
+//   POST   /api/teams/badge    隊長改隊徽 {shape, color, icon}（只能從 public/js/badge.js 的選項挑）→ {team}
+//   GET    /api/visits?id=     全校足跡：這棵樹最近 7 天、和全部有幾個人來過（只有人數，沒有名字和時間）
 //   POST   /api/reports        檢舉暱稱 {playerId, reason}
 //   GET    /api/health         檢查資料庫連線，回傳 stage
 //   GET    /api/dev/qr-links   （只有測試站）取得 QR 樹牌測試連結的驗證碼
@@ -25,6 +27,8 @@
 
 import { checkName } from "../public/js/moderation.js";
 import { dailyFeatured } from "../public/js/daily.js";
+import { puzzleOf } from "../public/js/zones.js";
+import { BADGE_DEFAULT, cleanBadge } from "../public/js/badge.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 個字，去掉容易看錯的 0 O 1 I
 const MAX_TEAM = 5;
@@ -291,8 +295,12 @@ async function teamView(env, teamId, meId) {
   const team = await env.DB.prepare("SELECT * FROM teams WHERE id = ?").bind(teamId).first();
   if (!team) return null;
   const { results: members } = await env.DB.prepare(
-    `SELECT p.id, p.nickname, p.tag, m.joined_at FROM team_members m JOIN players p ON p.id = m.player_id
+    `SELECT p.id, p.nickname, p.tag, p.avatar, m.joined_at FROM team_members m JOIN players p ON p.id = m.player_id
      WHERE m.team_id = ? ORDER BY m.joined_at`
+  ).bind(teamId).all();
+  // 隊伍拼圖：全隊認識過的樹落在校園 9 塊的哪幾塊（只回傳每塊的數量，不回傳是誰、哪一棵）
+  const { results: treeRows } = await env.DB.prepare(
+    `SELECT DISTINCT u.tree_id FROM unlocks u JOIN team_members m ON m.player_id = u.player_id WHERE m.team_id = ?`
   ).bind(teamId).all();
   const { results: sp } = await env.DB.prepare(
     `SELECT DISTINCT u.player_id, u.species FROM unlocks u JOIN team_members m ON m.player_id = u.player_id WHERE m.team_id = ?`
@@ -325,13 +333,19 @@ async function teamView(env, teamId, meId) {
       if (c.from_id === meId) o.mine = c.kind;
     }
   } catch { /* 還沒有 cheers 資料表 */ }
+  const settings = { maxMembers: MAX_TEAM, ...parseJson(team.settings, {}) };
   return {
     id: team.id,
     name: team.name,
     code: team.code,
     ownerId: team.owner_id,
-    settings: { maxMembers: MAX_TEAM, ...parseJson(team.settings, {}) },
-    members: members.map((m) => ({ id: m.id, nickname: m.nickname, tag: m.tag, self: m.id === meId, species: speciesOf[m.id] || [] })),
+    settings,
+    badge: cleanBadge(settings.badge) || { ...BADGE_DEFAULT },
+    puzzle: puzzleOf(treeRows.map((r) => r.tree_id)),
+    members: members.map((m) => ({
+      id: m.id, nickname: m.nickname, tag: m.tag, self: m.id === meId, species: speciesOf[m.id] || [],
+      avatar: { ...DEFAULT_AVATAR, ...parseJson(m.avatar, {}) },
+    })),
     activity: acts.filter((a) => nameOf[a.player_id]).map((a) => ({
       playerId: a.player_id, nickname: nameOf[a.player_id].nickname, tag: nameOf[a.player_id].tag,
       self: a.player_id === meId, species: a.species, day: taipeiDay(Date.parse(a.at)),
@@ -435,6 +449,45 @@ async function cheer(request, env) {
   return { team: await teamView(env, teamId, me.id) };
 }
 
+/** 隊長改隊徽：存在 teams.settings（JSON）裡，不用改資料表 */
+async function setBadge(request, env) {
+  const me = await auth(request, env);
+  const badge = cleanBadge(await readBody(request));
+  if (!badge) fail(400, "隊徽資料不正確");
+  const teamId = await myTeamId(env, me.id);
+  if (!teamId) fail(404, "你還沒有隊伍");
+  const team = await env.DB.prepare("SELECT owner_id, settings FROM teams WHERE id = ?").bind(teamId).first();
+  if (team.owner_id !== me.id) fail(403, "只有隊長可以改隊徽");
+  const settings = { ...parseJson(team.settings, {}), badge };
+  await env.DB.prepare("UPDATE teams SET settings = ? WHERE id = ?").bind(JSON.stringify(settings), teamId).run();
+  return { team: await teamView(env, teamId, me.id) };
+}
+
+/* ---------------- 全校足跡 ---------------- */
+// 樹卡片上的「這週有幾個人來看過這棵樹」：最近 7 天在這棵樹解鎖或澆水的不同玩家人數。
+// 只給人數，不給名字、時間，也不分是不是你的隊友。
+async function visits(request, env, url) {
+  await auth(request, env);
+  const id = url.searchParams.get("id") || "";
+  if (!/^[A-Za-z0-9]{1,16}$/.test(id)) fail(400, "樹的編號不正確");
+  const since = new Date(Date.now() - 7 * 864e5).toISOString(), sinceDay = taipeiDay(Date.now() - 6 * 864e5);
+  const count = async (withWater, from) => {
+    const sql = withWater
+      ? `SELECT COUNT(*) AS n FROM (SELECT player_id FROM unlocks WHERE tree_id = ?1 AND created_at >= ?2
+           UNION SELECT player_id FROM waterings WHERE tree_id = ?1 AND day >= ?3)`
+      : "SELECT COUNT(*) AS n FROM unlocks WHERE tree_id = ?1 AND created_at >= ?2";
+    const st = env.DB.prepare(sql);
+    return (await (withWater ? st.bind(id, from[0], from[1]) : st.bind(id, from[0])).first()).n;
+  };
+  let week, total;
+  try { week = await count(true, [since, sinceDay]); total = await count(true, ["", ""]); }
+  catch (e) {
+    if (!/no such table/i.test(String(e?.message || e))) throw e;
+    week = await count(false, [since]); total = await count(false, [""]); // 還沒有澆水資料表
+  }
+  return { visits: { week, total } };
+}
+
 async function leaveTeam(request, env) {
   const me = await auth(request, env);
   await leaveTeamOf(env, me.id);
@@ -492,6 +545,8 @@ const ROUTES = {
   "GET /api/teams/mine": getMyTeam,
   "POST /api/teams/leave": leaveTeam,
   "POST /api/teams/cheer": cheer,
+  "POST /api/teams/badge": setBadge,
+  "GET /api/visits": visits,
   "POST /api/reports": report,
   "GET /api/health": health,
   "GET /api/dev/qr-links": devQrLinks,

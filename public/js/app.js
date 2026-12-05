@@ -24,7 +24,8 @@ function dayLabel(day) {
 }
 import { SFX, isMuted, setMuted } from "./sfx.js";
 import { dailyFeatured } from "./daily.js";
-// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
+import { ZONES } from "./zones.js";
+import { BADGE_SHAPES, BADGE_COLORS, BADGE_ICONS, badgeSvg } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
 let clayMod = null;
 const loadClay = () => (clayMod ??= import("./clay.js"));
@@ -186,7 +187,8 @@ function treeCard(id) {
   const head = `
     <p class="eyebrow">${f ? "主角樹 · " : ""}樹木編號 423301-${esc(id)}</p>
     <h2>${esc(t.sp)}</h2>
-    <div class="badges">${badge(t.origin)}${t.status === "正常" ? "" : `<span class="badge warn">${esc(t.status)}</span>`}${status}</div>`;
+    <div class="badges">${badge(t.origin)}${t.status === "正常" ? "" : `<span class="badge warn">${esc(t.status)}</span>`}${status}</div>
+    <p class="visits" id="visits" aria-live="polite">${visitsText(visitCache.get(id)?.v)}</p>`;
   const facts = `
     <dl class="facts">
       <dt>位置</dt><dd>${esc(whereText(t.x, t.z))}</dd>
@@ -210,8 +212,29 @@ function waterBlock(id) {
   else act = `<span class="water-state">站在這棵樹旁邊按定位（準星）後，就能幫它澆水</span>`;
   return `<div class="water-box">${act}<p class="tiny muted">${n ? `你幫這棵樹澆過 ${n} 次水・` : ""}遊戲裡的澆水，不用真的倒水喔</p></div>`;
 }
+// 全校足跡：最近 7 天幾個人來過（只有人數）。同一棵樹 1 分鐘內不重複問伺服器
+const visitCache = new Map();
+function visitsText(v) {
+  if (!v) return "";
+  if (v.week > 0) return `${mi("i-person")} 這週有 <b>${v.week}</b> 個人來看過這棵樹`;
+  if (v.total > 0) return `${mi("i-person")} 這週還沒有人來看它，去陪陪它吧`;
+  return `${mi("i-person")} 還沒有人來認識過它，你可以當第一個！`;
+}
+async function loadVisits(id, force = false) {
+  const c = visitCache.get(id);
+  if (!force && c && Date.now() - c.t < 60e3) return;
+  try {
+    const v = await api.visits(id);
+    visitCache.set(id, { v, t: Date.now() });
+    const el = $("#visits");
+    if (el && sheetId === id) el.innerHTML = visitsText(v);
+  } catch { /* 拿不到就不顯示 */ }
+}
+let sheetId = null;
 function openSheet(id) {
+  sheetId = id;
   $("#sheet-body").innerHTML = treeCard(id);
+  loadVisits(id);
   $("#sheet-body").onclick = (e) => { const b = e.target.closest("[data-water]"); if (b) doWater(b.dataset.water); };
   sheet.classList.add("open");
   sheet.setAttribute("aria-hidden", "false");
@@ -250,6 +273,7 @@ async function doUnlock(id, method, key) {
   let res;
   try { res = await api.unlock(id, method, key, treeById[id].sp); }
   catch (err) { toast(err.message, 4000); openSheet(id); return; }
+  visitCache.delete(id);
   unlocks = await api.getUnlocks();
   world.setUnlocked(unlocks);
   refreshHud();
@@ -309,7 +333,7 @@ async function doWater(id) {
   watering = true;
   const t = treeById[id];
   const rewBefore = openRewards(curLevel(), unlocks);
-  try { water = await api.water(id); }
+  try { water = await api.water(id); visitCache.delete(id); }
   catch (err) { toast(err.message, 4000); try { water = await api.getWater(); } catch { /* 保留舊狀態 */ } openSheet(id); return; }
   finally { watering = false; }
   const gained = REWARDS.filter((r) => rewardOpen(r) && !rewBefore.has(r.k + r.v));
@@ -763,6 +787,94 @@ function cheerRow(a) {
   return `<div class="cheers">${CHEERS.map(([k, label]) =>
     `<button type="button" class="${a.myCheer === k ? "on" : ""}" data-cheer="${k}" data-to="${esc(a.playerId)}" data-sp="${esc(a.species)}" aria-pressed="${a.myCheer === k}">${label}${n(k) ? ` ${n(k)}` : ""}</button>`).join("")}</div>`;
 }
+// 隊伍拼圖：校園小地圖分成 9 塊（public/js/zones.js），全隊在那一塊認識夠多棵樹就點亮。
+// 小地圖：x 往右、z 往下（跟地圖一開始的方向一樣）。每一塊＝那塊樹的外圍輪廓＋建築＋樹點。
+let puzzleGeo = null;
+function puzzleGeometry() {
+  if (puzzleGeo) return puzzleGeo;
+  const xs = C.boundary.map((p) => p[0]), zs = C.boundary.map((p) => p[1]);
+  const pad = 8, minX = Math.min(...xs) - pad, minZ = Math.min(...zs) - pad;
+  const W = Math.max(...xs) + pad - minX, H = Math.max(...zs) + pad - minZ;
+  const pt = ([x, z]) => `${(x - minX).toFixed(1)},${(z - minZ).toFixed(1)}`;
+  const poly = (p) => p.map(pt).join(" ");
+  // 凸包（Andrew's monotone chain）：一塊的外圍輪廓
+  const hull = (ps) => {
+    ps = [...ps].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const p of ps) { while (lo.length >= 2 && cross(lo.at(-2), lo.at(-1), p) <= 0) lo.pop(); lo.push(p); }
+    for (const p of ps.reverse()) { while (up.length >= 2 && cross(up.at(-2), up.at(-1), p) <= 0) up.pop(); up.push(p); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  };
+  const areaOf = { "操場": [C.areas[0], C.areas[1]], "公園": [C.areas[2]] };
+  const zones = ZONES.map((z) => {
+    const ts = z.trees.split(" ").map((id) => treeById[id]).filter(Boolean);
+    const pts = ts.map((t) => [t.x, t.z]);
+    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const shapes = z.places.flatMap((name) => areaOf[name] ? areaOf[name].filter(Boolean).map((a) => a.poly) : C.buildings.filter((b) => b.name === name).map((b) => b.poly));
+    return { id: z.id, name: z.name, hull: poly(hull(pts)), shapes: shapes.map(poly), dots: pts.map(pt), label: [cx - minX, cz - minZ] };
+  });
+  return (puzzleGeo = { W, H, outline: poly(C.boundary), zones });
+}
+function puzzleCard(puzzle) {
+  const g = puzzleGeometry(), by = Object.fromEntries((puzzle || []).map((p) => [p.id, p]));
+  const lit = (puzzle || []).filter((p) => p.done).length;
+  const svg = `<svg class="puzzle-map" viewBox="0 0 ${g.W.toFixed(0)} ${g.H.toFixed(0)}" role="img" aria-label="校園拼圖，點亮 ${lit} 塊，共 ${g.zones.length} 塊">
+    <polygon class="pz-outline" points="${g.outline}"/>
+    ${g.zones.map((z) => `<g class="pz ${by[z.id]?.done ? "on" : ""}">
+      <polygon class="pz-hull" points="${z.hull}"/>
+      ${z.shapes.map((s) => `<polygon class="pz-bld" points="${s}"/>`).join("")}
+      ${z.dots.map((d) => { const [x, y] = d.split(","); return `<circle class="pz-dot" cx="${x}" cy="${y}" r="1.7"/>`; }).join("")}
+    </g>`).join("")}
+    ${g.zones.map((z) => `<text class="pz-label ${by[z.id]?.done ? "on" : ""}" x="${z.label[0].toFixed(1)}" y="${z.label[1].toFixed(1)}">${esc(z.name)}</text>`).join("")}
+  </svg>`;
+  return `<div class="card"><h2>隊伍拼圖</h2>
+    <div class="level"><span class="lv">${lit}</span><div class="grow"><b>/ ${g.zones.length} 塊</b><div class="progress"><i style="width:${(lit / g.zones.length) * 100}%"></i></div></div></div>
+    ${svg}
+    <ul class="pz-list">${(puzzle || []).map((p) => `<li class="${p.done ? "on" : ""}">${p.done ? mi("b-star") : ""}<span>${esc(p.name)}</span><b>${p.count}/${p.need}</b></li>`).join("")}</ul>
+    <p class="tiny muted">校園分成 ${g.zones.length} 塊，全隊在同一塊認識 ${puzzle?.[0]?.need ?? 3} 棵不同的樹，那塊就會亮起來。大家分頭找，比較快喔！</p></div>`;
+}
+// 隊徽編輯：形狀、顏色、圖案都從固定選項挑
+const BADGE_NAMES = {
+  shield: "盾牌", circle: "圓形", hex: "六角形", flag: "旗子",
+  green: "綠", teal: "青", blue: "藍", purple: "紫", pink: "粉紅", red: "紅", orange: "橘", yellow: "黃",
+  leaf: "葉子", tree: "大樹", flower: "花", bird: "小鳥", sun: "太陽", drop: "水滴", star: "星星", mushroom: "香菇",
+};
+function badgeDialog() {
+  let cur = { ...team.badge };
+  const rows = [["shape", "形狀", BADGE_SHAPES], ["color", "顏色", BADGE_COLORS], ["icon", "圖案", BADGE_ICONS]];
+  const body = () => `<h2>設計隊徽</h2>
+    <div class="badge-preview">${badgeSvg(cur, 112)}</div>
+    ${rows.map(([k, label, list]) => `<p class="badge-row-label">${label}</p><div class="badge-opts">${Object.keys(list).map((v) =>
+      `<button type="button" class="${cur[k] === v ? "on" : ""}" data-k="${k}" data-v="${v}" aria-pressed="${cur[k] === v}" aria-label="${BADGE_NAMES[v]}">${badgeSvg({ ...cur, [k]: v }, 40)}</button>`).join("")}</div>`).join("")}
+    <p class="err" id="bd-err"></p>
+    <div class="row-btns"><button class="btn" data-close type="button">取消</button><button class="btn primary" data-save type="button">儲存</button></div>`;
+  modal(`<div id="bd">${body()}</div>`, async (e, close) => {
+    const o = e.target.closest("[data-k]");
+    if (o) { cur = { ...cur, [o.dataset.k]: o.dataset.v }; $("#bd").innerHTML = body(); SFX.tap(); return; }
+    if (!e.target.closest("[data-save]")) return;
+    try { team = await api.setBadge(cur); close(); renderTeam(); toast("隊徽換好了"); }
+    catch (err) { $("#bd-err").textContent = err.message; }
+  });
+}
+// 隊友的小人：world.js 畫成圖片（第一次要載入 3D 程式，所以先顯示空框，畫好再補上）
+async function fillAvatars(root) {
+  const imgs = [...root.querySelectorAll("img[data-av]")];
+  if (!imgs.length) return;
+  try {
+    const { avatarSnapshot } = await import("./world.js");
+    for (const img of imgs) img.src = avatarSnapshot(JSON.parse(img.dataset.av), 160);
+  } catch { /* 手機不支援 3D 時就只顯示空框 */ }
+}
+async function showMember(m) {
+  const { avatarSnapshot } = await import("./world.js");
+  modal(`<div class="member-big">
+      <img src="${avatarSnapshot(m.avatar || {}, 320)}" alt="${esc(m.nickname)}的角色" width="200" height="250">
+      <h2>${esc(m.nickname)} <span class="tag">#${esc(m.tag)}</span></h2>
+      <p class="muted">${m.id === team.ownerId ? "隊長・" : ""}認識 ${m.self ? unlockedSpecies().size : (m.species || []).length} 種樹</p>
+    </div>
+    <div class="row-btns"><button class="btn primary" data-close type="button">好</button></div>`);
+}
 async function renderTeam() {
   const el = $("#tab-team");
   try { team = await api.getMyTeam(); }
@@ -797,13 +909,19 @@ async function renderTeam() {
   const mine = unlockedSpecies();
   const union = new Set(mine);
   team.members.forEach((m) => (m.species || []).forEach((s) => union.add(s)));
+  const isOwner = team.ownerId === player.id;
   el.innerHTML = `<div class="page-inner">
-    <h1>${esc(team.name)}${team.mock ? `<span class="mock">示範隊伍</span>` : ""}</h1>
+    <div class="team-head">
+      <button class="team-badge" type="button" ${isOwner ? `data-act="badge" aria-label="設計隊徽"` : `disabled aria-label="隊徽"`}>${badgeSvg(team.badge, 64)}${isOwner ? `<span class="badge-edit">${mi("i-pen")}</span>` : ""}</button>
+      <div class="grow"><h1>${esc(team.name)}${team.mock ? `<span class="mock">示範隊伍</span>` : ""}</h1>
+        <p class="tiny muted">${isOwner ? "你是隊長，點隊徽可以重新設計" : "隊徽由隊長設計"}</p></div>
+    </div>
     <div class="card"><h2>邀請碼</h2><p class="code">${esc(team.code)}</p>
       <p class="tiny muted">同學在「隊伍」分頁輸入這組碼就能加入。目前 ${team.members.length} / ${team.settings.maxMembers} 人。</p></div>
     <div class="card"><h2>隊伍圖鑑</h2>
       <div class="level"><span class="lv">${union.size}</span><div class="grow"><b>/ ${SPECIES.length} 種</b><div class="progress"><i style="width:${(union.size / SPECIES.length) * 100}%"></i></div></div></div>
       <p class="tiny muted">全隊認識的樹種合起來算。你貢獻了 ${mine.size} 種。</p></div>
+    ${puzzleCard(team.puzzle)}
     <div class="card"><h2>隊伍動態</h2>
       ${(team.activity || []).length ? `<ul class="feed">${team.activity.map((a) => `
         <li><span class="feed-art" aria-hidden="true">${icon(a.species)}</span>
@@ -812,17 +930,23 @@ async function renderTeam() {
           <span class="tiny muted">${esc(dayLabel(a.day))}</span></li>`).join("")}</ul>`
         : `<p class="tiny muted">還沒有動態。隊友認識新的樹種時，會出現在這裡。</p>`}
       <p class="tiny muted">只顯示是哪一天，不顯示時間和是哪一棵樹，保護大家的位置。隊友的動態可以按貼圖幫他加油。</p></div>
-    <div class="card"><h2>成員</h2><ul class="list">${team.members.map((m) => `
-      <li><span class="member-ic" ${m.id === team.ownerId ? `title="隊長"` : ""}>${m.id === team.ownerId ? mi("b-crown") : mi("i-person")}</span>
+    <div class="card"><h2>成員</h2><ul class="list members">${team.members.map((m) => `
+      <li><button class="member-av" type="button" data-member="${esc(m.id)}" aria-label="看${esc(m.nickname)}的角色">
+          <img data-av="${esc(JSON.stringify(m.avatar || {}))}" alt="" width="48" height="60">
+          ${m.id === team.ownerId ? `<span class="crown" title="隊長">${mi("b-crown")}</span>` : ""}</button>
         <span class="grow"><b>${esc(m.nickname)}</b> <span class="tag">#${esc(m.tag)}</span>${m.self ? "（你）" : ""}${m.mock ? `<span class="mock">示範</span>` : ""}
         <div class="tiny muted">認識 ${m.self ? mine.size : (m.species || []).length} 種</div></span>
         ${m.self ? "" : `<button class="linkbtn" data-report="${esc(m.id)}" data-name="${esc(m.nickname)}" type="button">檢舉暱稱</button>`}</li>`).join("")}</ul></div>
     <div class="card"><h2>隊伍任務</h2><p class="muted tiny">規劃中。之後會在這裡放全隊一起完成的目標。</p></div>
     <button class="btn danger" data-act="leave" type="button">退出隊伍</button>
   </div>`;
+  fillAvatars(el);
   el.onclick = async (e) => {
     const r = e.target.closest("[data-report]");
     const c = e.target.closest("[data-cheer]");
+    const mb = e.target.closest("[data-member]");
+    if (mb) return showMember(team.members.find((m) => m.id === mb.dataset.member));
+    if (e.target.closest("[data-act]")?.dataset.act === "badge") return badgeDialog();
     if (c) {
       // 按同一個貼圖第二次＝收回
       const next = c.classList.contains("on") ? "none" : c.dataset.cheer;

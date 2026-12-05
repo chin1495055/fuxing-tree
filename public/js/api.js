@@ -74,6 +74,10 @@ const realApi = {
   async leaveTeam() { await call("POST", "/teams/leave", {}); return true; },
   /** 給隊友的動態按加油貼圖（kind: wow/want/clap，none＝收回），回傳更新後的隊伍 */
   async cheer(playerId, species, kind) { return (await call("POST", "/teams/cheer", { playerId, species, kind })).team; },
+  /** 隊長改隊徽 {shape, color, icon}，回傳更新後的隊伍 */
+  async setBadge(badge) { return (await call("POST", "/teams/badge", badge)).team; },
+  /** 全校足跡：這棵樹最近 7 天／全部有幾個人來過 {week, total} */
+  async visits(treeId) { return (await call("GET", "/visits?id=" + encodeURIComponent(treeId))).visits; },
 
   async reportNickname(playerId, reason) { await call("POST", "/reports", { playerId, reason }); return true; },
 

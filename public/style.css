@@ -390,6 +390,49 @@ body.failed .boot { opacity: 1; pointer-events: auto; }
 .feed li { align-items: flex-start; }
 .feed-art { margin-top: 2px; }
 /* 加油貼圖 */
+/* 樹卡片：全校足跡 */
+.visits { margin: 8px 0 0; min-height: 1.4em; font-size: 13px; color: var(--muted); }
+.visits b { color: var(--fg); }
+/* 隊徽 */
+.team-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.team-head h1 { margin: 0; }
+.team-head p { margin: 2px 0 0; }
+.team-badge { position: relative; flex: none; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; }
+.team-badge:disabled { cursor: default; }
+.badge-edit { position: absolute; right: -4px; bottom: -2px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--ink); background: var(--panel); color: var(--fg); }
+.badge-edit .mi { width: 14px; height: 14px; }
+.badge-preview { display: grid; place-items: center; margin: 4px 0 8px; }
+.badge-row-label { margin: 10px 0 4px; font-weight: 700; font-size: 14px; }
+.badge-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.badge-opts button { padding: 3px; line-height: 0; border: 2px solid transparent; border-radius: 12px; background: none; cursor: pointer; min-width: 48px; min-height: 48px; display: grid; place-items: center; }
+.badge-opts button.on { border-color: var(--ink); background: color-mix(in srgb, var(--mark) 45%, var(--panel)); }
+/* 成員的小人 */
+.members li { padding: 6px 2px; }
+.member-av { position: relative; flex: none; width: 52px; height: 64px; padding: 0; border: 2px solid var(--ink); border-radius: 12px; overflow: visible; cursor: pointer;
+  background: linear-gradient(#e9f5e1, #cfe7bf); }
+.member-av img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 10px; }
+.member-av .crown { position: absolute; top: -8px; left: -8px; line-height: 0; }
+.member-av .crown .mi { width: 22px; height: 22px; }
+.member-big { text-align: center; }
+.member-big img { display: block; margin: 0 auto 6px; width: 200px; height: 250px; border: 2px solid var(--ink); border-radius: 18px; background: linear-gradient(#e9f5e1, #cfe7bf); }
+.member-big h2 { margin: 6px 0 2px; }
+/* 隊伍拼圖 */
+.puzzle-map { display: block; width: 100%; height: auto; max-height: 360px; margin: 10px 0 6px; }
+.pz-outline { fill: #f3f6ef; stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; }
+.pz-hull { fill: #dfe3e8; stroke: #dfe3e8; stroke-width: 9; stroke-linejoin: round; }
+.pz-bld { fill: #c3c9d1; stroke: #9aa3ad; stroke-width: 0.6; }
+.pz-dot { fill: #a9b2bc; }
+.pz.on .pz-hull { fill: #c9ecb0; stroke: #c9ecb0; }
+.pz.on .pz-bld { fill: #8fcf6c; stroke: #3f7a2c; }
+.pz.on .pz-dot { fill: #2f7a3f; }
+.pz-label { font-size: 8px; font-weight: 700; text-anchor: middle; dominant-baseline: middle; fill: #6a737d; paint-order: stroke; stroke: #fff; stroke-width: 2.4px; stroke-linejoin: round; }
+.pz-label.on { fill: #1f4f22; }
+.pz-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pz-list li { display: flex; align-items: center; gap: 4px; padding: 5px 8px; font-size: 12px; border: 1.5px dashed var(--line); border-radius: 10px; color: var(--muted); }
+.pz-list li span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pz-list li b { font-family: var(--font-num); }
+.pz-list li.on { border: 1.5px solid var(--ink); background: color-mix(in srgb, #8fcf6c 35%, var(--panel)); color: var(--fg); }
+.pz-list li .mi { width: 14px; height: 14px; }
 .cheers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .cheers button {
   font: inherit; font-size: 12px; font-weight: 700; min-height: 30px; padding: 0 10px; cursor: pointer;
