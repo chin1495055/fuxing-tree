@@ -439,14 +439,15 @@ function refreshHud() {
 }
 
 /* ================= 角色 ================= */
-const SHIRTS = ["#2f7a4f", "#3a86ff", "#e4572e", "#f2c94c", "#9b5de5", "#f15bb5", "#ffffff"];
+const SHIRTS = ["#2f7a4f", "#3a86ff", "#e4572e", "#f2c94c", "#7cc8f0", "#9b5de5", "#f15bb5", "#ffffff"];
 const PANTS = ["#3b4a6b", "#2b2b2b", "#8d6e63", "#5c7a3a", "#6c757d"];
 const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a"];
-const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["leaf", "葉子"], ["straw", "草帽"], ["kapok", "木棉花"], ["grad", "畢業帽"], ["crown", "神木葉冠"]];
+const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["leaf", "葉子"], ["straw", "草帽"], ["rainhat", "黃色雨帽"], ["kapok", "木棉花"], ["grad", "畢業帽"], ["crown", "神木葉冠"], ["cloud", "小雨雲"]];
+const SHOES = [["none", "一般鞋"], ["boots", "雨靴"]];
 const HAIRS = [["short", "短髮"], ["long", "長髮"], ["pony", "馬尾"]];
 const HAIR_COLORS = ["#1f1a18", "#3a2a20", "#6b4430", "#a8723f", "#c9a46a"];
-const ACCS = [["none", "不帶"], ["bag", "背包"], ["lens", "放大鏡"], ["can", "澆水壺"], ["bird", "綠繡眼"]];
-const COLOR_NAMES = { "#9b5de5": "紫色上衣", "#f15bb5": "粉紅上衣", "#ffffff": "白色上衣", "#5c7a3a": "橄欖綠褲子" };
+const ACCS = [["none", "不帶"], ["bag", "背包"], ["lens", "放大鏡"], ["can", "澆水壺"], ["sprout", "小樹苗"], ["leafbrella", "葉子傘"], ["bird", "綠繡眼"]];
+const COLOR_NAMES = { "#7cc8f0": "天空藍上衣", "#9b5de5": "紫色上衣", "#f15bb5": "粉紅上衣", "#ffffff": "白色上衣", "#5c7a3a": "橄欖綠褲子" };
 // 10 級：[名稱, 需要認識幾種樹]。越後面越難升，第 10 級＝全校 50 種集滿
 const LEVELS = [["種子", 0], ["發芽", 1], ["嫩芽", 3], ["小苗", 6], ["幼樹", 10], ["小樹", 15], ["大樹", 21], ["老樹", 28], ["巨木", 38], ["神木", SPECIES.length]];
 function levelOf(nSp) {
@@ -470,10 +471,17 @@ const REWARDS = [
   { k: "acc", v: "bird", tree: "507806" },   // 山櫻花：綠繡眼
   { k: "hat", v: "grad", tree: "507769" },   // 鳳凰木：畢業帽
   { k: "hat", v: "kapok", tree: "508247" },  // 木棉：木棉花
-  { k: "acc", v: "can", water: 5 },          // 累積澆水 5 天：澆水壺
+  // 累積澆水天數（不用連續；一學期每天澆大約 60 天）：前密後疏，前兩週就有 3 個
+  { k: "shirt", v: "#7cc8f0", water: 2 },    // 天空藍上衣
+  { k: "acc", v: "can", water: 5 },          // 澆水壺
+  { k: "hat", v: "rainhat", water: 10 },     // 黃色雨帽
+  { k: "shoes", v: "boots", water: 15 },     // 雨靴
+  { k: "acc", v: "sprout", water: 20 },      // 手捧小樹苗
+  { k: "acc", v: "leafbrella", water: 30 },  // 葉子傘
+  { k: "hat", v: "cloud", water: 60 },       // 頭頂小雨雲
 ];
 const rewardFor = (k, v) => REWARDS.find((r) => r.k === k && r.v === v);
-const rewardName = (r) => COLOR_NAMES[r.v] || (r.k === "hat" ? HATS : ACCS).find(([v]) => v === r.v)?.[1] || r.v;
+const rewardName = (r) => COLOR_NAMES[r.v] || ({ hat: HATS, acc: ACCS, shoes: SHOES }[r.k] || []).find(([v]) => v === r.v)?.[1] || r.v;
 const rewardNeed = (r) => (r.lv ? `Lv.${r.lv}「${LEVELS[r.lv - 1][0]}」` : r.water ? `累積澆水 ${r.water} 天` : `解鎖主角樹「${short(treeById[r.tree]?.sp || "")}」`);
 const curLevel = () => levelOf(unlockedSpecies().size).lv;
 const rewardOpen = (r, lv = curLevel(), u = unlocks) => !r || (r.lv ? lv >= r.lv : r.water ? (water?.days || 0) >= r.water : !!u[r.tree]);
@@ -500,7 +508,7 @@ async function renderAvatar() {
   const group = (t, body) => `<div class="av-group"><h3>${t}</h3>${body}</div>`;
   const PANELS = {
     hair: ["頭髮", group("髮型", seg("hair", HAIRS)) + group("髮色", sw("hairColor", HAIR_COLORS))],
-    clothes: ["衣服", group("上衣", sw("shirt", SHIRTS)) + group("褲子", sw("pants", PANTS)) + group("膚色", sw("skin", SKINS))],
+    clothes: ["衣服", group("上衣", sw("shirt", SHIRTS)) + group("褲子", sw("pants", PANTS)) + group("鞋子", seg("shoes", SHOES)) + group("膚色", sw("skin", SKINS))],
     hat: ["帽子", seg("hat", HATS)],
     acc: ["配件", seg("acc", ACCS)],
   };

@@ -10,9 +10,10 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 /* ================= 小人（原創，地圖和角色頁共用）=================
    約 2.7 頭身的圓潤小人：頭髮、五官、脖子、手、鞋子都有。正面朝 +z。
    模型單位：腳底 y=0，頭頂約 3.0；地圖上再整體縮成真人大小。
-   造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf/grad/kapok/crown）、acc（none/bag/lens/can/bird）。
-   哪些要等級或主角樹才能用，規則在 app.js 的 REWARDS。 */
-export const AVATAR_DEFAULT = { shirt: "#2f7a4f", pants: "#3b4a6b", skin: "#f1c9a0", hat: "none", hair: "short", hairColor: "#3a2a20", acc: "none" };
+   造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf/rainhat/grad/kapok/crown/cloud）、
+   acc（none/bag/lens/can/sprout/leafbrella/bird）、shoes（none＝一般鞋/boots）。
+   哪些要等級、主角樹或澆水天數才能用，規則在 app.js 的 REWARDS。 */
+export const AVATAR_DEFAULT = { shirt: "#2f7a4f", pants: "#3b4a6b", skin: "#f1c9a0", hat: "none", hair: "short", hairColor: "#3a2a20", acc: "none", shoes: "none" };
 export function buildAvatar(shadow = false) {
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, ...o });
   const M = {
@@ -33,12 +34,12 @@ export function buildAvatar(shadow = false) {
   }
   const S = (r, w = 20, h = 14) => new THREE.SphereGeometry(r, w, h);
 
-  // 腿＋鞋（腿用 pivot 才能擺動）
+  // 腿＋鞋（腿用 pivot 才能擺動；鞋子另外一組，換造型時重做）
+  const shoeGs = [];
   const legs = [-0.19, 0.19].map((x) => {
     const g = new THREE.Group(); g.position.set(x, 1.0, 0); body.add(g);
     part(new THREE.CapsuleGeometry(0.16, 0.6, 4, 12), M.pants, 0, -0.45, 0, g);
-    part(S(0.2), M.shoe, 0, -0.88, 0.07, g).scale.set(0.95, 0.62, 1.35);
-    part(new THREE.CylinderGeometry(0.19, 0.2, 0.05, 16), M.sole, 0, -0.97, 0.07, g).scale.set(1, 1, 1.4);
+    const sg = new THREE.Group(); g.add(sg); shoeGs.push(sg);
     return g;
   });
   // 臀部（褲頭）＋身體：用旋轉曲線做成圓潤的上衣
@@ -143,6 +144,23 @@ export function buildAvatar(shadow = false) {
         const p = part(S(0.12, 12, 8), petal, 0, 0.11, 0, piv); p.scale.set(0.75, 1.15, 0.35); p.rotation.x = -0.5;
       }
       part(S(0.06, 10, 8), cen, 0, 0, 0.03, f);
+    } else if (kind === "rainhat") {
+      // 黃色雨帽（累積澆水 10 天）：圓頂＋往下斜的寬帽簷
+      const m = mat(0xffcf2e, { roughness: 0.35, side: THREE.DoubleSide });
+      // 帽簷要高過眼睛（眼睛在 y≈0），不然臉會被遮住
+      part(new THREE.SphereGeometry(0.62, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), m, 0, 0.24, 0, hatG).scale.set(1, 0.8, 1);
+      part(new THREE.CylinderGeometry(0.6, 0.92, 0.16, 32, 1, true), m, 0, 0.2, 0, hatG);
+      part(new THREE.TorusGeometry(0.61, 0.035, 6, 28), mat(0xe0a800), 0, 0.28, 0, hatG).rotation.x = Math.PI / 2;
+    } else if (kind === "cloud") {
+      // 頭頂小雨雲（累積澆水 60 天）：一朵白雲飄在頭上，下面掛著三顆水滴
+      // 雲加一點自發光，背光面才不會變灰；高度壓低，角色頁的框才放得下
+      const white = mat(0xffffff, { roughness: 0.9, emissive: 0x8a96a0 }), drop = mat(0x5fc8f5, { roughness: 0.25 });
+      [[0, 0.92, 0, 0.3], [-0.3, 0.84, 0.02, 0.22], [0.3, 0.85, -0.02, 0.24], [0.12, 1.06, 0, 0.2], [-0.14, 1.02, 0.05, 0.18]]
+        .forEach(([x, y, z, r]) => part(S(r, 16, 12), white, x, y, z, hatG).scale.set(1, 0.8, 0.9));
+      [[-0.2, 0.62], [0.05, 0.57], [0.25, 0.64]].forEach(([x, y]) => {
+        part(S(0.05, 10, 8), drop, x, y, 0.02, hatG).scale.set(1, 1.4, 1);
+        part(new THREE.ConeGeometry(0.035, 0.07, 8), drop, x, y + 0.08, 0.02, hatG);
+      });
     } else if (kind === "crown") {
       // 神木葉冠（第 10 級）：一圈金綠色的葉子
       const leaf = mat(0x8cc63f, { metalness: 0.2, roughness: 0.4 }), gold = mat(0xf2c230, { metalness: 0.5, roughness: 0.35 });
@@ -153,6 +171,22 @@ export function buildAvatar(shadow = false) {
         l.scale.set(0.55, 1.2, 0.3); l.rotation.y = a; l.rotation.x = -0.35;
       }
     }
+  }
+  function buildShoes(kind) {
+    shoeGs.forEach((sg) => {
+      clear(sg);
+      if (kind === "boots") {
+        // 黃色雨靴（累積澆水 15 天）：靴筒包住小腿、圓圓的鞋頭、深色鞋底和靴口
+        const y = mat(0xf6c624, { roughness: 0.35 }), dk = mat(0x3c4a3a);
+        part(new THREE.CylinderGeometry(0.205, 0.2, 0.44, 18), y, 0, -0.71, 0, sg);
+        part(new THREE.TorusGeometry(0.2, 0.03, 6, 20), dk, 0, -0.49, 0, sg).rotation.x = Math.PI / 2;
+        part(S(0.21), y, 0, -0.87, 0.08, sg).scale.set(0.98, 0.6, 1.38);
+        part(new THREE.CylinderGeometry(0.2, 0.21, 0.06, 16), dk, 0, -0.97, 0.07, sg).scale.set(1, 1, 1.42);
+      } else {
+        part(S(0.2), M.shoe, 0, -0.88, 0.07, sg).scale.set(0.95, 0.62, 1.35);
+        part(new THREE.CylinderGeometry(0.19, 0.2, 0.05, 16), M.sole, 0, -0.97, 0.07, sg).scale.set(1, 1, 1.4);
+      }
+    });
   }
   function buildAcc(kind) {
     clear(accBack); clear(accHand);
@@ -179,6 +213,29 @@ export function buildAvatar(shadow = false) {
       const sp = part(new THREE.CylinderGeometry(0.028, 0.04, 0.36, 8), tin, 0, -0.2, 0.26, g);
       sp.rotation.x = 0.95;
       part(new THREE.CylinderGeometry(0.07, 0.035, 0.06, 12), rim, 0, -0.08, 0.41, g).rotation.x = 0.95; // 蓮蓬頭
+    } else if (kind === "sprout") {
+      // 手捧小樹苗（累積澆水 20 天）：右手往前托著一個陶盆，盆裡一株兩片葉的小苗
+      const g = new THREE.Group(); g.rotation.x = 1.15; accHand.add(g);
+      const p = new THREE.Group(); p.position.set(0, 0.2, 0.06); p.rotation.x = -1.15; g.add(p); // 盆子保持直立
+      const clayM = mat(0xc8683c, { roughness: 0.85 }), soil = mat(0x5a3b26), leaf = mat(0x6cc24a);
+      part(new THREE.CylinderGeometry(0.19, 0.14, 0.24, 18), clayM, 0, 0.05, 0, p);
+      part(new THREE.TorusGeometry(0.19, 0.035, 6, 20), clayM, 0, 0.17, 0, p).rotation.x = Math.PI / 2;
+      part(new THREE.CircleGeometry(0.17, 18), soil, 0, 0.16, 0, p).rotation.x = -Math.PI / 2;
+      part(new THREE.CylinderGeometry(0.018, 0.022, 0.24, 6), leaf, 0, 0.28, 0, p);
+      [-1, 1].forEach((sd) => {
+        const l = part(S(0.09, 12, 8), leaf, sd * 0.09, 0.4, 0, p);
+        l.scale.set(1.25, 0.32, 0.7); l.rotation.z = sd * 0.45;
+      });
+    } else if (kind === "leafbrella") {
+      // 大葉子傘（累積澆水 30 天）：右手握著葉柄，一片大葉子撐在頭頂上
+      const g = new THREE.Group(); accHand.add(g);
+      const stem = mat(0x7fa83a), leaf = mat(0x4f9a3a, { side: THREE.DoubleSide }), vein = mat(0x9cc95a);
+      part(new THREE.CylinderGeometry(0.035, 0.045, 2.45, 8), stem, 0, 1.17, 0.02, g);
+      // 葉子中心移到頭頂正上方（手在身體右邊約 0.6），高過帽子；往前傾一點，正面看得到葉面
+      const blade = new THREE.Group(); blade.position.set(-0.6, 2.38, 0.05); blade.rotation.set(0.28, 0, 0.1); g.add(blade);
+      part(S(0.85, 28, 12), leaf, 0, 0, 0, blade).scale.set(1.05, 0.12, 1.1);
+      part(new THREE.CylinderGeometry(0.02, 0.02, 1.9, 6), vein, 0, 0.12, 0, blade).rotation.x = Math.PI / 2; // 葉脈
+      part(new THREE.CylinderGeometry(0.03, 0.035, 0.7, 6), stem, 0.33, 0.06, 0, blade).rotation.z = Math.PI / 2; // 葉柄彎過去接葉子
     } else if (kind === "bird") {
       // 肩膀上的綠繡眼（解鎖山櫻花主角樹）
       const g = new THREE.Group(); g.position.set(0.57, 1.77, 0.02); g.rotation.y = 0.35; accBack.add(g);
@@ -201,6 +258,7 @@ export function buildAvatar(shadow = false) {
     if (c.hair !== cur.hair) buildHair(c.hair);
     if (c.hat !== cur.hat || (c.hat === "cap" && c.shirt !== cur.shirt)) buildHat(c.hat, c.shirt);
     if (c.acc !== cur.acc) buildAcc(c.acc);
+    if (c.shoes !== cur.shoes) buildShoes(c.shoes);
     cur = c;
   }
   set(AVATAR_DEFAULT);
