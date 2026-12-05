@@ -842,10 +842,19 @@ void main() {
   // 從高處看時人會很小，靠腳下光圈（隨遠近放大）和「你」標籤讓學生找得到自己。
   const AV_SCALE = 0.55;
   avatar.scale.setScalar(AV_SCALE);
-  const marker = new THREE.Mesh(new THREE.RingGeometry(1.4, 2.1, 32).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x2f7a4f, transparent: true, opacity: 0.8, depthWrite: false }));
+  // 光圈用黃色＋深色外框（不跟操場、草地撞色）；關掉深度測試，走到哪都畫在地面、樹、操場之上。
+  // 畫的順序：場景 → 光圈外框(10) → 黃圈(11) → 小人(12)，所以小人仍站在光圈上面。
+  const marker = new THREE.Group();
+  for (const [r0, r1, color, order] of [[1.22, 2.3, 0x3b2a0c, 10], [1.4, 2.1, 0xffcc1f, 11]]) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, fog: false }));
+    ring.renderOrder = order;
+    ring.frustumCulled = false;
+    marker.add(ring);
+  }
   marker.position.y = 0.25;
   scene.add(marker);
+  avatar.renderOrder = 12;
   scene.add(avatar);
   const youEl = document.createElement("div");
   youEl.className = "you";
@@ -1160,7 +1169,9 @@ void main() {
     // 小人模型的正面朝 +z，旋轉 heading 剛好面向前進方向
     avatar.rotation.y = me.heading;
     placeAvatar();
-    marker.material.opacity = 0.55 + (reduced ? 0 : Math.sin(t * 3) * 0.2);
+    // 光圈輕輕呼吸（改用大小而不是透明度：不透明才能排在小人底下、場景之上）
+    const breathe = reduced ? 1 : 1 + Math.sin(t * 3) * 0.06;
+    marker.children.forEach((r) => r.scale.setScalar(breathe));
 
     // 主角樹選取效果
     featuredViews.forEach((v, id) => {

@@ -360,7 +360,7 @@ addEventListener("hashchange", handleRoute);
 
 /* ================= HUD ================= */
 function refreshHud() {
-  $("#hud-progress").textContent = `${unlockedSpecies().size} / ${SPECIES.length} 種`;
+  // 地圖上不顯示「認識幾種／共幾種」（2026-12-05 使用者決定）；進度看圖鑑與「我的」。
 }
 
 /* ================= 角色 ================= */

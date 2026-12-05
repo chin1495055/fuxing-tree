@@ -140,7 +140,11 @@ button, input { font: inherit; color: inherit; }
 .attr-text { padding-right: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .attr-text a { color: inherit; }
 .attr:not(.open) .attr-text { display: none; }
-.attr:not(.open) { background: rgba(255, 255, 255, 0.75); }
+.attr:not(.open) { background: rgba(255, 255, 255, 0.75); border-width: 1.5px; }
+/* 收起來時只剩小小的 ⓘ；看起來 22px，但手指可點範圍外擴到約 38px */
+.attr:not(.open) .attr-i { width: 22px; height: 22px; position: relative; }
+.attr:not(.open) .attr-i .ic { width: 14px; height: 14px; }
+.attr:not(.open) .attr-i::after { content: ""; position: absolute; inset: -8px; }
 @media (max-width: 420px) { .attr.open .attr-text { white-space: normal; padding-block: 4px; } .attr.open { border-radius: 16px; } }
 .toast {
   position: absolute; z-index: 5; left: 50%; top: calc(66px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -8px);
