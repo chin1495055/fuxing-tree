@@ -261,9 +261,13 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
   box-shadow: var(--pop-s); transition: transform .1s ease, box-shadow .1s ease;
 }
 .dex-item:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
-.dex-item .ic { width: auto; height: auto; font-size: 54px; line-height: 1; } /* 蓋掉共用 SVG 圖示的 .ic 24px 尺寸 */
+.dex-item .ic { width: auto; height: auto; line-height: 0; } /* 蓋掉共用 SVG 圖示的 .ic 24px 尺寸 */
+.dex-item .ic .tree-art { width: 76px; height: 76px; }
 .dex-item.locked { border-style: dashed; box-shadow: none; background: color-mix(in srgb, var(--fg) 5%, var(--panel)); }
-.dex-item.locked .ic { font-size: 68px; filter: brightness(0) opacity(0.22); }
+.dex-item.locked .ic .tree-art { width: 88px; height: 88px; filter: brightness(0) opacity(0.22); }
+.tree-art { display: block; }
+.cand .tree-art { display: inline-block; width: 34px; height: 34px; vertical-align: middle; margin: -4px 4px -4px -6px; }
+.cand button { display: flex; align-items: center; }
 .dex-item .nm { font-size: 14px; font-weight: 700; line-height: 1.3; }
 .dex-item .st { position: absolute; top: 6px; right: 8px; font-size: 13px; }
 .dex-item.star:not(.locked) { background: color-mix(in srgb, var(--mark) 26%, var(--panel)); }

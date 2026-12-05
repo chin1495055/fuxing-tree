@@ -4,6 +4,7 @@ import { api } from "./api.js";
 import { checkName } from "./moderation.js";
 import { createNav } from "./path.js";
 import { readPosition, canUnlock, MAX_ACC } from "./geo.js";
+import { treeArt } from "./tree-art.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -76,7 +77,8 @@ function whereText(x, z) {
   const dir = dirOf(x - best.b.c[0], z - best.b.c[1]);
   return best.d < 3 ? `${best.b.name}${dir}側旁` : `${best.b.name}${dir}側約 ${Math.round(best.d)} 公尺`;
 }
-const icon = (sp) => (/椰|海棗|旅人蕉|蒲葵/.test(sp) ? "🌴" : /柏|松|杉/.test(sp) ? "🌲" : /櫻|茶梅|桃|杜鵑|梅/.test(sp) ? "🌸" : "🌳");
+// 樹種插圖（Q 版 SVG，見 tree-art.js）。awake=false 是睡著的臉＝還沒認識
+const icon = (sp, awake = true) => treeArt(sp, { awake });
 const badge = (o) => `<span class="badge ${esc(o)}">${esc(o)}</span>`;
 
 /* ================= 狀態 ================= */
@@ -251,7 +253,7 @@ async function locate() {
     if (cands.length === 1) {
       const { t, d } = cands[0];
       modal(`
-        <div class="logo" aria-hidden="true">${icon(t.sp)}</div>
+        <div class="logo" aria-hidden="true">${icon(t.sp, false)}</div>
         <h2>可以解鎖：${esc(t.sp)}</h2>
         <p class="muted">距離約 ${Math.max(1, Math.round(d))} 公尺・定位誤差約 ${Math.round(pos.acc)} 公尺</p>
         <div class="row-btns"><button class="btn" data-close type="button">等一下</button><button class="btn primary" data-unlock="${esc(t.id)}" type="button">解鎖</button></div>`,
@@ -260,7 +262,7 @@ async function locate() {
       modal(`
         <h2>附近有 ${cands.length} 棵樹</h2>
         <p class="muted">樹靠得很近，選你現在站在旁邊的那一棵（定位誤差約 ${Math.round(pos.acc)} 公尺）</p>
-        <div class="cand">${cands.map(({ t, d }) => `<button class="btn" data-unlock="${esc(t.id)}" type="button">${icon(t.sp)} ${esc(t.sp)}・約 ${Math.max(1, Math.round(d))} 公尺</button>`).join("")}</div>
+        <div class="cand">${cands.map(({ t, d }) => `<button class="btn" data-unlock="${esc(t.id)}" type="button">${icon(t.sp, false)} ${esc(t.sp)}・約 ${Math.max(1, Math.round(d))} 公尺</button>`).join("")}</div>
         <button class="btn" data-close type="button">取消</button>`,
         (e, close) => { const b = e.target.closest("[data-unlock]"); if (b) { close(); doUnlock(b.dataset.unlock, "gps"); } });
     }
