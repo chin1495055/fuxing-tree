@@ -12,6 +12,16 @@ const CLAY_THUMB = {
   "美人樹": "floss", "臺灣欒樹": "goldenrain", "木棉": "kapok", "樟樹": "camphor", "榕樹": "banyan",
 };
 const hasClay = (sp) => !!CLAY_THUMB[sp];
+// 隊伍動態的日期（伺服器給臺北日期 YYYY-MM-DD）→ 今天／昨天／N 天前／M 月 D 日
+function dayLabel(day) {
+  const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  const n = Math.round((Date.parse(today) - Date.parse(day)) / 864e5);
+  if (n <= 0) return "今天";
+  if (n === 1) return "昨天";
+  if (n < 7) return `${n} 天前`;
+  const [, m, d] = day.split("-").map(Number);
+  return `${m} 月 ${d} 日`;
+}
 import { SFX, isMuted, setMuted } from "./sfx.js";
 // 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
@@ -240,7 +250,7 @@ async function doUnlock(id, method, key) {
   SFX.unlock();
   if (newSp) SFX.newSpecies();
   if (lvUp || gained.length) SFX.levelUp();
-  navigator.vibrate?.(lvUp || feat ? [40, 60, 40] : 30);
+  if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(lvUp || feat ? [40, 60, 40] : 30);
   openSheet(id);
 }
 
@@ -646,6 +656,13 @@ async function renderTeam() {
     <div class="card"><h2>隊伍圖鑑</h2>
       <div class="level"><span class="lv">${union.size}</span><div class="grow"><b>/ ${SPECIES.length} 種</b><div class="progress"><i style="width:${(union.size / SPECIES.length) * 100}%"></i></div></div></div>
       <p class="tiny muted">全隊認識的樹種合起來算。你貢獻了 ${mine.size} 種。</p></div>
+    <div class="card"><h2>隊伍動態</h2>
+      ${(team.activity || []).length ? `<ul class="feed">${team.activity.map((a) => `
+        <li><span class="feed-art" aria-hidden="true">${icon(a.species)}</span>
+          <span class="grow"><b>${a.self ? "你" : esc(a.nickname)}</b> 認識了 <b>${esc(short(a.species))}</b>${featuredSpecies.has(a.species) ? ` ${mi("b-star")}` : ""}${a.mock ? `<span class="mock">示範</span>` : ""}</span>
+          <span class="tiny muted">${esc(dayLabel(a.day))}</span></li>`).join("")}</ul>`
+        : `<p class="tiny muted">還沒有動態。隊友認識新的樹種時，會出現在這裡。</p>`}
+      <p class="tiny muted">只顯示是哪一天，不顯示時間和是哪一棵樹，保護大家的位置。</p></div>
     <div class="card"><h2>成員</h2><ul class="list">${team.members.map((m) => `
       <li><span class="member-ic" ${m.id === team.ownerId ? `title="隊長"` : ""}>${m.id === team.ownerId ? mi("b-crown") : mi("i-person")}</span>
         <span class="grow"><b>${esc(m.nickname)}</b> <span class="tag">#${esc(m.tag)}</span>${m.self ? "（你）" : ""}${m.mock ? `<span class="mock">示範</span>` : ""}

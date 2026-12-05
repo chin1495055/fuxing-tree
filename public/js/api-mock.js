@@ -31,6 +31,35 @@ const DEMO_TEAMS = {
   },
 };
 
+// 隊伍動態（跟正式 API 一樣：加入隊伍後第一次認識的樹種、只給臺北日期、最新 20 筆）
+const taipeiDay = (ms) => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10);
+const DEMO_ACTIVITY = [ // [隊友 id, 樹種, 幾天前]
+  ["mock-p2", "美人樹", 0], ["mock-p1", "茄冬/重陽木", 1], ["mock-p2", "臺灣欒樹", 1], ["mock-p1", "龍柏", 3],
+];
+function teamActivity(t, p) {
+  const out = [];
+  if (t.mock || t.id === "mock-team-1") {
+    for (const [pid, sp, d] of DEMO_ACTIVITY) {
+      const m = t.members.find((x) => x.id === pid);
+      const at = Date.parse(t.joinedAt || 0) - 60e3 - d * 864e5; // 示範動態排在「你加入之前一點點」
+      if (m) out.push({ playerId: pid, nickname: m.nickname, tag: m.tag, self: false, species: sp, day: taipeiDay(at), mock: true, _t: at });
+    }
+  }
+  if (p) {
+    const firstAt = {};
+    for (const u of Object.values(store.get("unlocks", {}))) {
+      if (!u.species) continue;
+      const at = Date.parse(u.at);
+      if (!(u.species in firstAt) || at < firstAt[u.species]) firstAt[u.species] = at;
+    }
+    const joined = Date.parse(t.joinedAt || t.createdAt || 0);
+    for (const [sp, at] of Object.entries(firstAt)) {
+      if (at >= joined) out.push({ playerId: p.id, nickname: p.nickname, tag: p.tag, self: true, species: sp, day: taipeiDay(at), _t: at });
+    }
+  }
+  return out.sort((a, b) => b._t - a._t).slice(0, 20).map(({ _t, ...a }) => a);
+}
+
 function me() { return store.get("player"); }
 function requireMe() { return me() || fail("還沒有建立角色"); }
 
@@ -75,13 +104,13 @@ export const api = {
   async getUnlocks() { return store.get("unlocks", {}); },
 
   /** method: "gps" | "qr"；qr 時要帶 key */
-  async unlock(treeId, method, key) {
+  async unlock(treeId, method, key, species) {
     await delay();
     requireMe();
     if (method === "qr" && String(key).toUpperCase() !== qrKey(treeId)) fail("這個樹牌連結不正確，請重新掃描");
     const all = store.get("unlocks", {});
     const first = !all[treeId];
-    if (first) all[treeId] = { method, at: new Date().toISOString() };
+    if (first) all[treeId] = { method, at: new Date().toISOString(), species };
     store.set("unlocks", all);
     return { first, unlock: all[treeId] };
   },
@@ -98,6 +127,7 @@ export const api = {
       members: [{ id: p.id, nickname: p.nickname, tag: p.tag, self: true }],
       goals: [],
       createdAt: new Date().toISOString(),
+      joinedAt: new Date().toISOString(),
     };
     store.set("team", team);
     return team;
@@ -114,6 +144,7 @@ export const api = {
     const team = structuredClone(demo);
     team.members.push({ id: p.id, nickname: p.nickname, tag: p.tag, self: true });
     team.goals = [];
+    team.joinedAt = new Date().toISOString();
     store.set("team", team);
     return team;
   },
@@ -122,6 +153,7 @@ export const api = {
     const t = store.get("team");
     const p = me();
     if (t && p) { const self = t.members.find((m) => m.self); if (self) { self.nickname = p.nickname; self.tag = p.tag; } }
+    if (t) t.activity = teamActivity(t, p);
     return t;
   },
 

@@ -10,7 +10,7 @@
 //   POST   /api/unlock         解鎖 {treeId, method: "gps"|"qr", key?, species}
 //   POST   /api/teams          建立隊伍 {name}
 //   POST   /api/teams/join     加入隊伍 {code}
-//   GET    /api/teams/mine     我的隊伍（沒有隊伍回 team: null）
+//   GET    /api/teams/mine     我的隊伍（沒有隊伍回 team: null；含 activity 隊伍動態，只到日期）
 //   POST   /api/teams/leave    退出隊伍
 //   POST   /api/reports        檢舉暱稱 {playerId, reason}
 //   GET    /api/health         檢查資料庫連線，回傳 stage
@@ -231,6 +231,19 @@ async function teamView(env, teamId, meId) {
   ).bind(teamId).all();
   const speciesOf = {};
   for (const r of sp) (speciesOf[r.player_id] ||= []).push(r.species);
+  // 隊伍動態：隊友加入隊伍之後「第一次認識」的樹種，最新 20 筆。
+  // 隱私：只給日期（臺北時間，到「哪一天」為止），不給幾點幾分、也不給是哪一棵樹，
+  // 避免隊友從「幾分鐘前在某棵樹」推出某人現在的位置。
+  const { results: acts } = await env.DB.prepare(
+    `SELECT u.player_id, u.species, MIN(u.created_at) AS at, MAX(m.joined_at) AS joined
+       FROM unlocks u JOIN team_members m ON m.player_id = u.player_id
+      WHERE m.team_id = ?
+      GROUP BY u.player_id, u.species
+     HAVING at >= joined
+      ORDER BY at DESC LIMIT 20`
+  ).bind(teamId).all();
+  const nameOf = Object.fromEntries(members.map((m) => [m.id, m]));
+  const taipeiDay = (iso) => new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(0, 10);
   return {
     id: team.id,
     name: team.name,
@@ -238,6 +251,10 @@ async function teamView(env, teamId, meId) {
     ownerId: team.owner_id,
     settings: { maxMembers: MAX_TEAM, ...parseJson(team.settings, {}) },
     members: members.map((m) => ({ id: m.id, nickname: m.nickname, tag: m.tag, self: m.id === meId, species: speciesOf[m.id] || [] })),
+    activity: acts.filter((a) => nameOf[a.player_id]).map((a) => ({
+      playerId: a.player_id, nickname: nameOf[a.player_id].nickname, tag: nameOf[a.player_id].tag,
+      self: a.player_id === meId, species: a.species, day: taipeiDay(a.at),
+    })),
     goals: [],
     createdAt: team.created_at,
   };

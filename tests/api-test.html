@@ -135,6 +135,13 @@ async function main() {
   check("用邀請碼加入（小寫也可以）", r.ok && r.team.members.length === 2, JSON.stringify(r));
   const memberA = r.team.members.find((m) => m.id === aId);
   check("隊伍圖鑑看得到隊友認識的樹種", memberA.species.includes("山櫻花") && memberA.species.includes("榕樹") && memberA.self === false);
+  check("隊伍動態：加入隊伍前的解鎖不會出現", Array.isArray(r.team.activity) && r.team.activity.length === 0, JSON.stringify(r.team.activity));
+  await req("POST", "/unlock", { treeId: "700001", method: "gps", species: "鳳凰木" }, B);
+  await req("POST", "/unlock", { treeId: "700002", method: "gps", species: "鳳凰木" }, B);
+  r = await req("GET", "/teams/mine", undefined, A);
+  const act = r.team?.activity || [];
+  check("隊伍動態：隊友新認識的樹種，同一種只算一次", act.length === 1 && act[0].species === "鳳凰木" && act[0].nickname === "綠繡眼" && act[0].self === false, JSON.stringify(act));
+  check("隊伍動態：只給日期，不給時間和樹編號", /^\d{4}-\d{2}-\d{2}$/.test(act[0]?.day) && !("at" in (act[0] || {})) && !JSON.stringify(act).includes("700001"), JSON.stringify(act));
   r = await req("POST", "/teams/join", { code }, B);
   check("已經在隊伍裡不能再加入", r.status === 409);
   const C = await newPlayer("小松鼠"), D = await newPlayer("台灣藍鵲"), E = await newPlayer("五色鳥"), F = await newPlayer("白頭翁");
