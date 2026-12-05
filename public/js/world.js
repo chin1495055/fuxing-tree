@@ -3,174 +3,8 @@
 // 畫質分級做法參考 Abyssal Garden (c) 2026 Maksymilian Dendura, MIT License
 import * as THREE from "three";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
-import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
-import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
-import { LineMaterial } from "three/addons/lines/LineMaterial.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const V3 = THREE.Vector3;
-
-/* ================= Q 版卡通材質（2026-12-05 定案）=================
-   三階明暗（暗面／中間／亮面）＋粗黑描邊。 */
-export const INK = 0x222222;
-export const TOON_GRAD = (() => {
-  const t = new THREE.DataTexture(new Uint8Array([120, 195, 255]), 3, 1, THREE.RedFormat);
-  t.minFilter = t.magFilter = THREE.NearestFilter;
-  t.generateMipmaps = false;
-  t.needsUpdate = true;
-  return t;
-})();
-export const toonMat = (color, o = {}) => new THREE.MeshToonMaterial({ color, gradientMap: TOON_GRAD, ...o });
-// 把資料裡偏暗、偏灰的顏色調成 Q 版的高彩度
-export function popColor(c, ds = 0.22, dl = 0.07) {
-  const col = new THREE.Color(c), hsl = {};
-  col.getHSL(hsl);
-  return col.setHSL(hsl.h, Math.min(1, hsl.s + ds), Math.min(0.78, hsl.l + dl)).getHex();
-}
-
-/* 描邊外殼：同一個模型再畫一次「背面」，沿法線往螢幕外推固定像素，
-   正面蓋住中間，只剩外圈一道黑邊。離鏡頭越遠越細（最細 40%），遠看才不會糊成一團黑。
-   InstancedMesh 也能用（three 會自動加 USE_INSTANCING）。 */
-export function makeOutlineMat(px = 2.2, near = 70) {
-  return new THREE.ShaderMaterial({
-    uniforms: { uPx: { value: px }, uNear: { value: near }, uRes: { value: new THREE.Vector2(800, 600) }, uColor: { value: new THREE.Color(INK) } },
-    vertexShader: `
-uniform float uPx; uniform float uNear; uniform vec2 uRes;
-void main() {
-  vec4 p = vec4(position, 1.0);
-  vec3 n = normal;
-#ifdef USE_INSTANCING
-  p = instanceMatrix * p;
-  n = mat3(instanceMatrix) * n;
-#endif
-  vec4 clip = projectionMatrix * modelViewMatrix * p;
-  vec2 dir = (normalMatrix * n).xy;
-  float l = length(dir);
-  dir = l > 1e-4 ? dir / l : vec2(0.0);
-  float k = clamp(uNear / max(clip.w, 1.0), 0.4, 1.0);
-  clip.xy += dir * (uPx * k * 2.0 / uRes) * clip.w;
-  gl_Position = clip;
-}`,
-    fragmentShader: `uniform vec3 uColor; void main() { gl_FragColor = vec4(uColor, 1.0); }`,
-    side: THREE.BackSide,
-  });
-}
-/* 樹的臉（12/05 定：樹要有表情，且跟解鎖連動）：一張 4×2 的表情貼圖。
-   上排：醒著（已認識）0 微笑、1 張嘴笑、2 瞇眼笑（^^）、3 眨眼，依樹隨機
-   下排：睡著（還沒認識）4 閉眼小嘴、5 閉眼＋「z z」，依樹隨機 */
-function makeFaceAtlas() {
-  const S = 128, cv = document.createElement("canvas");
-  cv.width = S * 4; cv.height = S * 2;
-  const x = cv.getContext("2d");
-  x.lineCap = x.lineJoin = "round";
-  const ink = "#222222";
-  function eye(cx, cy) {
-    x.fillStyle = ink; x.beginPath(); x.ellipse(cx, cy, 7.5, 10.5, 0, 0, Math.PI * 2); x.fill();
-    x.fillStyle = "#ffffff"; x.beginPath(); x.arc(cx + 2.5, cy - 4, 3, 0, Math.PI * 2); x.fill();
-  }
-  function happyEye(cx, cy) { x.strokeStyle = ink; x.lineWidth = 5.5; x.beginPath(); x.arc(cx, cy + 4, 8, Math.PI * 1.1, Math.PI * 1.9); x.stroke(); }
-  function blush(cx, cy) { x.fillStyle = "rgba(255,120,150,0.75)"; x.beginPath(); x.ellipse(cx, cy, 10, 6, 0, 0, Math.PI * 2); x.fill(); }
-  function smile(cx, cy, w) { x.strokeStyle = ink; x.lineWidth = 5.5; x.beginPath(); x.arc(cx, cy - w * 0.55, w, Math.PI * 0.2, Math.PI * 0.8); x.stroke(); }
-  // 睡著：眼睛是往下彎的弧線（像 ‿），小小的嘴，腮紅淡一點
-  function sleepEye(cx, cy) { x.strokeStyle = ink; x.lineWidth = 5; x.beginPath(); x.arc(cx, cy - 4, 8, Math.PI * 0.15, Math.PI * 0.85); x.stroke(); }
-  for (let k = 4; k < 6; k++) {
-    const cx = (k - 4) * S + S / 2, cy = S + S / 2;
-    sleepEye(cx - 24, cy - 2); sleepEye(cx + 24, cy - 2);
-    x.globalAlpha = 0.55; blush(cx - 40, cy + 12); blush(cx + 40, cy + 12); x.globalAlpha = 1;
-    x.fillStyle = ink; x.beginPath(); x.ellipse(cx, cy + 20, 4.5, 5.5, 0, 0, Math.PI * 2); x.fill();
-    if (k === 5) {
-      x.fillStyle = "#ffffff"; x.strokeStyle = ink; x.lineWidth = 4; x.font = "bold 26px sans-serif";
-      [["z", cx + 34, cy - 28], ["z", cx + 48, cy - 46]].forEach(([s, zx, zy]) => { x.strokeText(s, zx, zy); x.fillText(s, zx, zy); });
-    }
-  }
-  for (let k = 0; k < 4; k++) {
-    const ox = k * S, oy = 0, cx = ox + S / 2, cy = oy + S / 2;
-    if (k === 2) { happyEye(cx - 24, cy - 4); happyEye(cx + 24, cy - 4); }
-    else if (k === 3) { eye(cx - 24, cy - 4); happyEye(cx + 24, cy - 4); }
-    else { eye(cx - 24, cy - 4); eye(cx + 24, cy - 4); }
-    blush(cx - 40, cy + 12); blush(cx + 40, cy + 12);
-    if (k === 1) {
-      x.fillStyle = "#8a2a2a"; x.strokeStyle = ink; x.lineWidth = 4.5;
-      x.beginPath(); x.moveTo(cx - 13, cy + 10); x.quadraticCurveTo(cx, cy + 34, cx + 13, cy + 10); x.closePath(); x.fill(); x.stroke();
-      x.fillStyle = "#ff8fa3"; x.beginPath(); x.ellipse(cx, cy + 21, 6, 3.5, 0, 0, Math.PI * 2); x.fill();
-    } else smile(cx, cy + 18, k === 0 ? 11 : 13);
-  }
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 2;
-  return t;
-}
-let faceAtlas = null;
-/* 臉的材質：每一張臉是一片永遠面向鏡頭的小方塊，從樹冠中心往鏡頭方向推到樹冠表面。
-   anchor：模型上「臉的中心」（未縮放前的座標）；R：(水平推多遠, 垂直推多遠, 臉的半徑)，會乘上每棵樹的縮放。
-   fade：鏡頭距離超過 fade.x 開始縮小，到 fade.y 完全不見（遠看不畫臉）。 */
-function makeFaceMat(anchor, R, fade) {
-  faceAtlas ??= makeFaceAtlas();
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uMap: { value: faceAtlas }, uAnchor: { value: new V3(...anchor) }, uR: { value: new V3(...R) }, uFade: { value: new THREE.Vector2(...fade) },
-      uPop: { value: -1 }, uPopK: { value: 0 }, // 剛認識的那棵樹：臉彈一下（uPopK 0→1 的動畫進度）
-    },
-    vertexShader: `
-uniform vec3 uAnchor; uniform vec3 uR; uniform vec2 uFade; uniform float uPop; uniform float uPopK;
-attribute float aAwake;
-varying vec2 vUv;
-void main() {
-  mat4 M = modelMatrix * instanceMatrix;
-  vec3 c = (M * vec4(uAnchor, 1.0)).xyz;
-  float sx = length(M[0].xyz), sy = length(M[1].xyz), sz = length(M[2].xyz);
-  vec3 toCam = cameraPosition - c;
-  float dist = length(toCam);
-  vec3 d = toCam / max(dist, 0.001);
-  vec3 p = c + vec3(d.x * sx * uR.x, d.y * sy * uR.y, d.z * sx * uR.x);
-  float size = sz * uR.z * (1.0 - smoothstep(uFade.x, uFade.y, dist));
-  float id = float(gl_InstanceID);
-  if (abs(id - uPop) < 0.5) size *= 1.0 + 0.6 * sin(uPopK * 3.14159) * (1.0 - uPopK * 0.5);
-  vec4 mv = viewMatrix * vec4(p, 1.0);
-  mv.xy += position.xy * size;
-  gl_Position = projectionMatrix * mv;
-  float h = fract(sin(id * 12.9898 + 4.1) * 43758.5453);
-  // 醒著：上排 4 種；睡著：下排 2 種
-  float col = aAwake > 0.5 ? floor(h * 4.0) : floor(h * 2.0);
-  float row = aAwake > 0.5 ? 1.0 : 0.0;
-  vUv = vec2((uv.x + col) * 0.25, (uv.y + row) * 0.5);
-}`,
-    fragmentShader: `
-uniform sampler2D uMap; varying vec2 vUv;
-void main() {
-  vec4 t = texture2D(uMap, vUv);
-  if (t.a < 0.5) discard;
-  gl_FragColor = vec4(t.rgb, 1.0);
-  #include <colorspace_fragment>
-}`,
-  });
-}
-function makeFaces(count, mat) {
-  const geo = new THREE.PlaneGeometry(2, 2);
-  // 每棵樹醒著（1，已認識）或睡著（0，還沒認識）
-  geo.setAttribute("aAwake", new THREE.InstancedBufferAttribute(new Float32Array(count), 1));
-  const m = new THREE.InstancedMesh(geo, mat, count);
-  m.frustumCulled = false;
-  m.raycast = () => {};
-  return m;
-}
-
-// 幫一個模型加描邊；InstancedMesh 共用同一份位置資料（藏樹冠時描邊一起藏）
-export function addOutline(mesh, mat) {
-  let o;
-  if (mesh.isInstancedMesh) {
-    o = new THREE.InstancedMesh(mesh.geometry, mat, mesh.count);
-    o.instanceMatrix = mesh.instanceMatrix;
-    o.frustumCulled = false;
-    mesh.parent.add(o);
-  } else {
-    o = new THREE.Mesh(mesh.geometry, mat);
-    mesh.add(o);
-  }
-  o.userData.outline = true;
-  o.raycast = () => {};
-  return o;
-}
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /* ================= 小人（原創，地圖和角色頁共用）=================
@@ -178,10 +12,8 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
    模型單位：腳底 y=0，頭頂約 3.0；地圖上再整體縮成真人大小。
    造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf）、acc（none/bag/lens） */
 export const AVATAR_DEFAULT = { shirt: "#2f7a4f", pants: "#3b4a6b", skin: "#f1c9a0", hat: "none", hair: "short", hairColor: "#3a2a20", acc: "none" };
-export function buildAvatar(shadow = false, outlinePx = 2.2) {
-  // Q 版：卡通三階材質（只沿用 side；粗糙度、金屬感這類寫實參數卡通材質沒有）
-  const mat = (c, o = {}) => toonMat(c, o.side ? { side: o.side } : {});
-  const outline = outlinePx > 0 ? makeOutlineMat(outlinePx) : null;
+export function buildAvatar(shadow = false) {
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, ...o });
   const M = {
     skin: mat(0xf1c9a0), shirt: mat(0x2f7a4f), pants: mat(0x3b4a6b), hair: mat(0x3a2a20, { roughness: 0.5, side: THREE.DoubleSide }),
     shoe: mat(0x3b3532), sole: mat(0xf4f1ea), collar: mat(0xf7f4ee),
@@ -225,27 +57,24 @@ export function buildAvatar(shadow = false, outlinePx = 2.2) {
   });
 
   // 頭（五官放在頭的表面上：a 是左右角度、b 是上下角度）
-  // Q 版 2.5 頭身（12/05 定）：整顆頭（含頭髮、帽子）放大 1.1 倍、往上移一點。全身高約 3.15，頭直徑約 1.23。
-  const head = new THREE.Group(); head.position.y = 2.53; head.scale.setScalar(1.1); body.add(head);
+  const head = new THREE.Group(); head.position.y = 2.46; body.add(head);
   part(S(0.56, 28, 20), M.skin, 0, 0, 0, head).scale.set(1, 0.96, 0.98);
   const onHead = (a, b, r = 0.55) => new THREE.Vector3(Math.sin(a) * Math.cos(b) * r, Math.sin(b) * r, Math.cos(a) * Math.cos(b) * r);
   // 把零件貼在頭的表面、正面（+z）朝外。只用頭的區域座標，小人在場景裡轉向後重做頭髮也不會歪
   const Z = new THREE.Vector3(0, 0, 1);
   const stick = (mesh, a, b, r) => { const p = onHead(a, b, r); mesh.position.copy(p); mesh.quaternion.setFromUnitVectors(Z, p.clone().normalize()); return mesh; };
   [-1, 1].forEach((sd) => {
-    // Q 版大眼睛：放大、稍微往下（眼睛低一點看起來比較可愛）
-    const eye = stick(part(S(0.1, 16, 12), M.eye, 0, 0, 0, head), sd * 0.31, -0.04, 0.53);
+    const eye = stick(part(S(0.075, 14, 10), M.eye, 0, 0, 0, head), sd * 0.34, 0.0, 0.535);
     eye.scale.set(0.95, 1.3, 0.45);
-    stick(part(S(0.036, 8, 6), M.shine, 0, 0, 0, head), sd * 0.31 + 0.06, 0.05, 0.566);   // 眼睛的反光點
-    stick(part(new THREE.CircleGeometry(0.085, 16), M.blush, 0, 0, 0, head), sd * 0.53, -0.2, 0.553); // 腮紅
+    stick(part(S(0.026, 8, 6), M.shine, 0, 0, 0, head), sd * 0.34 + 0.05, 0.07, 0.565);   // 眼睛的反光點
+    stick(part(new THREE.CircleGeometry(0.075, 16), M.blush, 0, 0, 0, head), sd * 0.56, -0.17, 0.553); // 腮紅
     part(S(0.1, 12, 8), M.skin, sd * 0.55, -0.02, 0, head).scale.set(0.55, 1, 0.8);       // 耳朵
   });
-  const mouth = stick(part(new THREE.TorusGeometry(0.07, 0.022, 6, 14, Math.PI), M.mouth, 0, 0, 0, head), 0, -0.25, 0.55);
+  const mouth = stick(part(new THREE.TorusGeometry(0.075, 0.022, 6, 14, Math.PI), M.mouth, 0, 0, 0, head), 0, -0.2, 0.55);
   mouth.rotateZ(Math.PI); // 半圓弧朝下＝微笑
   const brows = [-1, 1].map((sd) => {
-    const b = stick(part(new THREE.CapsuleGeometry(0.018, 0.09, 3, 6), M.hair, 0, 0, 0, head), sd * 0.31, 0.2, 0.552);
+    const b = stick(part(new THREE.CapsuleGeometry(0.018, 0.09, 3, 6), M.hair, 0, 0, 0, head), sd * 0.33, 0.21, 0.552);
     b.rotateZ(Math.PI / 2 + sd * 0.12);
-    b.userData.noLine = true; // 眉毛太細，描邊會變一團黑
     return b;
   });
 
@@ -253,15 +82,7 @@ export function buildAvatar(shadow = false, outlinePx = 2.2) {
   const hairG = new THREE.Group(), hatG = new THREE.Group(), accBack = new THREE.Group();
   head.add(hairG); head.add(hatG); body.add(accBack);
   const accHand = new THREE.Group(); accHand.position.set(0, -0.72, 0.05); arms[1].add(accHand);
-  const clear = (g) => { g.traverse((o) => { if (o.isMesh && !o.userData.outline) { o.geometry.dispose(); if (o.material !== M.hair && o.material !== M.shirt) o.material.dispose?.(); } }); g.clear(); };
-  // 描邊：五官、腮紅、透明鏡片不描，其他零件都描
-  const noLine = new Set([M.eye, M.shine, M.mouth, M.blush]);
-  function outlineIn(g) {
-    if (!outline) return;
-    const list = [];
-    g.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.noLine && !noLine.has(o.material) && !o.material.transparent && !o.children.some((c) => c.userData.outline)) list.push(o); });
-    list.forEach((o) => addOutline(o, outline));
-  }
+  const clear = (g) => { g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== M.hair && o.material !== M.shirt) o.material.dispose?.(); } }); g.clear(); };
 
   function buildHair(style) {
     clear(hairG);
@@ -329,11 +150,10 @@ export function buildAvatar(shadow = false, outlinePx = 2.2) {
     if (c.hair !== cur.hair) buildHair(c.hair);
     if (c.hat !== cur.hat || (c.hat === "cap" && c.shirt !== cur.shirt)) buildHat(c.hat, c.shirt);
     if (c.acc !== cur.acc) buildAcc(c.acc);
-    outlineIn(root); // 只會幫還沒描邊的零件（新換上的頭髮、帽子、配件）加
     cur = c;
   }
   set(AVATAR_DEFAULT);
-  return { root, body, legL: legs[0], legR: legs[1], armL: arms[0], armR: arms[1], set, outline };
+  return { root, body, legL: legs[0], legR: legs[1], armL: arms[0], armR: arms[1], set };
 }
 
 export function createWorld(stage, { C, trees, featured, quality = 1, reduced = false, onTapTree, onTapGround, onView }) {
@@ -347,7 +167,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const renderer = new THREE.WebGLRenderer({ antialias: Q.aa, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(devicePixelRatio, Q.ratio));
   renderer.shadowMap.enabled = Q.shadow > 0;
-  renderer.shadowMap.type = THREE.PCFShadowMap; // Q 版：邊緣比較硬的影子
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.className = "world";
   stage.prepend(renderer.domElement);
   const labelRenderer = new CSS2DRenderer();
@@ -367,7 +187,6 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     sun.shadow.mapSize.set(Q.shadow, Q.shadow);
     Object.assign(sun.shadow.camera, { left: -175, right: 175, top: 175, bottom: -175, near: 10, far: 700 });
     sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.3; // 卡通材質明暗分明，不加這個牆面會出現一條條的陰影紋
   }
   scene.add(sun);
 
@@ -375,13 +194,9 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const mats = new Map();
   const mat = (c) => {
     const k = typeof c === "string" ? c : c.toString(16);
-    if (!mats.has(k)) mats.set(k, toonMat(c));
+    if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, flatShading: true }));
     return mats.get(k);
   };
-  // 描邊：低畫質不畫（省一半的繪製量）
-  const OUTLINE = quality < 2;
-  const outlineMat = makeOutlineMat(2.2);
-  const outlineMats = [outlineMat];
   function add(parent, geo, color, x = 0, y = 0, z = 0, shadow = true) {
     const m = new THREE.Mesh(geo, mat(color));
     m.position.set(x, y, z);
@@ -409,9 +224,9 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
   /* ---------- 校內地面 ---------- */
-  slab(C.boundary, 0.3, 0xa6e283, -0.3);
-  const AREA = { park: [0x8fd96a, 0.12], track: [0xff8f6b, 0.24], pitch: [0x6fcf55, 0.36] };
-  C.areas.forEach((a) => flat(a.poly, AREA[a.kind]?.[0] ?? 0x8fd96a, AREA[a.kind]?.[1] ?? 0.1));
+  slab(C.boundary, 0.3, 0xb9d98f, -0.3);
+  const AREA = { park: [0xa5cf7c, 0.12], track: [0xd98a6c, 0.24], pitch: [0x86bd5c, 0.36] };
+  C.areas.forEach((a) => flat(a.poly, AREA[a.kind]?.[0] ?? 0xa5cf7c, AREA[a.kind]?.[1] ?? 0.1));
 
   /* ---------- 校外：真實街區（OSM）＋外圍程式產生的街廓＋遠山 ----------
      校內全彩，校外一律淡灰米色、不加標籤，視線自然留在校園。
@@ -442,21 +257,18 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   }
   function ribbon(g, line, w, y, hex) {
     const r = w / 2;
-    const hx = typeof hex === "function" ? hex : () => hex; // 顏色可以依位置決定（每一段各自算）
     for (let i = 0; i < line.length - 1; i++) {
       const [x1, z1] = line[i], [x2, z2] = line[i + 1];
       const L = Math.hypot(x2 - x1, z2 - z1) || 1, nx = (-(z2 - z1) / L) * r, nz = ((x2 - x1) / L) * r;
-      const c = hx((x1 + x2) / 2, (z1 + z2) / 2);
-      tri(g, [x1 + nx, y, z1 + nz], [x2 + nx, y, z2 + nz], [x2 - nx, y, z2 - nz], c);
-      tri(g, [x1 + nx, y, z1 + nz], [x2 - nx, y, z2 - nz], [x1 - nx, y, z1 - nz], c);
+      tri(g, [x1 + nx, y, z1 + nz], [x2 + nx, y, z2 + nz], [x2 - nx, y, z2 - nz], hex);
+      tri(g, [x1 + nx, y, z1 + nz], [x2 - nx, y, z2 - nz], [x1 - nx, y, z1 - nz], hex);
     }
     // 轉角補一個八角形，接縫才不會缺一角
     for (let i = 1; i < line.length - 1; i++) {
       const [x, z] = line[i];
-      const c = hx(x, z);
       for (let k = 0; k < 8; k++) {
         const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2;
-        tri(g, [x, y, z], [x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], c);
+        tri(g, [x, y, z], [x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], hex);
       }
     }
   }
@@ -467,14 +279,15 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     if (!basic) geo.computeVertexNormals();
     const m = basic
       ? new THREE.MeshBasicMaterial({ vertexColors: true, fog, side: THREE.DoubleSide })
-      : toonMat(0xffffff, { vertexColors: true, fog, side: THREE.DoubleSide });
+      : new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: rough, fog, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, m);
     scene.add(mesh);
     return mesh;
   }
 
-  // 校外地面：一大片淡綠（Q 版粉彩色，離校越遠越融進天空色）
-  const groundOut = new THREE.Mesh(new THREE.CircleGeometry(3200, 48).rotateX(-Math.PI / 2), toonMat(0xd2efc4));
+  // 校外地面：一大片淡灰綠
+  const groundOut = new THREE.Mesh(new THREE.CircleGeometry(3200, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0xd3d9cc, roughness: 1 }));
   groundOut.position.y = -0.04;
   groundOut.receiveShadow = !!Q.shadow;
   scene.add(groundOut);
@@ -482,32 +295,43 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   // OSM 範圍內：道路、溪流、周邊建築
   const town = newBuf();
   const ROAD_W = { primary: 12, secondary: 10, tertiary: 9, residential: 6, service: 4, pedestrian: 4 };
-  // 校內的步道用奶油黃（Q 版），校外道路維持淡灰
-  const roadHex = (x, z) => (insidePoly(x, z, C.boundary) ? 0xffe39a : 0xdcd8e6);
-  (C.roads || []).forEach(([kind, line]) => ribbon(town, line, ROAD_W[kind] || 6, 0.02, roadHex));
-  (C.water || []).forEach(([, line]) => ribbon(town, line, 6, 0.03, 0x9fdcf5));
-  // 校外房子：淡淡的粉彩色，不搶校園的鋒頭
-  const TOWN_WALLS = [0xf6efe0, 0xf0f2fa, 0xf7ece8], TOWN_ROOFS = [0xf2c7b8, 0xc9dcef, 0xd8e8c4];
+  (C.roads || []).forEach(([kind, line]) => ribbon(town, line, ROAD_W[kind] || 6, 0.02, 0xb4b3ab));
+  (C.water || []).forEach(([, line]) => ribbon(town, line, 6, 0.03, 0x9dbcc0));
   (C.context || []).forEach(([levels, poly]) => {
     const h = levels > 0 ? levels * 3.2 : 9 + Math.floor(rand2() * 4) * 3.2; // 沒標樓層的當 3～6 層
-    const j = (rand2() - 0.5) * 0.04, k = Math.floor(rand2() * 3);
-    prism(town, poly, 0, h, TOWN_WALLS[k], TOWN_ROOFS[k], j);
+    const j = (rand2() - 0.5) * 0.06;
+    prism(town, poly, 0, h, 0xe2ddd3, 0xcdc6ba, j);
   });
-  // 校園圍牆：沿校界一圈 1.8 公尺高的矮牆（磚紅色，把校園框起來）
-  prism(town, C.boundary, 0, 1.8, 0xe69a7a, null);
+  // 校園圍牆：沿校界一圈 1.8 公尺高的矮牆
+  prism(town, C.boundary, 0, 1.8, 0xd8cdb9, null);
   const townMesh = bufMesh(town);
   townMesh.receiveShadow = !!Q.shadow;
 
-  /* 校外（Q 版，2026-12-05 改）：離圍牆越遠越淡，平順地融進天空的地平線色，學校像浮在淡色背景上的一座島。
-     不再用會流動的霧；邊緣用固定的正弦波稍微打亂，不會是一條死板的線。 */
-  const SKY_HORIZON = 0xdff3ff;
-  const MIST_D0 = 8, MIST_D1 = 110;
+  /* 圍牆外的霧：依「離圍牆多遠」決定多濃（不是離鏡頭多遠），
+     所以不管從哪個角度看，校園外都像被一圈霧包住。
+     圍牆外 MIST_D0 公尺內還隱約看得到街道，到 MIST_D1 公尺完全看不見；邊緣用正弦波打亂，不會是一條死板的線。 */
+  const SKY_HORIZON = 0xe3e9e5;
+  const MIST_D0 = 6, MIST_D1 = 70;
   const mistPoly = openRing(C.boundary).map(([x, z]) => new THREE.Vector2(x, z));
-  const timeU = { value: 0 }; // 主迴圈的時間（秒），保留給之後的動畫用
+  const timeU = { value: 0 }; // 霧、雲共用的時間（秒），在主迴圈更新
+  // 平滑雜訊（value noise ＋ 疊加），霧和雲都用它，讓形狀像真的雲霧而不是規則波紋
+  const NOISE_GLSL = `
+float nHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float nValue(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(nHash(i), nHash(i + vec2(1.0, 0.0)), u.x), mix(nHash(i + vec2(0.0, 1.0)), nHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { s += a * nValue(p); p = p * 2.03 + vec2(17.1, 9.7); a *= 0.5; }
+  return s;
+}`;
   function addMist(m) {
     m.onBeforeCompile = (s) => {
       s.uniforms.uMistPoly = { value: mistPoly };
       s.uniforms.uMistColor = { value: new THREE.Color(SKY_HORIZON) };
+      s.uniforms.uTime = timeU;
       s.vertexShader = s.vertexShader
         .replace("void main() {", "varying vec3 vMistW;\nvoid main() {")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvMistW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
@@ -515,6 +339,8 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
         .replace("void main() {", `varying vec3 vMistW;
 uniform vec2 uMistPoly[${mistPoly.length}];
 uniform vec3 uMistColor;
+uniform float uTime;
+${NOISE_GLSL}
 float mistDist(vec2 p) {
   float d = 1e9;
   for (int i = 0; i < ${mistPoly.length}; i++) {
@@ -528,9 +354,14 @@ float mistDist(vec2 p) {
 void main() {`)
         .replace("#include <fog_fragment>", `{
   vec2 q = vMistW.xz;
-  float wob = sin(q.x * 0.045) * 9.0 + sin(q.y * 0.037 + 1.3) * 9.0;
-  float m = smoothstep(${MIST_D0.toFixed(1)}, ${MIST_D1.toFixed(1)}, mistDist(q) + max(vMistW.y, 0.0) * 0.4 + wob);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, uMistColor, m);
+  // 兩層往不同方向慢慢飄的雜訊：霧的邊緣會呼吸、流動，濃淡也一團一團的
+  float n1 = fbm(q * 0.014 + vec2(uTime * 0.012, uTime * 0.005));
+  float n2 = fbm(q * 0.035 - vec2(uTime * 0.008, -uTime * 0.011));
+  float wob = (n1 - 0.5) * 55.0 + (n2 - 0.5) * 18.0;
+  float m = smoothstep(${MIST_D0.toFixed(1)}, ${MIST_D1.toFixed(1)}, mistDist(q) + max(vMistW.y, 0.0) * 0.6 + wob);
+  // 霧本身也有明暗：厚的地方亮（被陽光照到的雲頂），薄的地方略帶藍灰
+  vec3 mc = uMistColor * mix(0.93, 1.05, smoothstep(0.3, 0.75, n2 * 0.6 + n1 * 0.4));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mc, m);
 }
 #include <fog_fragment>`);
     };
@@ -539,53 +370,62 @@ void main() {`)
   addMist(groundOut.material);
   addMist(townMesh.material);
 
-  // 遠山：三層圓緩的山稜，淡藍、淡青、淡綠，最近一層描黑邊。北邊（-z）是陽明山方向，山最高；南邊只留低矮丘陵。
-  // 不吃場景的霧；山腳漸漸變成地平線色，像從淡色背景裡長出來。
+  // 遠山：三層山稜剪影，從霧上方露出來。北邊（-z）是陽明山方向，山最高；南邊是盆地，只留低矮丘陵。
+  // 不吃場景的霧，自己用越遠越淡、越偏藍灰的顏色做出空氣感。
   const ridgeH = (a, layer) => {
     const north = Math.max(0, Math.cos(a));            // a = 0 是正北
     const ne = Math.max(0, Math.cos(a - 0.9));          // 東北再一個山頭
-    const base = 40 + 170 * Math.pow(north, 1.6) + 80 * Math.pow(ne, 3);
-    const wig = Math.sin(a * 5 + layer * 2.1) * 0.16 + Math.sin(a * 2.7 + layer * 5) * 0.12; // Q 版：只留大起伏
+    const base = 35 + 170 * Math.pow(north, 1.6) + 80 * Math.pow(ne, 3);
+    const wig = Math.sin(a * 7 + layer * 2.1) * 0.18 + Math.sin(a * 17 + layer) * 0.08 + Math.sin(a * 3.3 + layer * 5) * 0.14;
     return base * (0.75 + layer * 0.12) * (1 + wig);
   };
-  const ridgeLine = [];
-  [[2700, 0xcfe6f7, 2], [2250, 0xb7e0d8, 1], [1800, 0xa3d9ae, 0]].forEach(([R, hex, layer]) => {
+  [[2700, 0xd5dddc, 2], [2250, 0xc9d3d1, 1], [1800, 0xbcc8c3, 0]].forEach(([R, hex, layer]) => {
     const g = newBuf(), N = 120;
-    const top = new THREE.Color(hex), foot = new THREE.Color(SKY_HORIZON);
     for (let i = 0; i < N; i++) {
       const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
       const h0 = ridgeH(a0, layer), h1 = ridgeH(a1, layer);
       const x0 = Math.sin(a0) * R, z0 = -Math.cos(a0) * R, x1 = Math.sin(a1) * R, z1 = -Math.cos(a1) * R;
+      // 山腳是霧的顏色、往上才漸漸變成山色：山像從霧海裡浮出來
+      const top = new THREE.Color(hex), foot = new THREE.Color(SKY_HORIZON);
       g.p.push(x0, -30, z0, x1, -30, z1, x1, h1, z1, x0, -30, z0, x1, h1, z1, x0, h0, z0);
       [foot, foot, top, foot, top, top].forEach((c) => g.c.push(c.r, c.g, c.b));
-      if (layer === 0) {
-        const k = (R - 4) / R; // 線稍微往鏡頭這邊挪，不會被山本身擋住
-        ridgeLine.push(x0 * k, h0 + 1, z0 * k, x1 * k, h1 + 1, z1 * k);
-      }
     }
     bufMesh(g, { fog: false, basic: true }).renderOrder = -1;
   });
-  let ridgeMat = null;
-  if (OUTLINE) {
-    ridgeMat = new LineMaterial({ color: INK, linewidth: 2.2 });
-    ridgeMat.fog = false;
-    const rl = new LineSegments2(new LineSegmentsGeometry().setPositions(ridgeLine), ridgeMat);
-    rl.renderOrder = -1;
-    rl.frustumCulled = false;
-    scene.add(rl);
-  }
 
-  // 天空：上面晴朗的藍、往地平線漸漸變淡，平塗、不放太陽光暈
+  // 天空：上藍下淡的漸層＋會慢慢飄的雲層＋太陽光暈，全部在一個球的 shader 裡算（一次繪製、不用貼圖）
   const sky = new THREE.Mesh(new THREE.SphereGeometry(3400, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { uTop: { value: new THREE.Color(0x6ec3f2) }, uHorizon: { value: new THREE.Color(SKY_HORIZON) } },
+    uniforms: {
+      uTime: timeU,
+      uTop: { value: new THREE.Color(0x7fb5d8) },
+      uHorizon: { value: new THREE.Color(SKY_HORIZON) },
+      uSun: { value: sun.position.clone().normalize() },
+    },
     vertexShader: `varying vec3 vDir;
 void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec3 vDir;
-uniform vec3 uTop, uHorizon;
+uniform float uTime; uniform vec3 uTop, uHorizon, uSun;
+${NOISE_GLSL}
 void main() {
-  float h = max(normalize(vDir).y, 0.0);
-  gl_FragColor = vec4(mix(uHorizon, uTop, smoothstep(0.0, 0.55, h)), 1.0);
+  vec3 d = normalize(vDir);
+  float h = max(d.y, 0.0);
+  vec3 col = mix(uHorizon, uTop, pow(h, 0.55));
+  float sd = max(dot(d, uSun), 0.0);
+  col += vec3(1.0, 0.93, 0.8) * (pow(sd, 8.0) * 0.18 + pow(sd, 200.0) * 0.6);   // 太陽周圍的暖色光暈
+  if (d.y > 0.0) {
+    // 把視線投影到一層高空雲上：越靠地平線雲越扁、越密，有透視感
+    vec2 uv = d.xz / (d.y + 0.08) * 0.9;
+    vec2 wind = vec2(uTime * 0.006, uTime * 0.0025);
+    float c = fbm(uv * 1.3 + wind) * 0.65 + fbm(uv * 3.1 - wind * 1.7) * 0.35;
+    float cover = smoothstep(0.48, 0.72, c);
+    float shade = smoothstep(0.5, 0.85, c);                         // 雲厚的地方底部略暗
+    vec3 cloud = mix(vec3(1.0, 0.99, 0.97), vec3(0.80, 0.84, 0.88), shade * 0.7);
+    cloud += vec3(1.0, 0.9, 0.75) * pow(sd, 6.0) * 0.25;           // 靠近太陽的雲邊被照亮
+    float fade = smoothstep(0.0, 0.18, d.y);                       // 地平線附近融進霧裡
+    col = mix(col, cloud, cover * fade * 0.92);
+  }
+  gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`,
   }));
@@ -593,39 +433,112 @@ void main() {
   scene.add(sky);
   scene.fog.color.setHex(SKY_HORIZON);
 
-  /* 卡通雲：五顆圓球疊成一朵、底部壓扁，白色卡通材質＋黑邊，在高空繞著校園慢慢飄。
-     全部用同一個 InstancedMesh（一次繪製），描邊再一次。 */
-  const cloudGeo = mergeGeometries([[0, 0, 0, 1], [0.95, -0.15, 0.1, 0.75], [-0.9, -0.2, -0.05, 0.7], [0.4, 0.38, -0.1, 0.68], [-0.35, 0.3, 0.15, 0.6]]
-    .map(([x, y, z, r]) => new THREE.SphereGeometry(r, 14, 10).translate(x, y, z)));
-  cloudGeo.scale(1, 0.72, 0.8);
-  const CLOUDS = quality < 2 ? 14 : 8;
-  const clouds = new THREE.InstancedMesh(cloudGeo, toonMat(0xffffff, { fog: false }), CLOUDS);
-  clouds.frustumCulled = false;
-  const cloudGroup = new THREE.Group();
-  cloudGroup.add(clouds);
-  scene.add(cloudGroup);
-  const cTmp = new THREE.Object3D();
-  for (let i = 0; i < CLOUDS; i++) {
-    const a = (i / CLOUDS) * Math.PI * 2 + rand2() * 0.3, r = 700 + rand2() * 900, s = 45 + rand2() * 55;
-    cTmp.position.set(Math.sin(a) * r, 220 + rand2() * 260, -Math.cos(a) * r);
-    cTmp.rotation.set(0, -a + (rand2() - 0.5) * 0.6, 0);
-    cTmp.scale.setScalar(s);
-    cTmp.updateMatrix();
-    clouds.setMatrixAt(i, cTmp.matrix);
+  /* 低空霧團：圍牆外一圈柔軟的霧團，繞著校園慢慢漂、忽濃忽淡。
+     全部用同一個 InstancedMesh（一次繪製），面向鏡頭的方片＋程式畫出的霧團貼圖。 */
+  const puffTex = (() => {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 128;
+    const g = cv.getContext("2d");
+    let s3 = 5;
+    const r3 = () => ((s3 = (s3 * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 26; i++) {
+      // 很多個柔邊圓疊成一團，偏下方的扁一點，像貼地的霧
+      const x = 64 + (r3() - 0.5) * 70, y = 70 + (r3() - 0.5) * 34, r = 16 + r3() * 26;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, "rgba(255,255,255,0.32)");
+      gr.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 128, 128);
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  // 圍牆在各個方向離中心多遠：用來讓霧團沿著校園外圍漂，不會飄進校園
+  const RB_N = 72, rimR = new Float32Array(RB_N);
+  for (let i = 0; i < RB_N; i++) {
+    const a = (i / RB_N) * Math.PI * 2, dx = Math.sin(a), dz = -Math.cos(a);
+    let best = 0;
+    mistPoly.forEach((p, k) => {
+      const q = mistPoly[(k + 1) % mistPoly.length];
+      // 射線 (0,0)+t(dx,dz) 與線段 p→q 的交點
+      const ex = q.x - p.x, ez = q.y - p.y, den = dx * ez - dz * ex;
+      if (Math.abs(den) < 1e-9) return;
+      const t = (p.x * ez - p.y * ex) / den, u = (p.x * dz - p.y * dx) / den;
+      if (t > 0 && u >= 0 && u <= 1) best = Math.max(best, t);
+    });
+    rimR[i] = best || 130;
   }
-  if (OUTLINE) {
-    const cloudLine = makeOutlineMat(2.4, 1e6); // 雲很遠，描邊不要跟著變細
-    outlineMats.push(cloudLine);
-    addOutline(clouds, cloudLine);
+  const rimAt = (a) => {
+    const f = ((a / (Math.PI * 2)) % 1 + 1) % 1 * RB_N, i = Math.floor(f) % RB_N;
+    return rimR[i] + (rimR[(i + 1) % RB_N] - rimR[i]) * (f - Math.floor(f));
+  };
+  const PUFFS = quality < 2 ? 42 : 22;
+  const puffs = [];
+  for (let i = 0; i < PUFFS; i++) {
+    puffs.push({
+      a: (i / PUFFS) * Math.PI * 2 + rand2() * 0.2,
+      off: 28 + rand2() * 70,                  // 在圍牆外多遠（霧團半寬大約 20～40 m，不會蓋進校園太多）
+      size: 40 + rand2() * 45,
+      y: 6 + rand2() * 26,
+      spd: (0.004 + rand2() * 0.006) * (rand2() < 0.8 ? 1 : -1), // 大多順著同一個風向
+      ph: rand2() * 6.28,
+    });
   }
+  const puffAlpha = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS), 1);
+  const puffGeo = new THREE.PlaneGeometry(1, 0.6);
+  puffGeo.setAttribute("aAlpha", puffAlpha);
+  const puffMesh = new THREE.InstancedMesh(puffGeo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uMap: { value: puffTex }, uTint: { value: new THREE.Color(SKY_HORIZON) } },
+    vertexShader: `attribute float aAlpha;
+varying vec2 vUv; varying float vA;
+void main() {
+  vec3 c = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  float s = length(instanceMatrix[0].xyz);
+  vec4 mv = modelViewMatrix * vec4(c, 1.0);
+  mv.xy += position.xy * s;                         // 永遠面向鏡頭
+  vUv = uv;
+  // 鏡頭太靠近時淡掉，免得整個畫面被一團白蓋住
+  vA = aAlpha * smoothstep(12.0, 45.0, -mv.z);
+  gl_Position = projectionMatrix * mv;
+}`,
+    fragmentShader: `uniform sampler2D uMap; uniform vec3 uTint;
+varying vec2 vUv; varying float vA;
+void main() {
+  float a = texture2D(uMap, vUv).a * vA;
+  if (a < 0.01) discard;
+  vec3 col = mix(uTint * 0.97, vec3(1.0), vUv.y);     // 上緣被陽光照亮，下緣略灰
+  gl_FragColor = vec4(col, a);
+  #include <colorspace_fragment>
+}`,
+  }), PUFFS);
+  puffMesh.frustumCulled = false;
+  puffMesh.renderOrder = 2;
+  scene.add(puffMesh);
+  const puffM = new THREE.Matrix4();
+  function updatePuffs(t, dt) {
+    for (let i = 0; i < PUFFS; i++) {
+      const p = puffs[i];
+      p.a += p.spd * dt;
+      const r = rimAt(p.a) + p.off;
+      const k = 0.5 + 0.5 * Math.sin(t * 0.07 + p.ph);           // 忽濃忽淡
+      const s = p.size * (0.85 + 0.3 * k);
+      puffM.makeScale(s, s, s).setPosition(Math.sin(p.a) * r, p.y + s * 0.12, -Math.cos(p.a) * r);
+      puffMesh.setMatrixAt(i, puffM);
+      puffAlpha.array[i] = 0.45 + 0.5 * k;
+    }
+    puffMesh.instanceMatrix.needsUpdate = true;
+    puffAlpha.needsUpdate = true;
+  }
+  updatePuffs(0, 0);
 
   /* ---------- 建築 ---------- */
   const bldgLabels = [];
-  // 建築輪廓：粗黑線（像素寬度固定），全部合成一條線網格；低畫質用 1 像素細線
-  const edgePos = [];
-  // 每棟牆面、屋頂顏色不同：奶油色系牆面＋糖果色屋頂
-  const WALLS = [0xfff0c4, 0xffe6d2, 0xe4f3ff, 0xfff6de, 0xeafbdc];
-  const ROOFS = [0xff8877, 0x6cc0f0, 0xffbe5c, 0x5ccbab, 0xb49cf0];
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x7d7566, transparent: true, opacity: 0.5 });
+  // 每棟牆面、屋頂顏色略有不同，避免整片同一種灰
+  const WALLS = [0xf4efe6, 0xefe6d6, 0xe9ede5, 0xf2e8db, 0xebeae4];
+  const ROOFS = [0xb7a38b, 0xa6b19e, 0xc2a98f, 0x9daeb1, 0xb6ab9a];
   // 窗戶：每層一排，全部合成一個網格（一次繪製）
   const winPos = [];
   const FLOOR = 3.6;
@@ -656,11 +569,11 @@ void main() {
   C.buildings.forEach((b, i) => {
     const g = new THREE.ExtrudeGeometry(shapeOf(b.poly), { depth: b.h, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
-    add(scene, g, b.kind === "dormitory" ? 0xffe0c2 : WALLS[i % WALLS.length]);
+    add(scene, g, b.kind === "dormitory" ? 0xf1e2cf : WALLS[i % WALLS.length]);
     const roof = new THREE.ShapeGeometry(shapeOf(b.poly));
     roof.rotateX(-Math.PI / 2);
-    add(scene, roof, b.kind === "dormitory" ? 0xe0785a : ROOFS[i % ROOFS.length], 0, b.h + 0.05, 0, false);
-    edgePos.push(...new THREE.EdgesGeometry(g, 30).attributes.position.array);
+    add(scene, roof, b.kind === "dormitory" ? 0xc49a7a : ROOFS[i % ROOFS.length], 0, b.h + 0.05, 0, false);
+    scene.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), edgeMat));
     if (quality < 2) addWindows(b.poly, b.h);
     const el = document.createElement("div");
     el.className = "bldg";
@@ -674,19 +587,7 @@ void main() {
     const wg = new THREE.BufferGeometry();
     wg.setAttribute("position", new THREE.Float32BufferAttribute(winPos, 3));
     wg.computeVertexNormals();
-    scene.add(new THREE.Mesh(wg, toonMat(0x5fc8f5, { side: THREE.DoubleSide })));
-  }
-  let edgeLineMat = null;
-  if (edgePos.length) {
-    if (OUTLINE) {
-      edgeLineMat = new LineMaterial({ color: INK, linewidth: 2.6 });
-      const eg = new LineSegmentsGeometry().setPositions(edgePos);
-      scene.add(new LineSegments2(eg, edgeLineMat));
-    } else {
-      const eg = new THREE.BufferGeometry();
-      eg.setAttribute("position", new THREE.Float32BufferAttribute(edgePos, 3));
-      scene.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: INK })));
-    }
+    scene.add(new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: 0x6f8e9b, roughness: 0.35, metalness: 0.1, side: THREE.DoubleSide })));
   }
 
   /* ---------- 樹冠不要穿進建築：算樹到最近牆面的距離，太近就把模型縮小 ---------- */
@@ -726,17 +627,10 @@ void main() {
   /* ---------- 一般樹（InstancedMesh）---------- */
   const featuredIds = new Set(featured.map((f) => f.id));
   const others = trees.filter((t) => !featuredIds.has(t.id));
-  const trunkGeo = new THREE.CylinderGeometry(0.22, 0.32, 3, 8).translate(0, 1.5, 0);
-  // Q 版樹冠：一顆大球＋兩顆小球疊成一朵雲（平滑圓球，不是多面體）
-  // 面數抓「看起來圓、又不會太重」：300 棵樹 × 描邊會畫兩次，每多一點面數都會放大
-  const segs = quality === 0 ? [11, 8, 8, 6] : quality === 1 ? [9, 6, 7, 5] : [7, 5, 6, 4];
-  const crownGeo = mergeGeometries([
-    new THREE.SphereGeometry(1.95, segs[0], segs[1]).translate(0, 4.6, 0),
-    new THREE.SphereGeometry(1.35, segs[2], segs[3]).translate(1.35, 3.75, 0.35),
-    new THREE.SphereGeometry(1.35, segs[2], segs[3]).translate(-1.15, 3.85, -0.55),
-  ]);
-  const trunks = new THREE.InstancedMesh(trunkGeo, toonMat(0xc98a5a), others.length);
-  const crowns = new THREE.InstancedMesh(crownGeo, toonMat(0xffffff), others.length);
+  const trunkGeo = new THREE.CylinderGeometry(0.22, 0.32, 3, 5).translate(0, 1.5, 0);
+  const crownGeo = new THREE.IcosahedronGeometry(2.1, 0).translate(0, 4.4, 0);
+  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x7a5a3a, flatShading: true }), others.length);
+  const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 0.9 }), others.length);
   const tmp = new THREE.Object3D(), col = new THREE.Color();
   const baseColors = [];
   others.forEach((t, i) => {
@@ -749,18 +643,11 @@ void main() {
     tmp.updateMatrix();
     trunks.setMatrixAt(i, tmp.matrix);
     crowns.setMatrixAt(i, tmp.matrix);
-    col.set(pink ? 0xff9cbc : conifer ? 0x3fb46a : palm ? 0xa6dc5a : 0x6fd45a).offsetHSL((rand() - 0.5) * 0.03, 0, (rand() - 0.5) * 0.1);
+    col.set(pink ? 0xd98aa0 : conifer ? 0x3f7a55 : palm ? 0x9bbd5a : 0x5f9a52).offsetHSL(0, 0, (rand() - 0.5) * 0.08);
     baseColors.push(col.clone());
     crowns.setColorAt(i, col);
   });
   [trunks, crowns].forEach((m) => { m.castShadow = m.receiveShadow = !!Q.shadow; scene.add(m); });
-  if (OUTLINE) [trunks, crowns].forEach((m) => addOutline(m, outlineMat));
-
-  // 一般樹的臉：直接用樹冠的位置資料（樹冠被藏起來時，縮放變 0，臉也跟著不見）。
-  // 鏡頭 70 公尺內才出現、100 公尺外完全收起來。
-  const faces = makeFaces(others.length, makeFaceMat([0, 4.3, 0], [2.6, 2.1, 1.25], [70, 100]));
-  faces.instanceMatrix = crowns.instanceMatrix;
-  scene.add(faces);
 
   // 近看時，擋在鏡頭和小人中間的樹冠先藏起來（只藏樹冠，樹幹留著）
   const crownMats = others.map((_, i) => { const m4 = new THREE.Matrix4(); crowns.getMatrixAt(i, m4); return m4; });
@@ -793,9 +680,8 @@ void main() {
   scene.add(leafMarks);
 
   /* ---------- 主角樹 ---------- */
-  // Q 版：主角樹也改圓球（名字沿用 ico，少改一點程式）
-  const ico = (r) => (r >= 1 ? new THREE.SphereGeometry(r, 18, 12) : new THREE.SphereGeometry(r, 8, 6));
-  function trunk(g, h, r, color = 0xc98a5a) { add(g, new THREE.CylinderGeometry(r * 0.7, r, h, 10), color, 0, h / 2, 0); }
+  const ico = (r) => new THREE.IcosahedronGeometry(r, 0);
+  function trunk(g, h, r, color = 0x7a5a3a) { add(g, new THREE.CylinderGeometry(r * 0.7, r, h, 6), color, 0, h / 2, 0); }
   function blob(g, r, x, y, z, color, sx = 1, sy = 1, sz = 1) { add(g, ico(r), color, x, y, z).scale.set(sx, sy, sz); }
   function dots(g, n, cy, r, colors, sy = 1, upper = false) {
     for (let i = 0; i < n; i++) {
@@ -812,29 +698,29 @@ void main() {
       if (f.dots) dots(g, quality < 2 ? 30 : 12, 7.4, 4.1, f.dots);
     },
     banyan(g, f) {
-      trunk(g, 4.2, 0.9, 0xb5835a);
+      trunk(g, 4.2, 0.9, 0x8a6a4a);
       blob(g, 5, 0, 7.2, 0, f.leaf, 1.4, 0.65, 1.4);
       for (let i = 0; i < 5; i++) { const a = i * 1.26; blob(g, 3, Math.cos(a) * 4.5, 6.6, Math.sin(a) * 4.5, f.leaf, 1, 0.7, 1); }
       for (let i = 0; i < 10; i++) {
         const a = rand() * Math.PI * 2, r = 2 + rand() * 3.5, h = 3 + rand() * 3;
-        add(g, new THREE.CylinderGeometry(0.06, 0.1, h, 4), 0xc99a6a, Math.cos(a) * r, 6.2 - h / 2, Math.sin(a) * r);
+        add(g, new THREE.CylinderGeometry(0.06, 0.1, h, 4), 0x9a7a58, Math.cos(a) * r, 6.2 - h / 2, Math.sin(a) * r);
       }
     },
     umbrella(g, f) {
       trunk(g, 5, 0.55);
       for (const a of [0.6, 2.6, 4.4]) {
-        const b = add(g, new THREE.CylinderGeometry(0.18, 0.28, 4, 8), 0xc98a5a, Math.cos(a) * 1.3, 6, Math.sin(a) * 1.3);
+        const b = add(g, new THREE.CylinderGeometry(0.18, 0.28, 4, 5), 0x7a5a3a, Math.cos(a) * 1.3, 6, Math.sin(a) * 1.3);
         b.rotation.set(Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7);
       }
       blob(g, 5, 0, 8, 0, f.leaf, 1.5, 0.42, 1.5);
       if (f.dots) dots(g, quality < 2 ? 46 : 16, 8, 6.6, f.dots, 0.32, true);
     },
     kapok(g, f) {
-      add(g, new THREE.CylinderGeometry(0.3, 0.65, 13, 10), 0xc0926a, 0, 6.5, 0);
+      add(g, new THREE.CylinderGeometry(0.3, 0.65, 13, 6), 0x8b7a68, 0, 6.5, 0);
       [[5.5, 3.2], [8.5, 2.5], [11.3, 1.7]].forEach(([y, len], k) => {
         for (let i = 0; i < 4; i++) {
           const a = i * 1.57 + k * 0.6;
-          const br = add(g, new THREE.CylinderGeometry(0.1, 0.16, len, 6), 0xc0926a, Math.cos(a) * len / 2, y, Math.sin(a) * len / 2);
+          const br = add(g, new THREE.CylinderGeometry(0.1, 0.16, len, 5), 0x8b7a68, Math.cos(a) * len / 2, y, Math.sin(a) * len / 2);
           br.rotation.set(Math.sin(a) * Math.PI / 2, 0, -Math.cos(a) * Math.PI / 2);
           blob(g, 0.9, Math.cos(a) * len, y + 0.4, Math.sin(a) * len, f.leaf, 1, 0.6, 1);
           for (let j = 0; j < 3; j++) add(g, ico(0.42), f.dots[0], Math.cos(a) * (len - j * 0.7), y + 0.6, Math.sin(a) * (len - j * 0.7), false);
@@ -844,33 +730,32 @@ void main() {
     },
     bottle(g, f) {
       const prof = [[0, 0], [0.9, 0], [1.35, 1.6], [1.4, 3], [1.0, 4.8], [0.55, 6.5], [0.45, 8.2]].map(([r, y]) => new THREE.Vector2(r, y));
-      add(g, new THREE.LatheGeometry(prof, 14), 0x9fd36a);
+      add(g, new THREE.LatheGeometry(prof, 8), 0x7f9e5e);
       for (let i = 0; i < 14; i++) {
         const a = rand() * Math.PI * 2, y = 0.8 + rand() * 4, r = 1.25 - Math.abs(y - 2.4) * 0.12;
-        const sp = add(g, new THREE.ConeGeometry(0.08, 0.35, 4), 0x5f8a3e, Math.cos(a) * r, y, Math.sin(a) * r, false);
+        const sp = add(g, new THREE.ConeGeometry(0.08, 0.35, 4), 0x5a6e44, Math.cos(a) * r, y, Math.sin(a) * r, false);
         sp.rotation.set(Math.sin(a) * Math.PI / 2, 0, -Math.cos(a) * Math.PI / 2);
       }
       blob(g, 3.6, 0, 10, 0, f.leaf, 1.2, 0.8, 1.2);
       if (f.dots) dots(g, quality < 2 ? 40 : 14, 10, 4.2, f.dots, 0.8);
     },
     weeping(g, f) {
-      trunk(g, 4.5, 0.45, 0xb08660);
+      trunk(g, 4.5, 0.45, 0x6e5a45);
       blob(g, 2.6, 0, 7.2, 0, f.leaf);
       for (let i = 0; i < 9; i++) {
         const a = (i / 9) * Math.PI * 2, r = 2.3 + (i % 2) * 0.6;
-        const c = add(g, new THREE.ConeGeometry(0.9, 4.2, 10), f.leaf, Math.cos(a) * r, 5.4, Math.sin(a) * r);
+        const c = add(g, new THREE.ConeGeometry(0.9, 4.2, 5), f.leaf, Math.cos(a) * r, 5.4, Math.sin(a) * r);
         c.rotation.x = Math.PI;
       }
     },
     blossom(g, f) {
-      trunk(g, 3.2, 0.35, 0xa8704f);
+      trunk(g, 3.2, 0.35, 0x6b4a3a);
       blob(g, 2.7, 0, 5.4, 0, f.leaf);
       for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.8; blob(g, 1.8, Math.cos(a) * 2, 4.8, Math.sin(a) * 2, f.leaf); }
     },
   };
 
   const featuredViews = new Map();
-  const featFaces = [];
   // 主角樹暫時不在地圖上標出來（2026-12-05 使用者決定）：不顯示名牌與地上的光圈，樹模型照樣有、點了照樣能看資料。
   // 之後要恢復，把這裡改成 true 即可。
   const SHOW_FEATURED = false;
@@ -878,9 +763,7 @@ void main() {
   const ringGeo = new THREE.RingGeometry(5.2, 6.4, 36).rotateX(-Math.PI / 2);
   featured.forEach((f) => {
     const g = new THREE.Group();
-    // 資料裡的葉色偏暗，畫的時候調亮、調鮮豔（資料本身不改）
-    const fq = { ...f, leaf: popColor(f.leaf), dots: f.dots?.map((c) => popColor(c, 0.15, 0.05)) };
-    (BUILD[f.model] || BUILD.round)(g, fq);
+    (BUILD[f.model] || BUILD.round)(g, f);
     let s = 1.45 * (f.size || 1);
     const r0 = new THREE.Box3().setFromObject(g).getSize(new V3());
     s *= fitScale(f.x, f.z, (Math.max(r0.x, r0.z) / 2) * s);
@@ -888,12 +771,6 @@ void main() {
     g.position.set(f.x, 0, f.z);
     g.rotation.y = rand() * Math.PI;
     g.traverse((o) => { if (o.isMesh) { o.userData.tid = f.id; pickables.push(o); } });
-    // 描邊：花、果的小圓點不描（太多又太小），其他零件都描
-    if (OUTLINE) [...g.children].forEach((o) => {
-      if (!o.isMesh) return;
-      o.geometry.computeBoundingSphere();
-      if (o.geometry.boundingSphere.radius >= 0.5) addOutline(o, outlineMat);
-    });
     scene.add(g);
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffc23d, transparent: true, opacity: 0.6, depthWrite: false }));
     ring.position.set(f.x, 0.5, f.z);
@@ -911,39 +788,14 @@ void main() {
     pin.position.set(f.x, box.max.y + 3, f.z);
     if (SHOW_FEATURED) scene.add(pin);
     featuredViews.set(f.id, { group: g, ring, pin: el, baseScale: s, k: 0 });
-    featFaces.push([f, s]);
   });
 
-  // 主角樹的臉：每種樹形各有臉的位置（模型座標）。木棉、美人樹的臉長在樹幹上。
-  // [臉中心高度, 水平往外推, 垂直往外推, 臉的半徑]
-  const FACE_AT = {
-    round: [7.0, 4.4, 3.8, 1.9], banyan: [7.0, 7.0, 3.2, 2.3], umbrella: [8.0, 7.4, 2.2, 2.1],
-    kapok: [6.0, 0.62, 0, 0.6], bottle: [2.8, 1.5, 0, 1.0], weeping: [6.8, 2.9, 2.6, 1.5], blossom: [5.2, 2.9, 2.6, 1.6],
-  };
-  let featFaceMesh = null;
-  if (featFaces.length) {
-    // 主角樹不論多遠都有臉（fade 設很遠）
-    const fm = featFaceMesh = makeFaces(featFaces.length, makeFaceMat([0, 0, 0], [1, 1, 1], [5000, 6000]));
-    featFaces.forEach(([f, s], i) => {
-      const [y, rh, rv, r] = FACE_AT[f.model] || FACE_AT.round;
-      tmp.position.set(f.x, y * s, f.z);
-      tmp.rotation.set(0, 0, 0);
-      // 多推 15%：樹冠外面還有一圈小球，臉要浮在它們前面才不會被擋住
-      tmp.scale.set(rh * s * 1.15, Math.max(rv * s * 1.15, 1e-4), r * s);
-      tmp.updateMatrix();
-      fm.setMatrixAt(i, tmp.matrix);
-    });
-    scene.add(fm);
-  }
-
   /* ---------- 小人（和角色頁共用 buildAvatar）---------- */
-  // 地圖上小人很小，描邊細一點；低畫質不描
-  const A = buildAvatar(!!Q.shadow, OUTLINE ? 1.6 : 0);
-  if (A.outline) outlineMats.push(A.outline);
+  const A = buildAvatar(!!Q.shadow);
   const avatar = A.root, body = A.body;
-  // 真人比例：模型含帽子約 3.2 單位高（Q 版頭變大後）→ 縮成約 1.7 公尺。
+  // 真人比例：模型含帽子約 3.1 單位高 → 縮成約 1.7 公尺。
   // 從高處看時人會很小，靠腳下光圈（隨遠近放大）和「你」標籤讓學生找得到自己。
-  const AV_SCALE = 0.535;
+  const AV_SCALE = 0.55;
   avatar.scale.setScalar(AV_SCALE);
   const marker = new THREE.Mesh(new THREE.RingGeometry(1.4, 2.1, 32).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0x2f7a4f, transparent: true, opacity: 0.8, depthWrite: false }));
@@ -1206,29 +1058,7 @@ void main() {
     });
     leafMarks.count = n;
     leafMarks.instanceMatrix.needsUpdate = true;
-
-    // 樹的臉：認識了就醒來。這次新認識的樹，臉會彈一下（第一次載入時不彈）
-    let popped = null;
-    const wake = (mesh, ids) => {
-      if (!mesh) return;
-      const a = mesh.geometry.attributes.aAwake;
-      ids.forEach((id, i) => {
-        const on = unlocks[id] ? 1 : 0;
-        if (on && !a.array[i] && facesSynced && !popped) popped = [mesh, i];
-        a.array[i] = on;
-      });
-      a.needsUpdate = true;
-    };
-    wake(faces, others.map((t) => t.id));
-    wake(featFaceMesh, featFaces.map(([f]) => f.id));
-    facesSynced = true;
-    if (popped) {
-      [faces, featFaceMesh].forEach((m) => m && (m.material.uniforms.uPop.value = -1));
-      popped[0].material.uniforms.uPop.value = popped[1];
-      popT = reduced ? 1 : 0;
-    }
   }
-  let facesSynced = false, popT = 1;
   let selectedId = null;
   function select(id) {
     selectedId = id;
@@ -1243,9 +1073,6 @@ void main() {
     el.style.width = w + "px";
     el.style.height = h + "px";
     labelRenderer.setSize(w, h);
-    outlineMats.forEach((m) => m.uniforms.uRes.value.set(w, h));
-    edgeLineMat?.resolution.set(w, h);
-    ridgeMat?.resolution.set(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     applyCam();
@@ -1262,7 +1089,7 @@ void main() {
     // 霧和雲：偏好減少動態的使用者，讓它們幾乎靜止
     const tw = reduced ? 0 : t;
     timeU.value = tw;
-    if (!reduced) cloudGroup.rotation.y += dt * 0.004; // 雲慢慢繞著校園飄
+    if (!reduced) updatePuffs(tw, dt);
 
     // 走路
     if (me.path) {
@@ -1289,11 +1116,6 @@ void main() {
     avatar.rotation.y = me.heading;
     placeAvatar();
     marker.material.opacity = 0.55 + (reduced ? 0 : Math.sin(t * 3) * 0.2);
-    // 剛認識的樹：臉彈一下（約 0.8 秒）
-    if (popT < 1) {
-      popT = Math.min(1, popT + dt * 1.25);
-      [faces, featFaceMesh].forEach((m) => m && (m.material.uniforms.uPopK.value = popT));
-    }
 
     // 主角樹選取效果
     featuredViews.forEach((v, id) => {
@@ -1378,12 +1200,12 @@ export function createAvatarPreview(canvas) {
   sun.position.set(3, 6, 5);
   scene.add(sun);
   const g = new THREE.Group();
-  const A = buildAvatar(false, 2.6);
+  const A = buildAvatar(false);
   g.add(A.root);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.1, 40), toonMat(0x9fe07a));
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.1, 40),
+    new THREE.MeshStandardMaterial({ color: 0xb9d98f, roughness: 0.9 }));
   disc.position.y = -0.05;
   g.add(disc);
-  addOutline(disc, A.outline);
   scene.add(g);
   const set = (cfg) => A.set(cfg);
   let running = false, raf = 0;
@@ -1391,7 +1213,7 @@ export function createAvatarPreview(canvas) {
   function loop() {
     if (!running) return;
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); A.outline.uniforms.uRes.value.set(w, h); }
+    if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
     g.rotation.y = Math.sin(clock.getElapsedTime() * 0.6) * 0.6;
     renderer.render(scene, camera);
     raf = requestAnimationFrame(loop);
