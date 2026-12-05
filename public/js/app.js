@@ -5,6 +5,7 @@ import { checkName } from "./moderation.js";
 import { createNav } from "./path.js";
 import { readPosition, canUnlock, MAX_ACC } from "./geo.js";
 import { treeArt } from "./tree-art.js";
+import { hasClay, clayThumb, createClayViewer } from "./clay.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -95,11 +96,13 @@ function toast(msg, ms = 2600) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove("show"), ms);
 }
+let modalCleanup = null;
 function modal(html, onClick) {
   const wrap = $("#modal"), body = $("#modal-body");
   body.innerHTML = html;
   wrap.hidden = false;
-  const close = () => { wrap.hidden = true; wrap.onclick = null; };
+  modalCleanup?.(); modalCleanup = null;   // 上一個視窗留下的東西（例如黏土公仔的 3D）先收掉
+  const close = () => { wrap.hidden = true; wrap.onclick = null; modalCleanup?.(); modalCleanup = null; };
   wrap.onclick = (e) => {
     if (e.target === wrap || e.target.closest("[data-close]")) return close();
     onClick?.(e, close);
@@ -381,12 +384,17 @@ function renderDex() {
     <div class="seg">${[["all", "全部"], ["got", "已認識"], ["not", "還沒認識"]].map(([v, n]) => `<button class="${dexFilter === v ? "on" : ""}" data-f="${v}" type="button">${n}</button>`).join("")}</div>
     <div class="dex-grid">${list.map((sp) => {
       const on = got.has(sp);
+      // 已認識的主角樹且有黏土公仔：格子裡放公仔小圖（先放插圖，公仔算好再換上）
+      const clayOn = on && hasClay(sp);
       // 還沒認識的樹：只放一個大大的灰色樹，不放文字
-      return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}">
-        <span class="ic" aria-hidden="true">${icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}</span>` : ""}${featuredSpecies.has(sp) ? `<span class="st" aria-hidden="true">⭐</span>` : ""}</button>`;
+      return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""} ${clayOn ? "clay" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}">
+        <span class="ic" aria-hidden="true" ${clayOn ? `data-clay="${esc(sp)}"` : ""}>${icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}</span>` : ""}${featuredSpecies.has(sp) ? `<span class="st" aria-hidden="true">⭐</span>` : ""}</button>`;
     }).join("") || `<p class="muted">這裡還沒有樹。</p>`}</div>
     <p class="tiny muted">⭐ 代表有主角樹的樹種。樹種以學校樹木調查清冊為準。</p>
   </div>`;
+  el.querySelectorAll("[data-clay]").forEach((ic) => {
+    clayThumb(ic.dataset.clay).then((url) => { if (url && ic.isConnected) ic.innerHTML = `<img class="clay-thumb" src="${url}" alt="">`; });
+  });
   el.onclick = (e) => {
     const f = e.target.closest("[data-f]");
     if (f) { dexFilter = f.dataset.f; return renderDex(); }
@@ -411,12 +419,24 @@ function showSpecies(sp) {
     return;
   }
   const mineUnlocked = mine.filter(({ t }) => unlocks[t.id]).length;
-  modal(`<div class="logo" aria-hidden="true">${icon(sp)}</div>
+  const clayOn = hasClay(sp);
+  const box = modal(`${clayOn
+    ? `<div class="clay-stage"><canvas aria-label="${esc(short(sp))}的黏土公仔，左右拖曳可以轉著看"></canvas><span class="hint">← 拖曳轉轉看 →</span></div>`
+    : `<div class="logo" aria-hidden="true">${icon(sp)}</div>`}
     <h2>${esc(sp)}</h2>
     <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">⭐ 主角樹</span>` : ""}</div>
     ${feat ? `<p>${esc(feat.desc)}</p><p class="muted tiny">季節：${esc(feat.season)}</p>` : ""}
     <dl class="facts"><dt>你解鎖了</dt><dd>${mineUnlocked} 棵</dd><dt>最近一棵</dt><dd>${esc(whereText(nearest.x, nearest.z))}</dd></dl>
     <div class="row-btns"><button class="btn" data-close type="button">關閉</button></div>`);
+  if (clayOn) {
+    try {
+      const v = createClayViewer(box.body.querySelector(".clay-stage canvas"), sp, { reduced: matchMedia("(prefers-reduced-motion: reduce)").matches });
+      modalCleanup = () => v.dispose();
+    } catch (e) {
+      // 手機不支援 WebGL 之類：退回平面插圖
+      box.body.querySelector(".clay-stage").outerHTML = `<div class="logo" aria-hidden="true">${icon(sp)}</div>`;
+    }
+  }
 }
 
 /* ================= 我的 ================= */
