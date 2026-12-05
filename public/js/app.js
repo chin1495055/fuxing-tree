@@ -323,6 +323,9 @@ const SHIRTS = ["#2f7a4f", "#3a86ff", "#e4572e", "#f2c94c", "#9b5de5", "#f15bb5"
 const PANTS = ["#3b4a6b", "#2b2b2b", "#8d6e63", "#5c7a3a", "#6c757d"];
 const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a"];
 const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["straw", "草帽"], ["leaf", "葉子"]];
+const HAIRS = [["short", "短髮"], ["long", "長髮"], ["pony", "馬尾"]];
+const HAIR_COLORS = ["#1f1a18", "#3a2a20", "#6b4430", "#a8723f", "#c9a46a"];
+const ACCS = [["none", "不帶"], ["bag", "背包"], ["lens", "放大鏡"]];
 // 10 級：[名稱, 需要認識幾種樹]。越後面越難升，第 10 級＝全校 50 種集滿
 const LEVELS = [["種子", 0], ["發芽", 1], ["嫩芽", 3], ["小苗", 6], ["幼樹", 10], ["小樹", 15], ["大樹", 21], ["老樹", 28], ["巨木", 38], ["神木", SPECIES.length]];
 function levelOf(nSp) {
@@ -333,18 +336,22 @@ function levelOf(nSp) {
 
 async function renderAvatar() {
   const el = $("#tab-avatar");
-  const a = player.avatar, nSp = unlockedSpecies().size, L = levelOf(nSp);
+  const { createAvatarPreview, AVATAR_DEFAULT } = await import("./world.js");
+  const a = { ...AVATAR_DEFAULT, ...player.avatar }, nSp = unlockedSpecies().size, L = levelOf(nSp);
   const sw = (key, list) => `<div class="swatches">${list.map((c) => `<button class="swatch ${a[key] === c ? "on" : ""}" style="background:${c}" data-k="${key}" data-v="${c}" type="button" aria-label="${c}"></button>`).join("")}</div>`;
+  const seg = (key, list) => `<div class="seg">${list.map(([v, n]) => `<button class="${a[key] === v ? "on" : ""}" data-k="${key}" data-v="${v}" type="button">${n}</button>`).join("")}</div>`;
   el.innerHTML = `<div class="page-inner">
     <h1>角色</h1>
     <div class="avatar-stage"><canvas id="avatar-canvas"></canvas></div>
     <div class="card level"><span class="lv">Lv.${L.lv}</span><div class="grow"><b>${esc(L.name)}</b><div class="muted tiny">${L.next ? `再認識 ${L.next} 種樹升級` : "已經是最高等級"}・已認識 ${nSp} 種、解鎖 ${Object.keys(unlocks).length} 棵</div></div></div>
+    <div class="card"><h2>髮型</h2>${seg("hair", HAIRS)}</div>
+    <div class="card"><h2>髮色</h2>${sw("hairColor", HAIR_COLORS)}</div>
     <div class="card"><h2>上衣</h2>${sw("shirt", SHIRTS)}</div>
     <div class="card"><h2>褲子</h2>${sw("pants", PANTS)}</div>
     <div class="card"><h2>膚色</h2>${sw("skin", SKINS)}</div>
-    <div class="card"><h2>帽子</h2><div class="seg">${HATS.map(([v, n]) => `<button class="${a.hat === v ? "on" : ""}" data-k="hat" data-v="${v}" type="button">${n}</button>`).join("")}</div></div>
+    <div class="card"><h2>帽子</h2>${seg("hat", HATS)}</div>
+    <div class="card"><h2>配件</h2>${seg("acc", ACCS)}</div>
   </div>`;
-  const { createAvatarPreview } = await import("./world.js");
   preview = preview || null;
   preview?.stop();
   preview = createAvatarPreview($("#avatar-canvas"));
@@ -392,11 +399,13 @@ function showSpecies(sp) {
   const nearest = mine[0].t;
   const feat = FEATURED.find((f) => f.sp === sp);
   if (!on) {
+    // 還沒認識：不告訴位置，鼓勵學生自己到校園裡找
     modal(`<div class="logo" aria-hidden="true" style="filter:brightness(0) opacity(.3)">${icon(sp)}</div>
       <h2>還沒認識的樹</h2>
-      <p class="muted">離你最近的一棵在 <b>${esc(whereText(nearest.x, nearest.z))}</b>。</p>
-      <div class="row-btns"><button class="btn" data-close type="button">關閉</button><button class="btn primary" data-goto="${esc(nearest.id)}" type="button">在地圖上看</button></div>`,
-      (e, close) => { const b = e.target.closest("[data-goto]"); if (b) { close(); go("map"); const t = treeById[b.dataset.goto]; world.focus(t.x, t.z, 90, false); } });
+      <p>這種樹就藏在校園的某個角落。下課時到處走走，看看樹幹、葉子的形狀，還有沒有開花或結果。</p>
+      <p class="muted">找到一棵樹後，站到它旁邊 5 公尺內，按地圖右下角的綠色定位按鈕，認出來的樹就會收進圖鑑。</p>
+      <div class="row-btns"><button class="btn" data-close type="button">關閉</button><button class="btn primary" data-explore type="button">去探索校園</button></div>`,
+      (e, close) => { if (e.target.closest("[data-explore]")) { close(); go("map"); } });
     return;
   }
   const mineUnlocked = mine.filter(({ t }) => unlocks[t.id]).length;
@@ -405,8 +414,7 @@ function showSpecies(sp) {
     <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">⭐ 主角樹</span>` : ""}</div>
     ${feat ? `<p>${esc(feat.desc)}</p><p class="muted tiny">季節：${esc(feat.season)}</p>` : ""}
     <dl class="facts"><dt>你解鎖了</dt><dd>${mineUnlocked} 棵</dd><dt>最近一棵</dt><dd>${esc(whereText(nearest.x, nearest.z))}</dd></dl>
-    <div class="row-btns"><button class="btn" data-close type="button">關閉</button><button class="btn primary" data-goto="${esc(nearest.id)}" type="button">在地圖上看</button></div>`,
-    (e, close) => { const b = e.target.closest("[data-goto]"); if (b) { close(); go("map"); const t = treeById[b.dataset.goto]; world.focus(t.x, t.z, 90, false); } });
+    <div class="row-btns"><button class="btn" data-close type="button">關閉</button></div>`);
 }
 
 /* ================= 我的 ================= */

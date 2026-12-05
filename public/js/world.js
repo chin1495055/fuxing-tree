@@ -7,6 +7,155 @@ import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer
 const V3 = THREE.Vector3;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+/* ================= 小人（原創，地圖和角色頁共用）=================
+   約 2.7 頭身的圓潤小人：頭髮、五官、脖子、手、鞋子都有。正面朝 +z。
+   模型單位：腳底 y=0，頭頂約 3.0；地圖上再整體縮成真人大小。
+   造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf）、acc（none/bag/lens） */
+export const AVATAR_DEFAULT = { shirt: "#2f7a4f", pants: "#3b4a6b", skin: "#f1c9a0", hat: "none", hair: "short", hairColor: "#3a2a20", acc: "none" };
+export function buildAvatar(shadow = false) {
+  const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, ...o });
+  const M = {
+    skin: mat(0xf1c9a0), shirt: mat(0x2f7a4f), pants: mat(0x3b4a6b), hair: mat(0x3a2a20, { roughness: 0.5, side: THREE.DoubleSide }),
+    shoe: mat(0x3b3532), sole: mat(0xf4f1ea), collar: mat(0xf7f4ee),
+    eye: new THREE.MeshBasicMaterial({ color: 0x241d1a }), shine: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    mouth: new THREE.MeshBasicMaterial({ color: 0xa8524a }),
+    blush: new THREE.MeshBasicMaterial({ color: 0xf29a95, transparent: true, opacity: 0.55, depthWrite: false }),
+  };
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  function part(geo, m, x, y, z, parent = body) {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = shadow;
+    parent.add(mesh);
+    return mesh;
+  }
+  const S = (r, w = 20, h = 14) => new THREE.SphereGeometry(r, w, h);
+
+  // 腿＋鞋（腿用 pivot 才能擺動）
+  const legs = [-0.19, 0.19].map((x) => {
+    const g = new THREE.Group(); g.position.set(x, 1.0, 0); body.add(g);
+    part(new THREE.CapsuleGeometry(0.16, 0.6, 4, 12), M.pants, 0, -0.45, 0, g);
+    part(S(0.2), M.shoe, 0, -0.88, 0.07, g).scale.set(0.95, 0.62, 1.35);
+    part(new THREE.CylinderGeometry(0.19, 0.2, 0.05, 16), M.sole, 0, -0.97, 0.07, g).scale.set(1, 1, 1.4);
+    return g;
+  });
+  // 臀部（褲頭）＋身體：用旋轉曲線做成圓潤的上衣
+  part(new THREE.CylinderGeometry(0.42, 0.4, 0.28, 20), M.pants, 0, 0.98, 0);
+  const torso = [[0, 1.02], [0.43, 1.02], [0.47, 1.12], [0.47, 1.4], [0.43, 1.66], [0.32, 1.82], [0.12, 1.88], [0, 1.88]]
+    .map(([r, y]) => new THREE.Vector2(r, y));
+  part(new THREE.LatheGeometry(torso, 24), M.shirt, 0, 0, 0);
+  part(new THREE.TorusGeometry(0.17, 0.05, 8, 20), M.collar, 0, 1.86, 0.02).rotation.x = Math.PI / 2; // 領口
+  part(new THREE.CylinderGeometry(0.13, 0.14, 0.2, 14), M.skin, 0, 1.94, 0);                         // 脖子
+  // 手臂：袖子＋前臂＋手掌，肩膀是 pivot
+  const arms = [-1, 1].map((sd) => {
+    const g = new THREE.Group(); g.position.set(sd * 0.5, 1.72, 0); g.rotation.z = sd * 0.12; body.add(g);
+    part(new THREE.CapsuleGeometry(0.135, 0.28, 4, 12), M.shirt, 0, -0.2, 0, g);
+    part(new THREE.CapsuleGeometry(0.105, 0.26, 4, 12), M.skin, 0, -0.52, 0, g);
+    part(S(0.125, 14, 10), M.skin, 0, -0.72, 0.01, g);
+    return g;
+  });
+
+  // 頭（五官放在頭的表面上：a 是左右角度、b 是上下角度）
+  const head = new THREE.Group(); head.position.y = 2.46; body.add(head);
+  part(S(0.56, 28, 20), M.skin, 0, 0, 0, head).scale.set(1, 0.96, 0.98);
+  const onHead = (a, b, r = 0.55) => new THREE.Vector3(Math.sin(a) * Math.cos(b) * r, Math.sin(b) * r, Math.cos(a) * Math.cos(b) * r);
+  // 把零件貼在頭的表面、正面（+z）朝外。只用頭的區域座標，小人在場景裡轉向後重做頭髮也不會歪
+  const Z = new THREE.Vector3(0, 0, 1);
+  const stick = (mesh, a, b, r) => { const p = onHead(a, b, r); mesh.position.copy(p); mesh.quaternion.setFromUnitVectors(Z, p.clone().normalize()); return mesh; };
+  [-1, 1].forEach((sd) => {
+    const eye = stick(part(S(0.075, 14, 10), M.eye, 0, 0, 0, head), sd * 0.34, 0.0, 0.535);
+    eye.scale.set(0.95, 1.3, 0.45);
+    stick(part(S(0.026, 8, 6), M.shine, 0, 0, 0, head), sd * 0.34 + 0.05, 0.07, 0.565);   // 眼睛的反光點
+    stick(part(new THREE.CircleGeometry(0.075, 16), M.blush, 0, 0, 0, head), sd * 0.56, -0.17, 0.553); // 腮紅
+    part(S(0.1, 12, 8), M.skin, sd * 0.55, -0.02, 0, head).scale.set(0.55, 1, 0.8);       // 耳朵
+  });
+  const mouth = stick(part(new THREE.TorusGeometry(0.075, 0.022, 6, 14, Math.PI), M.mouth, 0, 0, 0, head), 0, -0.2, 0.55);
+  mouth.rotateZ(Math.PI); // 半圓弧朝下＝微笑
+  const brows = [-1, 1].map((sd) => {
+    const b = stick(part(new THREE.CapsuleGeometry(0.018, 0.09, 3, 6), M.hair, 0, 0, 0, head), sd * 0.33, 0.21, 0.552);
+    b.rotateZ(Math.PI / 2 + sd * 0.12);
+    return b;
+  });
+
+  // 頭髮、帽子、配件：換造型時整組重做
+  const hairG = new THREE.Group(), hatG = new THREE.Group(), accBack = new THREE.Group();
+  head.add(hairG); head.add(hatG); body.add(accBack);
+  const accHand = new THREE.Group(); accHand.position.set(0, -0.72, 0.05); arms[1].add(accHand);
+  const clear = (g) => { g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== M.hair && o.material !== M.shirt) o.material.dispose?.(); } }); g.clear(); };
+
+  function buildHair(style) {
+    clear(hairG);
+    // 頭頂：一片稍大的球殼，蓋到額頭；後腦：半個球殼往下包到後頸
+    part(new THREE.SphereGeometry(0.595, 28, 14, 0, Math.PI * 2, 0, 1.28), M.hair, 0, 0.02, -0.01, hairG);
+    part(new THREE.SphereGeometry(0.59, 24, 14, Math.PI, Math.PI, 0, 2.05), M.hair, 0, 0.01, -0.02, hairG);
+    // 瀏海：三撮
+    [[-0.32, 0.36, 0.19], [0.0, 0.4, 0.21], [0.32, 0.36, 0.19]].forEach(([a, b, r]) => {
+      const m = stick(part(S(r, 14, 10), M.hair, 0, 0, 0, hairG), a, b, 0.53);
+      m.scale.set(1.15, 0.6, 0.45); // 貼著額頭的扁平一撮
+    });
+    if (style === "long") {
+      // 長髮：後面一片垂到肩下，兩側再各一束
+      part(new THREE.CylinderGeometry(0.6, 0.64, 0.95, 24, 1, true, Math.PI / 2, Math.PI), M.hair, 0, -0.45, -0.02, hairG);
+      [-1, 1].forEach((sd) => part(new THREE.CapsuleGeometry(0.12, 0.6, 4, 10), M.hair, sd * 0.5, -0.42, 0.12, hairG));
+    } else if (style === "pony") {
+      // 馬尾：後腦一個髮束，往下垂一條
+      part(S(0.13, 12, 8), M.hair, 0, 0.12, -0.6, hairG);
+      const tail = part(S(0.2, 16, 12), M.hair, 0, -0.32, -0.7, hairG);
+      tail.scale.set(0.9, 2.1, 0.9); tail.rotation.x = -0.2;
+    }
+  }
+  function buildHat(kind, shirt) {
+    clear(hatG);
+    if (kind === "cap") {
+      const m = mat(shirt);
+      part(new THREE.SphereGeometry(0.61, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), m, 0, 0.1, 0, hatG);
+      part(new THREE.CylinderGeometry(0.36, 0.36, 0.04, 24), m, 0, 0.14, 0.5, hatG).scale.set(1, 1, 0.85);
+      part(S(0.05, 8, 6), m, 0, 0.71, 0, hatG);
+    } else if (kind === "straw") {
+      const m = mat(0xe2c275, { roughness: 0.9 });
+      part(new THREE.CylinderGeometry(1.0, 1.0, 0.05, 32), m, 0, 0.3, 0, hatG);
+      part(new THREE.CylinderGeometry(0.46, 0.55, 0.38, 24), m, 0, 0.5, 0, hatG);
+      part(new THREE.CylinderGeometry(0.555, 0.565, 0.09, 24), mat(0xc0443a), 0, 0.37, 0, hatG); // 帽帶
+    } else if (kind === "leaf") {
+      const m = mat(0x5fa84f);
+      part(new THREE.CylinderGeometry(0.025, 0.035, 0.28, 6), mat(0x6e8f3a), 0, 0.66, 0, hatG);
+      [-1, 1].forEach((sd) => {
+        const l = part(S(0.16, 14, 8), m, sd * 0.15, 0.82, 0, hatG);
+        l.scale.set(1.2, 0.35, 0.65); l.rotation.z = sd * 0.5;
+      });
+    }
+  }
+  function buildAcc(kind) {
+    clear(accBack); clear(accHand);
+    if (kind === "bag") {
+      // 背包＋兩條肩帶
+      const m = mat(0xd9822b), dark = mat(0xa85f1c);
+      part(new THREE.BoxGeometry(0.66, 0.72, 0.3), m, 0, 1.42, -0.55, accBack);
+      part(new THREE.BoxGeometry(0.5, 0.26, 0.08), dark, 0, 1.3, -0.73, accBack);   // 前口袋
+      part(S(0.33, 20, 8), m, 0, 1.78, -0.55, accBack).scale.set(1, 0.3, 0.46);      // 圓頂
+      [-1, 1].forEach((sd) => part(new THREE.BoxGeometry(0.09, 0.62, 0.05), dark, sd * 0.22, 1.5, 0.46, accBack).rotation.x = -0.12);
+    } else if (kind === "lens") {
+      // 右手拿放大鏡
+      const g = new THREE.Group(); g.rotation.x = 1.1; accHand.add(g); // 往前舉
+      part(new THREE.CylinderGeometry(0.035, 0.04, 0.32, 8), mat(0x7a4a2a), 0, 0.12, 0, g);
+      part(new THREE.TorusGeometry(0.17, 0.03, 8, 24), mat(0xc9a74a, { metalness: 0.4 }), 0, 0.45, 0, g);
+      part(new THREE.CircleGeometry(0.16, 24), new THREE.MeshBasicMaterial({ color: 0xcfeaf5, transparent: true, opacity: 0.45, side: THREE.DoubleSide }), 0, 0.45, 0, g);
+    }
+  }
+  let cur = {};
+  function set(cfg) {
+    const c = { ...AVATAR_DEFAULT, ...cfg };
+    M.shirt.color.set(c.shirt); M.pants.color.set(c.pants); M.skin.color.set(c.skin); M.hair.color.set(c.hairColor);
+    if (c.hair !== cur.hair) buildHair(c.hair);
+    if (c.hat !== cur.hat || (c.hat === "cap" && c.shirt !== cur.shirt)) buildHat(c.hat, c.shirt);
+    if (c.acc !== cur.acc) buildAcc(c.acc);
+    cur = c;
+  }
+  set(AVATAR_DEFAULT);
+  return { root, body, legL: legs[0], legR: legs[1], armL: arms[0], armR: arms[1], set };
+}
+
 export function createWorld(stage, { C, trees, featured, quality = 1, reduced = false, onTapTree, onTapGround, onView }) {
   /* ---------- 畫質 ---------- */
   const Q = [
@@ -607,6 +756,9 @@ void main() {
   };
 
   const featuredViews = new Map();
+  // 主角樹暫時不在地圖上標出來（2026-12-05 使用者決定）：不顯示名牌與地上的光圈，樹模型照樣有、點了照樣能看資料。
+  // 之後要恢復，把這裡改成 true 即可。
+  const SHOW_FEATURED = false;
   const pickables = [crowns, trunks];
   const ringGeo = new THREE.RingGeometry(5.2, 6.4, 36).rotateX(-Math.PI / 2);
   featured.forEach((f) => {
@@ -622,6 +774,7 @@ void main() {
     scene.add(g);
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffc23d, transparent: true, opacity: 0.6, depthWrite: false }));
     ring.position.set(f.x, 0.5, f.z);
+    ring.visible = SHOW_FEATURED;
     scene.add(ring);
     const box = new THREE.Box3().setFromObject(g);
     const el = document.createElement("button");
@@ -633,40 +786,13 @@ void main() {
     el.addEventListener("click", (e) => { e.stopPropagation(); onTapTree?.(f.id); });
     const pin = new CSS2DObject(el);
     pin.position.set(f.x, box.max.y + 3, f.z);
-    scene.add(pin);
+    if (SHOW_FEATURED) scene.add(pin);
     featuredViews.set(f.id, { group: g, ring, pin: el, baseScale: s, k: 0 });
   });
 
-  /* ---------- 小人（原創積木風）---------- */
-  const avatar = new THREE.Group();
-  const body = new THREE.Group();
-  avatar.add(body);
-  const A = {};
-  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-  const avMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, flatShading: true });
-  function part(geo, m, x, y, z, parent = body) {
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.position.set(x, y, z);
-    mesh.castShadow = !!Q.shadow;
-    parent.add(mesh);
-    return mesh;
-  }
-  A.skin = avMat(0xf1c9a0); A.shirt = avMat(0x2f7a4f); A.pants = avMat(0x3b4a6b); A.hatMat = avMat(0xf2c94c);
-  // 腿用 pivot 才能擺動
-  A.legL = new THREE.Group(); A.legL.position.set(-0.22, 0.95, 0); body.add(A.legL);
-  A.legR = new THREE.Group(); A.legR.position.set(0.22, 0.95, 0); body.add(A.legR);
-  part(box(0.36, 0.95, 0.42), A.pants, 0, -0.47, 0, A.legL);
-  part(box(0.36, 0.95, 0.42), A.pants, 0, -0.47, 0, A.legR);
-  part(new THREE.CylinderGeometry(0.5, 0.56, 1.0, 8), A.shirt, 0, 1.45, 0);           // 身體：圓筒，不做成方塊梯形
-  A.armL = new THREE.Group(); A.armL.position.set(-0.62, 1.85, 0); body.add(A.armL);
-  A.armR = new THREE.Group(); A.armR.position.set(0.62, 1.85, 0); body.add(A.armR);
-  part(new THREE.CapsuleGeometry(0.13, 0.6, 3, 6), A.shirt, 0, -0.38, 0, A.armL);
-  part(new THREE.CapsuleGeometry(0.13, 0.6, 3, 6), A.shirt, 0, -0.38, 0, A.armR);
-  part(new THREE.IcosahedronGeometry(0.52, 1), A.skin, 0, 2.45, 0);                  // 頭：圓的
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a2e22 });
-  part(new THREE.SphereGeometry(0.07, 6, 6), eyeMat, -0.18, 2.5, -0.47);
-  part(new THREE.SphereGeometry(0.07, 6, 6), eyeMat, 0.18, 2.5, -0.47);
-  A.hat = new THREE.Group(); A.hat.position.y = 2.82; body.add(A.hat);
+  /* ---------- 小人（和角色頁共用 buildAvatar）---------- */
+  const A = buildAvatar(!!Q.shadow);
+  const avatar = A.root, body = A.body;
   // 真人比例：模型含帽子約 3.1 單位高 → 縮成約 1.7 公尺。
   // 從高處看時人會很小，靠腳下光圈（隨遠近放大）和「你」標籤讓學生找得到自己。
   const AV_SCALE = 0.55;
@@ -682,21 +808,7 @@ void main() {
   const youTag = new CSS2DObject(youEl);
   scene.add(youTag);
 
-  function setAvatar(cfg) {
-    A.shirt.color.set(cfg.shirt); A.pants.color.set(cfg.pants); A.skin.color.set(cfg.skin || "#f1c9a0");
-    A.hat.clear();
-    const hm = (c) => avMat(c);
-    if (cfg.hat === "cap") {
-      part(new THREE.CylinderGeometry(0.5, 0.52, 0.28, 10), hm(cfg.shirt), 0, 0, 0, A.hat);
-      part(box(0.6, 0.06, 0.45), hm(cfg.shirt), 0, -0.1, -0.5, A.hat);
-    } else if (cfg.hat === "straw") {
-      part(new THREE.CylinderGeometry(0.9, 0.9, 0.06, 14), hm(0xe2c275), 0, -0.08, 0, A.hat);
-      part(new THREE.CylinderGeometry(0.4, 0.48, 0.32, 12), hm(0xe2c275), 0, 0.1, 0, A.hat);
-    } else if (cfg.hat === "leaf") {
-      const l = part(new THREE.ConeGeometry(0.35, 0.9, 5), hm(0x5fa84f), 0.05, 0.3, 0, A.hat);
-      l.rotation.z = -0.35;
-    }
-  }
+  const setAvatar = (cfg) => A.set(cfg);
 
   const me = { x: 0, z: 0, heading: 0, path: null, onArrive: null, walkT: 0 };
   function placeAvatar() {
@@ -1000,8 +1112,8 @@ void main() {
     A.armL.rotation.x += (-swing * 0.8 - A.armL.rotation.x) * 0.4;
     A.armR.rotation.x += (swing * 0.8 - A.armR.rotation.x) * 0.4;
     body.position.y = walking ? Math.abs(Math.sin(me.walkT)) * 0.12 : (reduced ? 0 : Math.sin(t * 2) * 0.03);
-    // 頭朝 -z 是正面，所以面向角度加 π
-    avatar.rotation.y = me.heading + Math.PI;
+    // 小人模型的正面朝 +z，旋轉 heading 剛好面向前進方向
+    avatar.rotation.y = me.heading;
     placeAvatar();
     marker.material.opacity = 0.55 + (reduced ? 0 : Math.sin(t * 3) * 0.2);
 
@@ -1081,50 +1193,27 @@ export function createAvatarPreview(canvas) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-  camera.position.set(0, 2.2, 8.2);
-  camera.lookAt(0, 1.5, 0);
+  camera.position.set(0, 2.1, 7.4);
+  camera.lookAt(0, 1.6, 0);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa896, 1.3));
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
   sun.position.set(3, 6, 5);
   scene.add(sun);
-  const avMat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, flatShading: true });
-  const M = { skin: avMat(0xf1c9a0), shirt: avMat(0x2f7a4f), pants: avMat(0x3b4a6b) };
   const g = new THREE.Group();
-  const part = (geo, m, x, y, z, parent = g) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); parent.add(mesh); return mesh; };
-  part(new THREE.BoxGeometry(0.36, 0.95, 0.42), M.pants, -0.22, 0.48, 0);
-  part(new THREE.BoxGeometry(0.36, 0.95, 0.42), M.pants, 0.22, 0.48, 0);
-  part(new THREE.CylinderGeometry(0.5, 0.56, 1.0, 8), M.shirt, 0, 1.45, 0);
-  part(new THREE.CapsuleGeometry(0.13, 0.6, 3, 6), M.shirt, -0.62, 1.47, 0).rotation.z = -0.15;
-  part(new THREE.CapsuleGeometry(0.13, 0.6, 3, 6), M.shirt, 0.62, 1.47, 0).rotation.z = 0.15;
-  part(new THREE.IcosahedronGeometry(0.52, 1), M.skin, 0, 2.45, 0);
-  const eye = new THREE.MeshBasicMaterial({ color: 0x1a2e22 });
-  part(new THREE.SphereGeometry(0.07, 6, 6), eye, -0.18, 2.5, 0.47);
-  part(new THREE.SphereGeometry(0.07, 6, 6), eye, 0.18, 2.5, 0.47);
-  const hat = new THREE.Group(); hat.position.y = 2.82; g.add(hat);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.1, 32), avMat(0xb9d98f));
+  const A = buildAvatar(false);
+  g.add(A.root);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.1, 40),
+    new THREE.MeshStandardMaterial({ color: 0xb9d98f, roughness: 0.9 }));
   disc.position.y = -0.05;
   g.add(disc);
   scene.add(g);
-
-  function set(cfg) {
-    M.shirt.color.set(cfg.shirt); M.pants.color.set(cfg.pants); M.skin.color.set(cfg.skin || "#f1c9a0");
-    hat.clear();
-    if (cfg.hat === "cap") {
-      part(new THREE.CylinderGeometry(0.5, 0.52, 0.28, 10), avMat(cfg.shirt), 0, 0, 0, hat);
-      part(new THREE.BoxGeometry(0.6, 0.06, 0.45), avMat(cfg.shirt), 0, -0.1, 0.5, hat);
-    } else if (cfg.hat === "straw") {
-      part(new THREE.CylinderGeometry(0.9, 0.9, 0.06, 14), avMat(0xe2c275), 0, -0.08, 0, hat);
-      part(new THREE.CylinderGeometry(0.4, 0.48, 0.32, 12), avMat(0xe2c275), 0, 0.1, 0, hat);
-    } else if (cfg.hat === "leaf") {
-      part(new THREE.ConeGeometry(0.35, 0.9, 5), avMat(0x5fa84f), 0.05, 0.3, 0, hat).rotation.z = -0.35;
-    }
-  }
+  const set = (cfg) => A.set(cfg);
   let running = false, raf = 0;
   const clock = new THREE.Clock();
   function loop() {
     if (!running) return;
     const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (canvas.width !== Math.round(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+    if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
     g.rotation.y = Math.sin(clock.getElapsedTime() * 0.6) * 0.6;
     renderer.render(scene, camera);
     raf = requestAnimationFrame(loop);

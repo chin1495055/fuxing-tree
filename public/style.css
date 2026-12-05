@@ -230,7 +230,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .linkbtn { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 8px 4px; min-height: 40px; }
 
 /* 圖鑑 */
-.dex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.dex-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } /* 固定一列三個 */
 .dex-item {
   position: relative; border: 1px solid var(--line); background: var(--panel); border-radius: 14px; padding: 10px 8px; min-height: 124px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; cursor: pointer;

@@ -25,7 +25,7 @@ import { checkName } from "../public/js/moderation.js";
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 個字，去掉容易看錯的 0 O 1 I
 const MAX_TEAM = 5;
 const UNLOCKS_PER_MINUTE = 20;
-const DEFAULT_AVATAR = { shirt: "#2f7a4f", pants: "#3b4a6b", hat: "none", skin: "#f1c9a0" };
+const DEFAULT_AVATAR = { shirt: "#2f7a4f", pants: "#3b4a6b", hat: "none", skin: "#f1c9a0", hair: "short", hairColor: "#3a2a20", acc: "none" };
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -92,7 +92,7 @@ export function cleanName(raw, opts) {
   return s;
 }
 
-const AVATAR_KEYS = ["shirt", "pants", "hat", "skin"];
+const AVATAR_KEYS = ["shirt", "pants", "hat", "skin", "hair", "hairColor", "acc"];
 function cleanAvatar(patch) {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) fail(400, "造型資料不正確");
   const out = {};
