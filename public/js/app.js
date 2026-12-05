@@ -482,9 +482,9 @@ function renderDex() {
       const on = got.has(sp);
       // 已認識的主角樹且有黏土公仔：格子裡放公仔小圖（先放插圖，公仔算好再換上）
       const clayOn = on && hasClay(sp);
-      // 還沒認識的樹：只放一個大大的灰色樹，不放文字
+      // 還沒認識的樹：灰色樹＋「？？？」（2026-12-05 使用者要加問號）
       return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""} ${clayOn ? "clay" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}">
-        <span class="ic" aria-hidden="true">${clayOn ? `<img class="clay-thumb" src="img/clay/${CLAY_THUMB[sp]}.webp" alt="" width="100" height="100" decoding="async">` : icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}</span>` : ""}${featuredSpecies.has(sp) ? `<span class="st">${mi("b-star")}</span>` : ""}</button>`;
+        <span class="ic" aria-hidden="true">${clayOn ? `<img class="clay-thumb" src="img/clay/${CLAY_THUMB[sp]}.webp" alt="" width="100" height="100" decoding="async">` : icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}</span>` : `<span class="nm" aria-hidden="true">？？？</span>`}${featuredSpecies.has(sp) ? `<span class="st">${mi("b-star")}</span>` : ""}</button>`;
     }).join("") || `<p class="muted">這裡還沒有樹。</p>`}</div>
     <p class="tiny muted">${mi("b-star")} 代表有主角樹的樹種。樹種以學校樹木調查清冊為準。</p>
   </div>`;

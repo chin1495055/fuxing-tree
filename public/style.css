@@ -261,14 +261,15 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
 .dex-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } /* 固定一列三個 */
 .dex-item {
   position: relative; border: var(--bw) solid var(--ink); background: var(--panel); border-radius: 18px; padding: 10px 8px; min-height: 124px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; cursor: pointer;
   box-shadow: var(--pop-s); transition: transform .1s ease, box-shadow .1s ease;
 }
 .dex-item:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 .dex-item .ic { width: auto; height: auto; line-height: 0; } /* 蓋掉共用 SVG 圖示的 .ic 24px 尺寸 */
 .dex-item .ic .tree-art { width: 76px; height: 76px; }
 .dex-item.locked { border-style: dashed; box-shadow: none; background: color-mix(in srgb, var(--fg) 5%, var(--panel)); }
-.dex-item.locked .ic .tree-art { width: 88px; height: 88px; filter: brightness(0) opacity(0.22); }
+.dex-item.locked .ic .tree-art { width: 80px; height: 80px; filter: brightness(0) opacity(0.22); }
+.dex-item.locked .nm { color: color-mix(in srgb, var(--fg) 40%, transparent); letter-spacing: 0.1em; }
 .tree-art { display: block; }
 .cand .tree-art { display: inline-block; width: 34px; height: 34px; vertical-align: middle; margin: -4px 4px -4px -6px; }
 .cand button { display: flex; align-items: center; }
@@ -282,7 +283,7 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
     radial-gradient(circle, color-mix(in srgb, var(--mark) 55%, transparent) 1.2px, transparent 1.6px) 0 0 / 10px 10px,
     color-mix(in srgb, var(--mark) 30%, var(--panel));
 }
-.dex-item .clay-thumb { display: block; width: 100px; height: 100px; margin: -12px 0 -8px; }
+.dex-item .clay-thumb { display: block; width: 100px; height: 100px; margin: -12px 0 -2px; }
 .clay-stage {
   position: relative; margin: -4px -4px 6px; border-radius: 18px; border: var(--bw) solid var(--ink);
   background: radial-gradient(circle at 50% 40%, #fffaf0 0 30%, #ffe9c2 75%);
@@ -304,11 +305,11 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
 /* 角色頁：整頁不捲，人物固定在上面；只有下面的選項區自己捲 */
 #tab-avatar { overflow: hidden; padding-bottom: 12px; }
 .av-page { height: 100%; gap: 10px; }
-.av-page .avatar-stage { flex: 1 1 auto; height: auto; min-height: 200px; max-height: 340px; }
+.av-page .avatar-stage { flex: none; height: 300px; } /* 固定高度：換分頁時人物大小不變 */
 .lv-chip {
-  position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 6px;
-  font: inherit; font-size: 13px; color: #222; cursor: pointer;
-  background: rgba(255, 255, 255, 0.92); border: 2px solid var(--ink); border-radius: 999px; padding: 3px 10px 3px 8px;
+  position: absolute; left: 8px; top: 8px; display: flex; align-items: center; gap: 5px;
+  font: inherit; font-size: 12px; color: #222; cursor: pointer;
+  background: rgba(255, 255, 255, 0.92); border: 2px solid var(--ink); border-radius: 999px; padding: 2px 9px 2px 7px;
 }
 .lv-chip b { font-family: var(--font-num); color: var(--accent-ink); }
 .lv-bar { width: 44px; height: 7px; border-radius: 9px; border: 1.5px solid var(--ink); overflow: hidden; background: #fff; }

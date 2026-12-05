@@ -842,10 +842,10 @@ void main() {
   // 從高處看時人會很小，靠腳下光圈（隨遠近放大）和「你」標籤讓學生找得到自己。
   const AV_SCALE = 0.55;
   avatar.scale.setScalar(AV_SCALE);
-  // 光圈用黃色＋深色外框（不跟操場、草地撞色）；關掉深度測試，走到哪都畫在地面、樹、操場之上。
+  // 光圈用亮綠色＋深綠外框（比草地亮很多，外框讓它在操場上也分得出來）；關掉深度測試，走到哪都畫在地面、樹、操場之上。
   // 畫的順序：場景 → 光圈外框(10) → 黃圈(11) → 小人(12)，所以小人仍站在光圈上面。
   const marker = new THREE.Group();
-  for (const [r0, r1, color, order] of [[1.22, 2.3, 0x3b2a0c, 10], [1.4, 2.1, 0xffcc1f, 11]]) {
+  for (const [r0, r1, color, order] of [[1.22, 2.3, 0x10331d, 10], [1.4, 2.1, 0x4cff7a, 11]]) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 40).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, fog: false }));
     ring.renderOrder = order;
@@ -1249,8 +1249,9 @@ export function createAvatarPreview(canvas) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-  camera.position.set(0, 2.1, 7.4);
-  camera.lookAt(0, 1.6, 0);
+  // 鏡頭看高一點＝人物在框裡往下移，帽子頂端跟左上角的等級標籤錯開
+  camera.position.set(0, 2.2, 7.4);
+  camera.lookAt(0, 1.8, 0);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa896, 1.3));
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
   sun.position.set(3, 6, 5);
