@@ -197,6 +197,8 @@ button, input { font: inherit; color: inherit; }
 .ft-stage { position: relative; height: 190px; display: grid; place-items: end center; padding-bottom: 8px; overflow: hidden; }
 .ft-stage .big-tube { width: 130px; height: 150px; transform-origin: 50% 95%; position: relative; z-index: 1; }
 .ft-stage.shaking .big-tube { animation: tube-shake .14s ease-in-out 8 alternate; }
+.ft-stage .big-tube.jig { animation: tube-shake .12s ease-in-out 2 alternate; }
+.ft-hint { font-size: 13px; }
 @keyframes tube-shake { from { transform: rotate(-11deg) translateY(-3px); } to { transform: rotate(11deg) translateY(2px); } }
 .ft-stick { position: absolute; left: calc(50% - 8px); bottom: 70px; width: 16px; height: 96px; border: 2px solid var(--ink); border-radius: 6px; background: linear-gradient(#d6453d 0 20%, #f3d9a4 20%); opacity: 0; }
 .ft-stage.out .ft-stick { animation: stick-out .75s cubic-bezier(.2, 1.4, .4, 1) both; z-index: 2; }

@@ -433,17 +433,29 @@ function openFortune() {
     return;
   }
   let busy = false;
+  // 手機才偵測搖晃（桌機沒有加速度計）；iOS 13+ 要在點按當下要權限，這裡就是點籤筒打開視窗的那一下
+  const canMotion = "DeviceMotionEvent" in window && matchMedia("(pointer: coarse)").matches;
   const m = modal(`<div class="fortune-draw">
       <h2>大樹靈籤</h2>
       <p class="muted">心裡想著今天想問的事，搖一搖籤筒。<br>每天可以抽一支。</p>
       <div class="ft-stage"><svg class="big-tube" viewBox="0 0 24 24" aria-hidden="true"><use href="#b-tube"/></svg><i class="ft-stick"></i></div>
+      <p class="ft-hint muted" hidden>拿著手機搖一搖，也可以按下面的按鈕</p>
       <button class="btn primary big" data-shake type="button">搖一搖</button>
     </div>`, (e, close) => {
     if (e.target.closest("[data-ft-tree]")) return goTree(close);
-    if (!e.target.closest("[data-shake]") || busy) return;
+    if (e.target.closest("[data-shake]")) shakeNow();
+  });
+  const stopMotion = canMotion ? listenShake(m.body) : null;
+  modalCleanup = () => stopMotion?.();
+  function shakeNow() {
+    if (busy) return;
     busy = true;
+    stopMotion?.();
     const stageEl = m.body.querySelector(".ft-stage");
-    e.target.closest("[data-shake]").disabled = true;
+    const btn = m.body.querySelector("[data-shake]");
+    if (!stageEl) return;
+    if (btn) btn.disabled = true;
+    m.body.querySelector(".ft-hint")?.setAttribute("hidden", "");
     stageEl.classList.add("shaking");
     SFX.shake();
     if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.([25, 45, 25, 45, 25, 45, 25]);
@@ -455,7 +467,37 @@ function openFortune() {
       refreshFortune();
       m.body.innerHTML = fortuneHtml(f);
     }, reduced ? 250 : 1900);
-  });
+  }
+  // 搖晃偵測：加速度（含重力）前後差超過門檻算一下，1.2 秒內 3 下就抽
+  function listenShake(body) {
+    let last = null, hits = [], on = false;
+    const onMotion = (ev) => {
+      const a = ev.accelerationIncludingGravity;
+      if (!a || a.x == null) return;
+      if (!on) { on = true; body.querySelector(".ft-hint")?.removeAttribute("hidden"); }
+      const cur = [a.x, a.y, a.z];
+      if (last) {
+        const d = Math.hypot(cur[0] - last[0], cur[1] - last[1], cur[2] - last[2]);
+        const now = performance.now();
+        if (d > 14 && (!hits.length || now - hits[hits.length - 1] > 120)) {
+          hits = hits.filter((t) => now - t < 1200);
+          hits.push(now);
+          const tube = body.querySelector(".big-tube");
+          tube?.classList.remove("jig"); void tube?.offsetWidth; tube?.classList.add("jig");
+          if (hits.length >= 3) shakeNow();
+        }
+      }
+      last = cur;
+    };
+    let stopped = false;
+    const start = () => { if (!stopped && !busy) addEventListener("devicemotion", onMotion); };
+    const RP = window.DeviceMotionEvent?.requestPermission;
+    if (typeof RP === "function") {
+      // iOS：跳出「允許取用動作與方向」；拒絕或失敗就只用按鈕
+      RP.call(DeviceMotionEvent).then((s) => { if (s === "granted") start(); }).catch(() => {});
+    } else start();
+    return () => { stopped = true; removeEventListener("devicemotion", onMotion); };
+  }
 }
 
 /* ================= 澆水 ================= */
