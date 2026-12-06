@@ -172,7 +172,18 @@ button, input { font: inherit; color: inherit; }
 .pin.daily.active { background: #222; color: #ffd23f; }
 .stage.far .pin.daily .nm { display: inline; } /* 今日主角樹拉遠也留著字 */
 /* 地圖右上角可收合的按鈕（今日主角樹、大樹靈籤）：圖示在右邊，點圖示往左展開文字、再點收合；展開時點文字打開功能。.min＝只剩圖示 */
-.pills { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+/* 跟「復興大樹」永遠同一排、按鈕文字一定完整（12/06 使用者要求）：
+   基準寬度 0 → 不會被擠到第二排；一排放不下時，app.js fitBrand() 把「復興大樹」收成校徽圓形圖示（.brand.mini） */
+.brand { flex: none; }
+.pills { flex: 1 1 0; min-width: 0; justify-content: flex-end; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.pills .pill { flex: none; }
+.brand-emblem { display: none; width: 32px; height: 32px; object-fit: contain; }
+.brand.mini { width: 42px; height: 42px; padding: 0; display: grid; place-items: center; border-radius: 50%; overflow: hidden; }
+.brand.mini .brand-emblem { display: block; }
+.brand.mini strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* 字藏起來，報讀軟體還念得到 */
+/* 還沒放校徽圖檔（或載不到）：先用「復」字代替 */
+.brand.mini.no-emblem .brand-emblem { display: none; }
+.brand.mini.no-emblem::after { content: "復"; font-size: 18px; font-weight: 800; }
 /* 兩顆一樣大小、白底；圖示一樣大 */
 .pill { pointer-events: auto; display: inline-flex; align-items: stretch; min-height: 42px; font-size: 15px; background: var(--chip); color: var(--fg); border: 2px solid var(--ink); border-radius: 999px; box-shadow: var(--pop-s); overflow: hidden; }
 .pill button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; }

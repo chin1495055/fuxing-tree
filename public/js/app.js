@@ -166,6 +166,7 @@ function go(tab) {
   document.querySelectorAll(".tab").forEach((el) => el.classList.toggle("active", el.dataset.tab === tab));
   document.querySelectorAll(".nav button").forEach((b) => b.classList.toggle("on", b.dataset.go === tab));
   world?.setActive(tab === "map");
+  if (tab === "map") fitPills();   // 在別的分頁時轉了手機方向，回地圖重新排
   if (tab !== "avatar") preview?.stop();
   ({ avatar: renderAvatar, dex: renderDex, me: renderMe, team: renderTeam })[tab]?.();
 }
@@ -328,35 +329,53 @@ function applyPill(k) {
   tog.title = (min ? "展開" : "收合") + name;
   main.tabIndex = min ? -1 : 0;           // 收起來時文字看不到，也不給鍵盤停留
   main.setAttribute("aria-hidden", String(min));
+  fitBrand();
 }
 function setPillMin(k, min) {
   const s = store.get("pills"), day = taipeiToday();
   store.set("pills", { ...(s?.day === day ? s : {}), day, [k]: min });
   applyPill(k);
 }
-// 某個按鈕「完全展開」時多寬：複製一份不收合的、藏起來量（不會觸發動畫）
-function pillFullWidth(el) {
+// 某個元素在某個狀態下（收合或展開）多寬：複製一份藏起來量（不會觸發動畫、量到的是動畫結束後的寬度）
+function widthAs(el, cls, on) {
   const c = el.cloneNode(true);
   c.removeAttribute("id");
-  c.classList.remove("min");
+  c.classList.toggle(cls, on);
   c.hidden = false;
+  c.querySelectorAll("img").forEach((i) => i.removeAttribute("src"));   // 量寬度用的複製品不要再抓一次圖（大小由 width/height 決定）
   c.style.cssText = "position:absolute;visibility:hidden;left:0;top:0";
   el.parentNode.appendChild(c);
   const w = c.getBoundingClientRect().width;
   c.remove();
   return w;
 }
-// 兩個都展開時，跟「復興大樹」擺在同一行放不放得下
+const pillFullWidth = (el) => widthAs(el, "min", false);
+const BRAND_MINI_W = 42;
+// 右上角按鈕照目前收合／展開狀態，總共要多寬
+function pillsWidth(allOpen = false) {
+  const els = ["daily", "fortune"].map((k) => [k, $(`#${k}-pill`)]).filter(([, el]) => !el.hidden);
+  return els.reduce((s, [k, el]) => s + widthAs(el, "min", allOpen ? false : pillMin(k)), 0) + (els.length - 1) * 8;
+}
+// 兩個都展開時，放不放得下（「復興大樹」可以收成校徽，所以用校徽的寬度算）
 function pillsFit() {
-  const bar = $(".topbar"), daily = $("#daily-pill"), fortune = $("#fortune-pill");
-  if (daily.hidden) return true;
-  const avail = bar.clientWidth - $(".brand").getBoundingClientRect().width - 8;
-  return pillFullWidth(daily) + 8 + pillFullWidth(fortune) <= avail;
+  if ($("#daily-pill").hidden) return true;
+  return pillsWidth(true) <= $(".topbar").clientWidth - BRAND_MINI_W - 8;
+}
+// 「復興大樹」＋右上角按鈕一排放不下 → 「復興大樹」收成校徽圖示（按鈕文字永遠完整，12/06 使用者要求）
+function fitBrand() {
+  const bar = $(".topbar"), brand = $(".brand");
+  if (!bar.clientWidth) return;   // 地圖分頁沒顯示時量不到，回到地圖（resize／切分頁）再算
+  brand.classList.toggle("mini", widthAs(brand, "mini", false) + 8 + pillsWidth() > bar.clientWidth);
+}
+{ // 校徽圖檔還沒放或載不到：收合時改顯示「復」字
+  const img = $(".brand-emblem");
+  const bad = () => $(".brand").classList.add("no-emblem");
+  if (img.complete && !img.naturalWidth) bad(); else img.addEventListener("error", bad);
 }
 // keep：剛被學生展開、要留著的那一個；沒給就優先收主角樹（靈籤是主要功能）
 function fitPills(keep) {
-  if (pillMin("daily") || pillMin("fortune") || pillsFit()) return;
-  setPillMin(keep === "daily" ? "fortune" : "daily", true);
+  if (!pillMin("daily") && !pillMin("fortune") && !pillsFit()) setPillMin(keep === "daily" ? "fortune" : "daily", true);
+  fitBrand();
 }
 function setupPill(k, act) {
   const el = $(`#${k}-pill`);
@@ -375,7 +394,7 @@ function setupPill(k, act) {
 let dailyShown = null, dailyWasDone = null;
 function refreshDaily() {
   const id = dailyId(), pill = $("#daily-pill");
-  if (!treeById[id]) { pill.hidden = true; return; }
+  if (!treeById[id]) { pill.hidden = true; fitBrand(); return; }
   if (id !== dailyShown) { world.setDaily(id); dailyShown = id; dailyWasDone = null; }
   pill.hidden = false;
   const done = !!water?.todayTrees.includes(id);
