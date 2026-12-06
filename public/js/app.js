@@ -284,6 +284,7 @@ async function doUnlock(id, method, key) {
   const lvNow = levelOf(unlockedSpecies().size);
   const gained = REWARDS.filter((r) => rewardOpen(r, lvNow.lv, unlocks) && !rewBefore.has(r.k + r.v));
   const lvUp = lvNow.lv > lvBefore.lv;
+  const card = await rewardCard(gained);
   // 演出：主角樹的公仔（或樹的插圖）彈出來，四周噴出葉子和花瓣；配上合成的提示音
   const feat = !!featuredById[id];
   const art = feat && hasClay(t.sp)
@@ -298,9 +299,10 @@ async function doUnlock(id, method, key) {
     <p style="text-align:center">你認識了 <b>${esc(t.sp)}</b>${feat ? "（主角樹）" : ""}</p>
     ${newSp ? `<p class="muted" style="text-align:center">${mi("i-book")} 圖鑑新增一種樹，目前 ${unlockedSpecies().size} / ${SPECIES.length} 種</p>` : `<p class="muted" style="text-align:center">這個樹種已經在圖鑑裡了，又多找到一棵！</p>`}
     ${lvUp ? `<div class="reward-card">升級了！<b>Lv.${lvNow.lv}「${esc(lvNow.name)}」</b></div>` : ""}
-    ${gained.length ? `<div class="reward-card">新造型解鎖：<b>${gained.map((r) => esc(rewardName(r))).join("、")}</b></div>` : ""}
+    ${card}
     <div class="row-btns">${gained.length ? `<button class="btn" data-dress type="button">去換裝</button>` : ""}<button class="btn primary big" data-close type="button">好</button></div>`,
-    (e, close) => { if (e.target.closest("[data-dress]")) { close(); go("avatar"); } });
+    (e, close) => { if (e.target.closest("[data-dress]")) { close(); dressUp(gained); } });
+  refreshAvDot();
   SFX.unlock();
   if (newSp) SFX.newSpecies();
   if (lvUp || gained.length) SFX.levelUp();
@@ -511,8 +513,8 @@ async function doWater(id) {
   catch (err) { toast(err.message, 4000); try { water = await api.getWater(); } catch { /* 保留舊狀態 */ } openSheet(id); return; }
   finally { watering = false; }
   const gained = REWARDS.filter((r) => rewardOpen(r) && !rewBefore.has(r.k + r.v));
-  const nextR = REWARDS.filter((r) => r.water && r.water > water.days).sort((a, b) => a.water - b.water)[0];
   const left = waterLeft();
+  const card = await rewardCard(gained);
   // 演出：樹的插圖上方落下水滴，地上冒出小水花
   const drops = reduced ? "" : Array.from({ length: 9 }, (_, i) =>
     `<i style="--x:${(i - 4) * 15 + (i % 2) * 6}px;--dl:${(i * 0.13) % 0.6}s"></i>`).join("");
@@ -520,15 +522,16 @@ async function doWater(id) {
     <div class="celebrate watering"><div class="rain" aria-hidden="true">${drops}</div><div class="pop" aria-hidden="true">${icon(t.sp)}</div></div>
     <h1>澆水成功！</h1>
     <p style="text-align:center">你幫 <b>${esc(short(t.sp))}</b> 澆了水，它看起來很開心</p>
-    <p class="muted" style="text-align:center">${mi("b-drop")} 累積澆水 <b>${water.days}</b> 天${nextR ? `・再 ${nextR.water - water.days} 天拿到「${esc(rewardName(nextR))}」` : ""}</p>
-    ${gained.length ? `<div class="reward-card">新造型解鎖：<b>${gained.map((r) => esc(rewardName(r))).join("、")}</b></div>` : ""}
+    <p class="muted" style="text-align:center">${mi("b-drop")} 累積澆水 <b>${water.days}</b> 天</p>
+    ${card}
     ${id === water.bonusTree ? `<div class="reward-card">${mi("b-star")} 今日主角樹加碼：這次不算今天的澆水次數</div>` : ""}
     <p class="tiny muted" style="text-align:center">${left ? `今天還可以再澆 ${left} 棵` : "今天的澆水完成了，明天再來"}・遊戲裡的澆水，不用真的倒水喔</p>
     <div class="row-btns">${gained.length ? `<button class="btn" data-dress type="button">去換裝</button>` : ""}<button class="btn primary big" data-close type="button">好</button></div>`,
-    (e, close) => { if (e.target.closest("[data-dress]")) { close(); go("avatar"); } });
+    (e, close) => { if (e.target.closest("[data-dress]")) { close(); dressUp(gained); } });
   SFX.water();
   if (gained.length) SFX.levelUp();
   refreshDaily();
+  refreshAvDot();
   if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.([20, 40, 20]);
   openSheet(id);
 }
@@ -713,25 +716,71 @@ const REWARDS = [
 ];
 const rewardFor = (k, v) => REWARDS.find((r) => r.k === k && r.v === v);
 const rewardName = (r) => COLOR_NAMES[r.v] || ({ hat: HATS, acc: HANDS, back: BACKS, shoulder: SHOULDERS, shoes: SHOES }[r.k] || []).find(([v]) => v === r.v)?.[1] || r.v;
-const rewardNeed = (r) => (r.lv ? `Lv.${r.lv}「${LEVELS[r.lv - 1][0]}」` : r.water ? `累積澆水 ${r.water} 天` : `解鎖主角樹「${short(treeById[r.tree]?.sp || "")}」`);
 const curLevel = () => levelOf(unlockedSpecies().size).lv;
 const rewardOpen = (r, lv = curLevel(), u = unlocks) => !r || (r.lv ? lv >= r.lv : r.water ? (water?.days || 0) >= r.water : !!u[r.tree]);
 const openRewards = (lv, u) => new Set(REWARDS.filter((r) => rewardOpen(r, lv, u)).map((r) => r.k + r.v));
+// 2026-12-06 使用者決定：不告訴學生哪個造型要怎麼拿，只鼓勵多玩（主角樹也不給暗示）
+const LOCKED_HINT = "還沒解鎖！多認識幾種樹、常常幫樹澆水，就會解鎖更多造型喔";
+
+/* 新造型提示：記住學生在角色頁看過哪些已解鎖的造型（fuxing.seenRw），沒看過的就是「新的」——
+   底部「角色」按鈕亮紅點、角色頁的分頁和那件造型標 NEW。用比對的，所以不管怎麼解鎖
+   （換手機重新登入、伺服器資料直接變了）都會標出來。第一次用：當下已經能用的全部當成看過，老玩家不會滿畫面 NEW。 */
+const AV_TAB_KEYS = { hair: ["hair", "hairColor"], hat: ["hat"], clothes: ["shirt", "pants", "skin"], shoes: ["shoes"], acc: ["back", "acc", "shoulder"] };
+const rewardTab = (k) => Object.keys(AV_TAB_KEYS).find((t) => AV_TAB_KEYS[t].includes(k));
+function newRewards() {
+  const open = openRewards(curLevel(), unlocks);
+  const seen = store.get("seenRw");
+  if (!Array.isArray(seen)) { store.set("seenRw", [...open]); return new Set(); }
+  const s = new Set(seen);
+  return new Set([...open].filter((x) => !s.has(x)));
+}
+function markSeen(keys) {
+  if (!keys.length) return;
+  store.set("seenRw", [...new Set([...(store.get("seenRw") || []), ...keys])]);
+  refreshAvDot();
+}
+function refreshAvDot() {
+  const b = $('.nav [data-go="avatar"]'), on = newRewards().size > 0;
+  b.querySelector(".dot").hidden = !on;
+  if (on) b.setAttribute("aria-label", "角色（有新造型）"); else b.removeAttribute("aria-label");
+}
+// 解鎖／澆水視窗裡的「新造型」卡片：畫出角色穿上新造型的樣子
+async function rewardCard(gained) {
+  if (!gained.length) return "";
+  let img = "";
+  try {
+    const { avatarSnapshot, normAvatar } = await import("./world.js");
+    const cfg = { ...normAvatar(player.avatar) };
+    gained.forEach((r) => { cfg[r.k] = r.v; });
+    img = `<img src="${avatarSnapshot(cfg, 200)}" alt="" width="96" height="120">`;
+  } catch { /* 畫不出來就只放文字 */ }
+  return `<div class="reward-card new-look">${img}<div><span class="new-tag">NEW</span><b>新造型解鎖！</b>
+    <span class="nl-names">${gained.map((r) => esc(rewardName(r))).join("、")}</span><span class="tiny muted">到「角色」換上看看</span></div></div>`;
+}
+// 「去換裝」：直接打開第一個新造型所在的分頁
+function dressUp(gained) {
+  avTab = rewardTab(gained[0]?.k) || avTab;
+  go("avatar");
+}
 
 let avTab = "hair"; // 角色頁目前開的分頁（切走再回來還在同一頁）
 async function renderAvatar() {
   const el = $("#tab-avatar");
   const { createAvatarPreview, normAvatar } = await import("./world.js");
   const a = normAvatar(player.avatar), nSp = unlockedSpecies().size, L = levelOf(nSp);
-  // 還沒拿到的造型：顯示鎖頭，點了告訴學生怎麼拿（已經穿在身上的舊造型不會被強制換掉）
+  // 還沒拿到的造型：顯示鎖頭，點了只鼓勵多玩、不說條件（已經穿在身上的舊造型不會被強制換掉）
   const lockAttr = (key, v) => {
     const r = rewardFor(key, v);
-    return rewardOpen(r, L.lv) ? "" : `data-locked="${esc(rewardName(r))}：${esc(rewardNeed(r))}才能用" aria-label="${esc(rewardName(r))}（還沒解鎖）"`;
+    return rewardOpen(r, L.lv) ? "" : `data-locked="1" aria-label="${esc(rewardName(r))}（還沒解鎖）"`;
   };
-  const sw = (key, list) => `<div class="swatches">${list.map((c) => { const lk = lockAttr(key, c); return `<button class="swatch ${a[key] === c ? "on" : ""} ${lk ? "locked" : ""}" style="background:${c}" data-k="${key}" data-v="${c}" type="button" ${lk || `aria-label="${c}"`}>${lk ? mi("i-lock") : ""}</button>`; }).join("")}</div>`;
-  const seg = (key, list) => `<div class="seg">${list.map(([v, n]) => { const lk = lockAttr(key, v); return `<button class="${a[key] === v ? "on" : ""} ${lk ? "locked" : ""}" data-k="${key}" data-v="${v}" type="button" ${lk}>${lk ? mi("i-lock") + " " : ""}${n}</button>`; }).join("")}</div>`;
-  const nextR = REWARDS.filter((r) => r.lv && r.lv > L.lv).sort((x, y) => x.lv - y.lv)[0];
-  const treeR = REWARDS.filter((r) => r.tree || r.water);
+  // 剛解鎖、還沒在角色頁看過的造型：標 NEW（這次進來都看得到，下次進來就不標了）
+  const fresh = newRewards();
+  const NEW = `<span class="new-tag" aria-hidden="true">NEW</span>`;
+  const sw = (key, list) => `<div class="swatches">${list.map((c) => { const lk = lockAttr(key, c), nw = fresh.has(key + c); return `<button class="swatch ${a[key] === c ? "on" : ""} ${lk ? "locked" : ""} ${nw ? "new" : ""}" style="background:${c}" data-k="${key}" data-v="${c}" type="button" ${lk || `aria-label="${c}${nw ? "（新）" : ""}"`}>${lk ? mi("i-lock") : ""}${nw ? NEW : ""}</button>`; }).join("")}</div>`;
+  const seg = (key, list) => `<div class="seg">${list.map(([v, n]) => { const lk = lockAttr(key, v), nw = fresh.has(key + v); return `<button class="${a[key] === v ? "on" : ""} ${lk ? "locked" : ""} ${nw ? "new" : ""}" data-k="${key}" data-v="${v}" type="button" ${lk}>${lk ? mi("i-lock") + " " : ""}${n}${nw ? `${NEW}<span class="sr-only">（新）</span>` : ""}</button>`; }).join("")}</div>`;
+  const tabFresh = (k) => REWARDS.filter((r) => rewardTab(r.k) === k && fresh.has(r.k + r.v)).map((r) => r.k + r.v);
+  // 打開某個分頁＝看過裡面的新造型（分頁上的紅點收掉；造型上的 NEW 留到下次進來）
+  const seeTab = (k) => { markSeen(tabFresh(k)); el.querySelectorAll(`[data-avtab="${k}"] :is(.dot, .sr-only)`).forEach((x) => x.remove()); };
   // 等級進度條：這一級到下一級之間走了多少
   const lvFrom = LEVELS[L.lv - 1][1], lvTo = L.next ? LEVELS[L.lv][1] : lvFrom;
   const lvPct = L.next ? Math.round(((nSp - lvFrom) / (lvTo - lvFrom)) * 100) : 100;
@@ -750,34 +799,35 @@ async function renderAvatar() {
     <div class="avatar-stage"><canvas id="avatar-canvas"></canvas>
       <button class="lv-chip" type="button" data-lvinfo aria-label="等級 ${L.lv} ${esc(L.name)}，看升級說明">
         <b>Lv.${L.lv}</b> ${esc(L.name)}<span class="lv-bar"><i style="width:${lvPct}%"></i></span></button></div>
-    <div class="av-tabs" role="tablist">${Object.entries(PANELS).map(([k, [n]]) => `<button role="tab" type="button" data-avtab="${k}" aria-selected="${k === avTab}" class="${k === avTab ? "on" : ""}">${n}</button>`).join("")}</div>
+    <div class="av-tabs" role="tablist">${Object.entries(PANELS).map(([k, [n]]) => `<button role="tab" type="button" data-avtab="${k}" aria-selected="${k === avTab}" class="${k === avTab ? "on" : ""}">${n}${tabFresh(k).length ? `<span class="dot" aria-hidden="true"></span><span class="sr-only">（有新造型）</span>` : ""}</button>`).join("")}</div>
     <div class="av-panel card">${Object.entries(PANELS).map(([k, [, body]]) => `<div data-panel="${k}" role="tabpanel" ${k === avTab ? "" : "hidden"}>${body}</div>`).join("")}</div>
   </div>`;
   const showLevel = () => modal(`<div class="level"><span class="lv">Lv.${L.lv}</span><div class="grow"><b>${esc(L.name)}</b>
       <div class="progress"><i style="width:${lvPct}%"></i></div></div></div>
     <p class="muted tiny">${L.next ? `再認識 ${L.next} 種樹升級` : "已經是最高等級"}・已認識 ${nSp} 種、解鎖 ${Object.keys(unlocks).length} 棵</p>
-    ${nextR ? `<div class="next-reward">下一個獎勵：Lv.${nextR.lv} ${esc(rewardName(nextR))}</div>` : ""}
-    <h3>主角樹與澆水獎勵</h3>
-    <ul class="reward-list">${treeR.map((r) => `<li class="${rewardOpen(r, L.lv) ? "got" : ""}">${rewardOpen(r, L.lv) ? mi("b-star") : mi("i-lock")}<b>${esc(rewardName(r))}</b><span class="muted tiny">${esc(rewardNeed(r))}</span></li>`).join("")}</ul>
+    <p class="lv-hint">${mi("b-star")} 多認識幾種樹、常常幫樹澆水，就會解鎖更多帽子、衣服和配件喔！</p>
     <div class="row-btns"><button class="btn primary" data-close type="button">知道了</button></div>`);
   preview = preview || null;
   preview?.stop();
   preview = createAvatarPreview($("#avatar-canvas"));
   preview.set(a);
   preview.start();
+  seeTab(avTab);
   el.onclick = async (e) => {
     if (e.target.closest("[data-lvinfo]")) return showLevel();
     const t = e.target.closest("[data-avtab]");
     if (t) {
       avTab = t.dataset.avtab;
+      seeTab(avTab);
       el.querySelectorAll("[data-avtab]").forEach((x) => { const on = x === t; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); });
       el.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== avTab; });
       return;
     }
     const b = e.target.closest("[data-k]");
     if (!b) return;
-    if (b.dataset.locked) return toast(b.dataset.locked);
+    if (b.dataset.locked) return toast(LOCKED_HINT, 3200);
     const k = b.dataset.k;
+    if (b.classList.contains("new")) { b.classList.remove("new"); b.querySelector(".new-tag")?.remove(); }
     // 配件：三個位置一起送，舊資料（acc＝bag／bird）才會正式搬到背上／肩膀，不會換手上東西時背包就不見
     const patch = ACC_KEYS.includes(k) ? (({ back, acc, shoulder }) => ({ back, acc, shoulder, [k]: b.dataset.v }))(normAvatar(player.avatar)) : { [k]: b.dataset.v };
     player = await api.updateMe({ avatar: patch });
@@ -1237,6 +1287,7 @@ function onboard() {
   const start = (saved && nav.walkable(saved.x, saved.z)) ? [saved.x, saved.z] : nav.nearestWalkable(0, 20);
   world.place(start[0], start[1]);
   refreshHud();
+  refreshAvDot();
 
   setupPill("daily", goDaily);
   setupPill("fortune", openFortune);

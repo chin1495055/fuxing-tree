@@ -509,12 +509,38 @@ body.failed .boot { opacity: 1; pointer-events: auto; }
 .swatch.locked { position: relative; border-style: dashed; display: grid; place-items: center; color: #222; }
 .swatch.locked::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.55); }
 .swatch.locked .mi { position: relative; width: 20px; height: 20px; }
-.next-reward { margin-top: 6px; display: inline-block; font-size: 12px; font-weight: 700; color: var(--mark-ink); background: color-mix(in srgb, var(--mark) 30%, var(--panel)); border: 2px solid var(--ink); border-radius: 999px; padding: 1px 10px; }
-.reward-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.reward-list li { display: flex; align-items: center; gap: 8px; color: color-mix(in srgb, var(--fg) 60%, transparent); }
-.reward-list li.got { color: var(--fg); }
-.reward-list li .mi { width: 20px; height: 20px; }
-.reward-list li .tiny { margin-left: auto; text-align: right; }
+/* 等級說明：只鼓勵多玩，不列出獎勵和條件（12/06） */
+.lv-hint { font-size: 14px; font-weight: 700; border: 2px dashed var(--ink); border-radius: 12px; padding: 8px 10px; background: color-mix(in srgb, var(--mark) 22%, var(--panel)); }
+.lv-hint .mi { width: 18px; height: 18px; vertical-align: -0.25em; }
+
+/* 新造型提示：底部「角色」按鈕紅點、角色頁分頁紅點、造型上的 NEW */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nav button i { position: relative; }
+.nav .dot, .av-tabs .dot { position: absolute; width: 11px; height: 11px; border-radius: 50%; background: #ff4d4d; border: 2px solid var(--ink); }
+.nav .dot { top: -2px; right: 6px; }
+.nav .dot[hidden] { display: none; }
+.av-tabs button { position: relative; }
+.av-tabs .dot { top: -5px; right: -4px; }
+.new-tag {
+  display: inline-block; font-family: var(--font-num, inherit); font-size: 10px; font-weight: 800; line-height: 1; letter-spacing: .03em;
+  color: #fff; background: #ff4d4d; border: 1.5px solid var(--ink); border-radius: 999px; padding: 2px 5px;
+}
+.seg button.new { border-color: #ff4d4d; }
+.seg button .new-tag { margin-left: 5px; vertical-align: 0.1em; }
+.swatch.new { position: relative; }
+.swatch .new-tag { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); font-size: 8px; padding: 1px 3px; pointer-events: none; }
+.av-panel .swatches:has(.new) { padding-top: 6px; } /* 讓 NEW 不被上面的標題壓到 */
+/* 解鎖／澆水視窗裡的新造型卡片：左邊角色穿上新造型，右邊文字 */
+.reward-card.new-look { display: flex; align-items: center; gap: 10px; text-align: left; }
+.reward-card.new-look img { flex: none; width: 96px; height: 120px; border-radius: 10px; background: var(--sky); border: 2px solid var(--ink); }
+.reward-card.new-look > div { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.reward-card.new-look .nl-names { font-size: 16px; font-weight: 800; }
+.reward-card.new-look .new-tag { margin-bottom: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .reward-card.new-look { animation: pop-in .6s cubic-bezier(.2, 1.6, .4, 1) .35s both; }
+  .nav .dot:not([hidden]) { animation: dot-pulse 1.4s ease-in-out 3; }
+}
+@keyframes dot-pulse { 50% { transform: scale(1.35); } }
 
 /* 解鎖演出：公仔／插圖彈出來，四周噴葉子花瓣 */
 .celebrate { position: relative; height: 150px; display: grid; place-items: center; }
