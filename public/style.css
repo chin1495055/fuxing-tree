@@ -173,25 +173,22 @@ button, input { font: inherit; color: inherit; }
 .stage.far .pin.daily .nm { display: inline; } /* 今日主角樹拉遠也留著字 */
 /* 地圖右上角可收合的按鈕（今日主角樹、大樹靈籤）：圖示在右邊，點圖示往左展開文字、再點收合；展開時點文字打開功能。.min＝只剩圖示 */
 .pills { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
-.pill { pointer-events: auto; display: inline-flex; align-items: stretch; border: 2px solid var(--ink); border-radius: 999px; box-shadow: var(--pop-s); overflow: hidden; }
+/* 兩顆一樣大小、白底；圖示一樣大 */
+.pill { pointer-events: auto; display: inline-flex; align-items: stretch; min-height: 42px; font-size: 15px; background: var(--chip); color: var(--fg); border: 2px solid var(--ink); border-radius: 999px; box-shadow: var(--pop-s); overflow: hidden; }
 .pill button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; }
-.pill-main { font-weight: 700; padding: 0 2px 0 12px; transition: padding .3s ease; }
+/* 要寫 .pill .pill-main：上一行 .pill button 的 padding:0 比較優先，只寫 .pill-main 會被蓋掉，字就貼到左邊框 */
+.pill .pill-main { font-weight: 700; padding: 0 4px 0 16px; transition: padding .3s ease; }
 .pill-txt { white-space: nowrap; overflow: hidden; max-width: 10em; transition: max-width .3s ease, opacity .2s ease; }
 .pill.min .pill-txt { max-width: 0; opacity: 0; }
-.pill.min .pill-main { padding: 0; }
-.pill-tog { position: relative; justify-content: center; min-width: 34px; padding: 0 6px !important; }
-.daily-pill { min-height: 36px; font-size: 13px; background: #ffd23f; color: #222; }
-.daily-pill .mi { width: 18px; height: 18px; flex: none; }
-.daily-pill.done { background: var(--chip); color: var(--fg); }
+.pill.min .pill-main { padding: 0; }   /* 收合時不留空隙，只剩圓形圖示 */
+.pill-tog { position: relative; justify-content: center; min-width: 38px; padding: 0 6px !important; }
+.pill .mi, .pill .tube { width: 26px; height: 26px; flex: none; }
+.daily-pill.done .pill-txt { color: var(--muted); }
+.av-note { margin: 0 0 10px; }   /* 今天澆過了：字變淡 */
 .brk { flex-basis: 100%; height: 0; }   /* 讓「測試站」標籤換到第二行 */
 
-/* ===== 大樹靈籤：地圖右上角（主要功能，比其他按鈕大一號）＋抽籤視窗 ===== */
-.fortune-pill { min-height: 46px; font-size: 17px; letter-spacing: .08em; background: #d6453d; color: #fff; box-shadow: inset 0 0 0 2px #ffd23f, var(--pop-s); }
-.fortune-pill .pill-main { padding-left: 16px; }
-.fortune-pill.min .pill-main { padding: 0; }
-.fortune-pill .pill-tog { min-width: 42px; }
-.fortune-pill .tube { width: 32px; height: 32px; flex: none; }
-.fortune-pill .dot { position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; border-radius: 50%; background: #ffd23f; border: 2px solid var(--ink); }
+/* ===== 大樹靈籤：地圖右上角＋抽籤視窗 ===== */
+.fortune-pill .dot { position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; border-radius: 50%; background: #ff4d4d; border: 2px solid var(--ink); }
 .fortune-pill.new .tube { animation: tube-wiggle 4s ease-in-out infinite; transform-origin: 50% 90%; }
 @keyframes tube-wiggle { 0%, 82%, 100% { transform: rotate(0); } 85% { transform: rotate(-12deg); } 89% { transform: rotate(10deg); } 93% { transform: rotate(-6deg); } 97% { transform: rotate(3deg); } }
 

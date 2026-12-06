@@ -11,9 +11,17 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
    約 2.7 頭身的圓潤小人：頭髮、五官、脖子、手、鞋子都有。正面朝 +z。
    模型單位：腳底 y=0，頭頂約 3.0；地圖上再整體縮成真人大小。
    造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf/rainhat/grad/kapok/crown/cloud）、
-   acc（none/bag/lens/can/sprout/leafbrella/bird）、shoes（none＝一般鞋/boots）。
-   哪些要等級、主角樹或澆水天數才能用，規則在 app.js 的 REWARDS。 */
-export const AVATAR_DEFAULT = { shirt: "#2f7a4f", pants: "#3b4a6b", skin: "#f1c9a0", hat: "none", hair: "short", hairColor: "#3a2a20", acc: "none", shoes: "none" };
+   配件分三個位置，可以同時各戴一個：back＝背上（none/bag）、acc＝手上（none/lens/can/sprout/leafbrella）、shoulder＝肩膀（none/bird）。
+   shoes（none＝一般鞋/boots）。哪些要等級、主角樹或澆水天數才能用，規則在 app.js 的 REWARDS。 */
+export const AVATAR_DEFAULT = { shirt: "#2f7a4f", pants: "#3b4a6b", skin: "#f1c9a0", hat: "none", hair: "short", hairColor: "#3a2a20", acc: "none", back: "none", shoulder: "none", shoes: "none" };
+/** 補上預設值；舊資料的 acc＝bag／bird（以前配件只能選一個）換到背上／肩膀 */
+export function normAvatar(cfg = {}) {
+  const c = { ...AVATAR_DEFAULT, ...cfg };
+  // 伺服器會幫舊資料補 back／shoulder＝none，所以「none」也當成還沒設定
+  if (c.acc === "bag") { if (c.back === "none") c.back = "bag"; c.acc = "none"; }
+  if (c.acc === "bird") { if (c.shoulder === "none") c.shoulder = "bird"; c.acc = "none"; }
+  return c;
+}
 export function buildAvatar(shadow = false) {
   const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.65, ...o });
   const M = {
@@ -81,8 +89,8 @@ export function buildAvatar(shadow = false) {
   });
 
   // 頭髮、帽子、配件：換造型時整組重做
-  const hairG = new THREE.Group(), hatG = new THREE.Group(), accBack = new THREE.Group();
-  head.add(hairG); head.add(hatG); body.add(accBack);
+  const hairG = new THREE.Group(), hatG = new THREE.Group(), accBack = new THREE.Group(), accShoulder = new THREE.Group();
+  head.add(hairG); head.add(hatG); body.add(accBack); body.add(accShoulder);
   const accHand = new THREE.Group(); accHand.position.set(0, -0.72, 0.05); arms[1].add(accHand);
   const clear = (g) => { g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== M.hair && o.material !== M.shirt) o.material.dispose?.(); } }); g.clear(); };
 
@@ -188,8 +196,9 @@ export function buildAvatar(shadow = false) {
       }
     });
   }
-  function buildAcc(kind) {
-    clear(accBack); clear(accHand);
+  // 三個位置各自重建：背上（accBack）、右手（accHand）、肩膀（accShoulder）
+  function buildBack(kind) {
+    clear(accBack);
     if (kind === "bag") {
       // 背包＋兩條肩帶
       const m = mat(0xd9822b), dark = mat(0xa85f1c);
@@ -197,7 +206,11 @@ export function buildAvatar(shadow = false) {
       part(new THREE.BoxGeometry(0.5, 0.26, 0.08), dark, 0, 1.3, -0.73, accBack);   // 前口袋
       part(S(0.33, 20, 8), m, 0, 1.78, -0.55, accBack).scale.set(1, 0.3, 0.46);      // 圓頂
       [-1, 1].forEach((sd) => part(new THREE.BoxGeometry(0.09, 0.62, 0.05), dark, sd * 0.22, 1.5, 0.46, accBack).rotation.x = -0.12);
-    } else if (kind === "lens") {
+    }
+  }
+  function buildHand(kind) {
+    clear(accHand);
+    if (kind === "lens") {
       // 右手拿放大鏡
       const g = new THREE.Group(); g.rotation.x = 1.1; accHand.add(g); // 往前舉
       part(new THREE.CylinderGeometry(0.035, 0.04, 0.32, 8), mat(0x7a4a2a), 0, 0.12, 0, g);
@@ -236,9 +249,13 @@ export function buildAvatar(shadow = false) {
       part(S(0.85, 28, 12), leaf, 0, 0, 0, blade).scale.set(1.05, 0.12, 1.1);
       part(new THREE.CylinderGeometry(0.02, 0.02, 1.9, 6), vein, 0, 0.12, 0, blade).rotation.x = Math.PI / 2; // 葉脈
       part(new THREE.CylinderGeometry(0.03, 0.035, 0.7, 6), stem, 0.33, 0.06, 0, blade).rotation.z = Math.PI / 2; // 葉柄彎過去接葉子
-    } else if (kind === "bird") {
+    }
+  }
+  function buildShoulder(kind) {
+    clear(accShoulder);
+    if (kind === "bird") {
       // 肩膀上的綠繡眼（解鎖山櫻花主角樹）
-      const g = new THREE.Group(); g.position.set(0.57, 1.77, 0.02); g.rotation.y = 0.35; accBack.add(g);
+      const g = new THREE.Group(); g.position.set(0.57, 1.77, 0.02); g.rotation.y = 0.35; accShoulder.add(g);
       const olive = mat(0x9cbc2e), cream = mat(0xf4ecc6), dark = mat(0x2a1f1d), white = mat(0xffffff);
       part(S(0.15, 16, 12), olive, 0, 0.12, 0, g).scale.set(0.9, 0.85, 1.15);
       part(S(0.12, 14, 10), cream, 0, 0.09, 0.04, g).scale.set(0.8, 0.75, 1);
@@ -253,11 +270,13 @@ export function buildAvatar(shadow = false) {
   }
   let cur = {};
   function set(cfg) {
-    const c = { ...AVATAR_DEFAULT, ...cfg };
+    const c = normAvatar(cfg);
     M.shirt.color.set(c.shirt); M.pants.color.set(c.pants); M.skin.color.set(c.skin); M.hair.color.set(c.hairColor);
     if (c.hair !== cur.hair) buildHair(c.hair);
     if (c.hat !== cur.hat || (c.hat === "cap" && c.shirt !== cur.shirt)) buildHat(c.hat, c.shirt);
-    if (c.acc !== cur.acc) buildAcc(c.acc);
+    if (c.back !== cur.back) buildBack(c.back);
+    if (c.acc !== cur.acc) buildHand(c.acc);
+    if (c.shoulder !== cur.shoulder) buildShoulder(c.shoulder);
     if (c.shoes !== cur.shoes) buildShoes(c.shoes);
     cur = c;
   }
@@ -1358,7 +1377,7 @@ export function avatarSnapshot(cfg, size = 240) {
   const w = size, h = Math.round(size / 0.8);
   snap.renderer.setPixelRatio(1);
   snap.renderer.setSize(w, h, false);
-  const full = { ...AVATAR_DEFAULT, ...cfg };
+  const full = normAvatar(cfg);
   snap.A.set(full);
   // 葉子傘、小雨雲比較高：鏡頭拉遠、往上看，才不會被切掉
   const tall = full.acc === "leafbrella" || full.hat === "cloud";

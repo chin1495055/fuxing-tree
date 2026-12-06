@@ -631,7 +631,11 @@ const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["leaf", "葉子"], ["st
 const SHOES = [["none", "一般鞋"], ["boots", "雨靴"]];
 const HAIRS = [["short", "短髮"], ["long", "長髮"], ["pony", "馬尾"]];
 const HAIR_COLORS = ["#1f1a18", "#3a2a20", "#6b4430", "#a8723f", "#c9a46a"];
-const ACCS = [["none", "不帶"], ["bag", "背包"], ["lens", "放大鏡"], ["can", "澆水壺"], ["sprout", "小樹苗"], ["leafbrella", "葉子傘"], ["bird", "綠繡眼"]];
+// 配件分三個位置，可以同時各戴一個（world.js 的 normAvatar 會把舊資料的 acc＝bag／bird 換到背上／肩膀）
+const BACKS = [["none", "不揹"], ["bag", "背包"]];
+const HANDS = [["none", "空手"], ["lens", "放大鏡"], ["can", "澆水壺"], ["sprout", "小樹苗"], ["leafbrella", "葉子傘"]];
+const SHOULDERS = [["none", "沒有"], ["bird", "綠繡眼"]];
+const ACC_KEYS = ["back", "acc", "shoulder"];
 const COLOR_NAMES = { "#7cc8f0": "天空藍上衣", "#9b5de5": "紫色上衣", "#f15bb5": "粉紅上衣", "#ffffff": "白色上衣", "#5c7a3a": "橄欖綠褲子" };
 // 10 級：[名稱, 需要認識幾種樹]。越後面越難升，第 10 級＝全校 50 種集滿
 const LEVELS = [["種子", 0], ["發芽", 1], ["嫩芽", 3], ["小苗", 6], ["幼樹", 10], ["小樹", 15], ["大樹", 21], ["老樹", 28], ["巨木", 38], ["神木", SPECIES.length]];
@@ -645,7 +649,7 @@ function levelOf(nSp) {
    只在前端鎖，伺服器不檢查（純外觀，作弊也不影響別人）。 */
 const REWARDS = [
   { k: "hat", v: "leaf", lv: 2 },
-  { k: "acc", v: "bag", lv: 3 },
+  { k: "back", v: "bag", lv: 3 },
   { k: "hat", v: "straw", lv: 4 },
   { k: "acc", v: "lens", lv: 5 },
   { k: "shirt", v: "#9b5de5", lv: 6 },
@@ -653,7 +657,7 @@ const REWARDS = [
   { k: "shirt", v: "#ffffff", lv: 8 },
   { k: "pants", v: "#5c7a3a", lv: 9 },
   { k: "hat", v: "crown", lv: 10 },
-  { k: "acc", v: "bird", tree: "507806" },   // 山櫻花：綠繡眼
+  { k: "shoulder", v: "bird", tree: "507806" },   // 山櫻花：綠繡眼
   { k: "hat", v: "grad", tree: "507769" },   // 鳳凰木：畢業帽
   { k: "hat", v: "kapok", tree: "508247" },  // 木棉：木棉花
   // 累積澆水天數（不用連續；一學期每天澆大約 60 天）：前密後疏，前兩週就有 3 個
@@ -666,7 +670,7 @@ const REWARDS = [
   { k: "hat", v: "cloud", water: 60 },       // 頭頂小雨雲
 ];
 const rewardFor = (k, v) => REWARDS.find((r) => r.k === k && r.v === v);
-const rewardName = (r) => COLOR_NAMES[r.v] || ({ hat: HATS, acc: ACCS, shoes: SHOES }[r.k] || []).find(([v]) => v === r.v)?.[1] || r.v;
+const rewardName = (r) => COLOR_NAMES[r.v] || ({ hat: HATS, acc: HANDS, back: BACKS, shoulder: SHOULDERS, shoes: SHOES }[r.k] || []).find(([v]) => v === r.v)?.[1] || r.v;
 const rewardNeed = (r) => (r.lv ? `Lv.${r.lv}「${LEVELS[r.lv - 1][0]}」` : r.water ? `累積澆水 ${r.water} 天` : `解鎖主角樹「${short(treeById[r.tree]?.sp || "")}」`);
 const curLevel = () => levelOf(unlockedSpecies().size).lv;
 const rewardOpen = (r, lv = curLevel(), u = unlocks) => !r || (r.lv ? lv >= r.lv : r.water ? (water?.days || 0) >= r.water : !!u[r.tree]);
@@ -675,8 +679,8 @@ const openRewards = (lv, u) => new Set(REWARDS.filter((r) => rewardOpen(r, lv, u
 let avTab = "hair"; // 角色頁目前開的分頁（切走再回來還在同一頁）
 async function renderAvatar() {
   const el = $("#tab-avatar");
-  const { createAvatarPreview, AVATAR_DEFAULT } = await import("./world.js");
-  const a = { ...AVATAR_DEFAULT, ...player.avatar }, nSp = unlockedSpecies().size, L = levelOf(nSp);
+  const { createAvatarPreview, normAvatar } = await import("./world.js");
+  const a = normAvatar(player.avatar), nSp = unlockedSpecies().size, L = levelOf(nSp);
   // 還沒拿到的造型：顯示鎖頭，點了告訴學生怎麼拿（已經穿在身上的舊造型不會被強制換掉）
   const lockAttr = (key, v) => {
     const r = rewardFor(key, v);
@@ -696,7 +700,7 @@ async function renderAvatar() {
     hat: ["帽子", seg("hat", HATS)],
     clothes: ["衣服", group("上衣", sw("shirt", SHIRTS)) + group("褲子", sw("pants", PANTS)) + group("膚色", sw("skin", SKINS))],
     shoes: ["鞋子", seg("shoes", SHOES)],
-    acc: ["配件", seg("acc", ACCS)],
+    acc: ["配件", `<p class="tiny muted av-note">背上、手上、肩膀可以同時各戴一個</p>` + group("背上", seg("back", BACKS)) + group("手上", seg("acc", HANDS)) + group("肩膀", seg("shoulder", SHOULDERS))],
   };
   if (!PANELS[avTab]) avTab = "hair";
   el.innerHTML = `<div class="page-inner av-page">
@@ -731,7 +735,10 @@ async function renderAvatar() {
     const b = e.target.closest("[data-k]");
     if (!b) return;
     if (b.dataset.locked) return toast(b.dataset.locked);
-    player = await api.updateMe({ avatar: { [b.dataset.k]: b.dataset.v } });
+    const k = b.dataset.k;
+    // 配件：三個位置一起送，舊資料（acc＝bag／bird）才會正式搬到背上／肩膀，不會換手上東西時背包就不見
+    const patch = ACC_KEYS.includes(k) ? (({ back, acc, shoulder }) => ({ back, acc, shoulder, [k]: b.dataset.v }))(normAvatar(player.avatar)) : { [k]: b.dataset.v };
+    player = await api.updateMe({ avatar: patch });
     world.setAvatar(player.avatar);
     preview.set(player.avatar);
     el.querySelectorAll(`[data-k="${b.dataset.k}"]`).forEach((x) => x.classList.toggle("on", x === b));
