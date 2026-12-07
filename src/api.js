@@ -18,6 +18,7 @@
 //   POST   /api/teams/badge    隊長改隊徽 {shape, color, icon}（只能從 public/js/badge.js 的選項挑）→ {team}
 //   GET    /api/visits?id=     全校足跡：這棵樹最近 7 天、和全部有幾個人來過（只有人數，沒有名字和時間）
 //   POST   /api/reports        檢舉暱稱 {playerId, reason}
+//   GET    /api/fortunes       大樹靈籤：啟用中的籤（老師在管理頁編輯；不用登入）→ {fortunes: [...]}
 //   GET    /api/health         檢查資料庫連線，回傳 stage
 //   GET    /api/dev/qr-links   （只有測試站）取得 QR 樹牌測試連結的驗證碼
 //
@@ -513,6 +514,26 @@ async function report(request, env) {
   return { reported: true };
 }
 
+/* ---------------- 大樹靈籤 ---------------- */
+
+/** 資料庫的一列 → 前端用的格式（跟 public/js/fortune.js 的 FORTUNES 一樣） */
+export function fortuneOut(r) {
+  return {
+    id: r.id, grade: r.grade, species: r.species, poem: parseJson(r.poem, []), study: r.study, friend: r.friend, mood: r.mood,
+    task: r.task, color: [r.color_name, r.color_hex],
+  };
+}
+
+/** 啟用中的籤（照老師排的順序）。不用登入：內容是公開的祝福，沒有個人資料。
+    學生端拿到後自己用「玩家編號＋日期」挑一支，伺服器不記誰抽了什麼。 */
+async function getFortunes(request, env) {
+  let results = [];
+  try {
+    ({ results } = await env.DB.prepare("SELECT * FROM fortunes WHERE enabled = 1 ORDER BY sort, id").all());
+  } catch { return { fortunes: [] }; } // 還沒跑 0005_fortunes.sql：前端改用內建的籤
+  return { fortunes: results.map(fortuneOut) };
+}
+
 /* ---------------- 其他 ---------------- */
 
 async function health(request, env) {
@@ -549,6 +570,7 @@ const ROUTES = {
   "POST /api/teams/badge": setBadge,
   "GET /api/visits": visits,
   "POST /api/reports": report,
+  "GET /api/fortunes": getFortunes,
   "GET /api/health": health,
   "GET /api/dev/qr-links": devQrLinks,
 };

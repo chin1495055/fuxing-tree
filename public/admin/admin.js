@@ -1,6 +1,8 @@
 // 復興大樹 老師管理頁
 // 登入狀態存在 sessionStorage：關掉分頁就登出；伺服器端 12 小時後也會失效。
 
+import { GRADES, LIMITS, cleanFortune } from "../js/fortune.js";
+
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const when = (iso) => iso ? new Date(iso).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "—";
@@ -307,12 +309,172 @@ views.teams = async (view) => {
   };
 };
 
+/* ---- 靈籤 ---- */
+// 校園的樹種清單和主角樹：直接讀遊戲的資料檔（window.CAMPUS、window.FEATURED_TREES）
+let campus = null;
+function loadScript(src) {
+  return new Promise((ok, bad) => {
+    const s = Object.assign(document.createElement("script"), { src, onload: ok, onerror: () => bad(new Error("讀不到樹木資料，請重新整理")) });
+    document.head.append(s);
+  });
+}
+async function campusData() {
+  if (campus) return campus;
+  if (!window.CAMPUS) await loadScript(new URL("../data/campus-data.js", import.meta.url));
+  if (!window.FEATURED_TREES) await loadScript(new URL("../data/featured.js", import.meta.url));
+  const count = {}, spOf = {};
+  for (const [id, sp] of window.CAMPUS.trees) { count[sp] = (count[sp] || 0) + 1; spOf[id] = sp; }
+  const look = {};
+  for (const f of window.FEATURED_TREES || []) if (spOf[f.id]) look[spOf[f.id]] = f.look;
+  const species = Object.keys(count).sort((a, b) => a.localeCompare(b, "zh-Hant"));
+  return (campus = { species, count, look });
+}
+
+const len = (s) => [...String(s ?? "")].length;
+function fortunePreview(f) {
+  const g = GRADES[f.grade] || GRADES.small;
+  return `<div class="ft-card" style="--g:${esc(g.color)}">
+    <div class="ft-head"><span>${f.id ? `第 ${f.id} 籤` : "新的籤"}</span><b>${esc(g.name)}</b></div>
+    <p class="ft-note">${esc(g.note)}</p>
+    <div class="ft-pw"><div class="ft-poem">${[0, 1, 2, 3].map((i) => `<span>${esc(f.poem?.[i] || "　")}</span>`).join("")}</div></div>
+    <dl class="ft-rows"><dt>讀書</dt><dd>${esc(f.study)}</dd><dt>朋友</dt><dd>${esc(f.friend)}</dd><dt>心情</dt><dd>${esc(f.mood)}</dd></dl>
+    <div class="ft-task"><b>今日幸運樹：${esc(f.species || "（未選）")}</b>${f.task ? `<p>小任務：${esc(f.task)}</p>` : ""}</div>
+    <p class="ft-color"><i style="background:${/^#[0-9a-f]{6}$/i.test(f.color?.[1] || "") ? f.color[1] : "#ccc"}"></i>幸運色：${esc(f.color?.[0] || "")}</p>
+  </div>`;
+}
+
+let fortunesCache = [];
+views.fortunes = async (view) => {
+  const [{ fortunes }] = await Promise.all([call("GET", "/fortunes"), campusData()]);
+  fortunesCache = fortunes;
+  const on = fortunes.filter((f) => f.enabled).length;
+  view.innerHTML = `
+    <div class="row">
+      <span class="grow tiny muted">學生每天從「啟用中」的籤抽一支（同一人同一天固定同一支）。當天已經抽過的學生，看到的是抽到當下的內容，不受修改影響。至少要留一支啟用。</span>
+      <button class="btn primary" data-act="fnew" type="button">新增一支籤</button>
+    </div>
+    <p class="tiny muted">共 ${fortunes.length} 支，啟用 ${on} 支。排在越前面不會比較容易抽到，只是方便整理。</p>
+    ${fortunes.length ? `<ul class="list">${fortunes.map((f, i) => `
+      <li class="item${f.enabled ? "" : " off"}">
+        <div class="row">
+          <span class="grow"><span class="name">第 ${f.id} 籤</span> <span class="chip" style="background:${esc(GRADES[f.grade]?.color || "#ccc")};color:#222">${esc(GRADES[f.grade]?.name || f.grade)}</span>
+            ${f.enabled ? "" : `<span class="chip warn">停用中</span>`}
+            ${campus.count[f.species] ? "" : `<span class="chip danger">幸運樹不在校園清冊</span>`}</span>
+          <span class="tiny muted">${esc(f.updatedBy || "")} ${when(f.updatedAt)}</span>
+        </div>
+        <div>${f.poem.map(esc).join("，")}</div>
+        <div class="meta">幸運樹：${esc(f.species)}・幸運色：<i class="sw" style="background:${esc(f.color[1])}"></i>${esc(f.color[0])}・小任務：${esc(f.task)}</div>
+        <div class="acts">
+          <button class="btn" data-act="fedit" data-id="${f.id}" type="button">編輯</button>
+          <button class="btn" data-act="${f.enabled ? "foff" : "fon"}" data-id="${f.id}" type="button">${f.enabled ? "停用" : "啟用"}</button>
+          <button class="btn" data-act="fup" data-id="${f.id}" type="button" ${i === 0 ? "disabled" : ""} aria-label="往前移">↑</button>
+          <button class="btn" data-act="fdown" data-id="${f.id}" type="button" ${i === fortunes.length - 1 ? "disabled" : ""} aria-label="往後移">↓</button>
+          <button class="btn danger" data-act="fdel" data-id="${f.id}" type="button">刪除</button>
+        </div>
+      </li>`).join("")}</ul>` : `<p class="empty">還沒有籤。學生會抽到遊戲內建的 10 支。</p>`}`;
+  view.onclick = async (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b) return;
+    const id = Number(b.dataset.id), f = fortunesCache.find((x) => x.id === id);
+    const act = b.dataset.act;
+    try {
+      if (act === "fnew") return editFortune(null);
+      if (act === "fedit") return editFortune(f);
+      if (act === "fon" || act === "foff") {
+        await call("POST", "/fortunes/enable", { id, enabled: act === "fon" });
+        toast(act === "fon" ? "已啟用" : "已停用"); return go("fortunes");
+      }
+      if (act === "fup" || act === "fdown") {
+        b.disabled = true;
+        await call("POST", "/fortunes/move", { id, dir: act === "fup" ? -1 : 1 });
+        return go("fortunes");
+      }
+      if (act === "fdel") {
+        ask({ title: `刪除第 ${id} 籤？`, body: `「${f.poem[0]}…」會永久刪除，不能復原。只是暫時不想讓學生抽到的話，用「停用」就好。`, okText: "永久刪除", danger: true,
+          onOk: () => call("POST", "/fortunes/delete", { id }) }).then((ok) => ok && (toast("已刪除"), go("fortunes")));
+      }
+    } catch (ex) { toast(ex.message); go("fortunes"); }
+  };
+};
+
+/** 新增（f＝null）或編輯一支籤：左邊表單、右邊即時預覽 */
+function editFortune(f) {
+  const dlg = $("#fdlg"), form = $("#fdlg-form"), err = $("#fdlg-err");
+  const blank = { grade: "big", poem: ["", "", "", ""], study: "", friend: "", mood: "", species: "", task: "", color: ["", "#5fcf4a"], enabled: true };
+  const cur = structuredClone(f || blank);
+  $("#fdlg-title").textContent = f ? `編輯第 ${f.id} 籤` : "新增一支籤";
+  const cnt = (v, max) => `<small class="cnt${len(v) > max ? " over" : ""}">${len(v)}/${max}</small>`;
+  form.querySelector(".ff").innerHTML = `
+    <label class="field"><span>等級</span><select name="grade">${Object.entries(GRADES).map(([k, g]) => `<option value="${k}">${esc(g.name)}（${esc(g.note)}）</option>`).join("")}</select></label>
+    <fieldset class="field"><legend>籤詩（四句，每句最多 ${LIMITS.poem} 個字）</legend>
+      ${[0, 1, 2, 3].map((i) => `<div class="row"><input class="grow" name="poem${i}" maxlength="20" aria-label="第 ${i + 1} 句" placeholder="第 ${i + 1} 句"><span data-cnt="poem${i}"></span></div>`).join("")}</fieldset>
+    ${[["study", "讀書"], ["friend", "朋友"], ["mood", "心情"]].map(([k, n]) => `
+      <label class="field"><span>${n}（最多 ${LIMITS.text} 個字）<span data-cnt="${k}"></span></span><textarea name="${k}" rows="2" maxlength="80"></textarea></label>`).join("")}
+    <label class="field"><span>今日幸運樹（校園裡的 ${campus.species.length} 種樹，★＝有主角樹）</span>
+      <select name="species"><option value="">請選擇</option>${campus.species.map((sp) => `<option value="${esc(sp)}">${campus.look[sp] ? "★ " : ""}${esc(sp)}（${campus.count[sp]} 棵）</option>`).join("")}
+        ${cur.species && !campus.count[cur.species] ? `<option value="${esc(cur.species)}">${esc(cur.species)}（不在清冊）</option>` : ""}</select></label>
+    <label class="field"><span>小任務（最多 ${LIMITS.task} 個字，學生到樹旁邊可以做的小觀察）<span data-cnt="task"></span></span>
+      <textarea name="task" rows="2" maxlength="80"></textarea></label>
+    <p class="tiny muted" id="fdlg-look" hidden></p>
+    <div class="row">
+      <label class="field grow"><span>幸運色名稱（最多 ${LIMITS.colorName} 個字）<span data-cnt="cname"></span></span><input name="cname" maxlength="20"></label>
+      <label class="field"><span>顏色</span><input name="chex" type="color"></label>
+    </div>
+    <label class="row"><input type="checkbox" name="enabled"> 啟用（學生抽得到）</label>`;
+  const el = (n) => form.elements[n];
+  el("grade").value = cur.grade;
+  cur.poem.forEach((l, i) => { el("poem" + i).value = l; });
+  for (const k of ["study", "friend", "mood", "species", "task"]) el(k).value = cur[k];
+  el("cname").value = cur.color[0];
+  el("chex").value = cur.color[1];
+  el("enabled").checked = cur.enabled !== false;
+  const read = () => ({
+    id: f?.id, grade: el("grade").value, poem: [0, 1, 2, 3].map((i) => el("poem" + i).value.trim()),
+    study: el("study").value.trim(), friend: el("friend").value.trim(), mood: el("mood").value.trim(),
+    species: el("species").value, task: el("task").value.trim(), color: [el("cname").value.trim(), el("chex").value], enabled: el("enabled").checked,
+  });
+  const refresh = () => {
+    const v = read();
+    $("#fdlg-preview").innerHTML = fortunePreview(v);
+    const max = { study: LIMITS.text, friend: LIMITS.text, mood: LIMITS.text, task: LIMITS.task, cname: LIMITS.colorName };
+    form.querySelectorAll("[data-cnt]").forEach((s) => {
+      const k = s.dataset.cnt, val = el(k).value.trim();
+      s.innerHTML = cnt(val, k.startsWith("poem") ? LIMITS.poem : max[k]);
+    });
+    // 選了有主角樹的樹種：提供主角樹的觀察提示，一鍵帶進小任務
+    const look = campus.look[v.species], tip = $("#fdlg-look");
+    tip.hidden = !look || look === v.task;
+    if (look) tip.innerHTML = `主角樹的觀察提示：${esc(look)} <button class="btn" type="button" data-uselook>用這句</button>`;
+  };
+  form.oninput = refresh;
+  form.onclick = (e) => { if (e.target.closest("[data-uselook]")) { el("task").value = campus.look[el("species").value] || ""; refresh(); } };
+  refresh();
+  err.textContent = "";
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (e.submitter?.value !== "ok") return dlg.close();
+    const v = read();
+    try { cleanFortune(v); } catch (ex) { err.textContent = ex.message; return; }
+    e.submitter.disabled = true;
+    try {
+      await call("POST", "/fortunes/save", v);
+      dlg.close();
+      toast(f ? "已儲存" : "已新增");
+      go("fortunes");
+    } catch (ex) { err.textContent = ex.message; }
+    finally { e.submitter.disabled = false; }
+  };
+  dlg.showModal();
+}
+
 /* ---- 操作紀錄 ---- */
 const ACTIONS = {
   login: "登入", login_fail: "登入失敗（密碼錯誤）", export: "匯出玩家資料",
   report_done: "檢舉標成已處理", report_dismiss: "檢舉不處理",
   player_rename: "改玩家暱稱", player_suspend: "停權", player_restore: "恢復帳號", player_delete: "刪除玩家帳號",
   team_rename: "改隊名", team_remove_member: "移出隊員", team_delete: "解散隊伍",
+  fortune_add: "新增靈籤", fortune_edit: "編輯靈籤", fortune_enable: "啟用靈籤", fortune_disable: "停用靈籤",
+  fortune_move: "調整靈籤順序", fortune_delete: "刪除靈籤",
 };
 views.log = async (view) => {
   const { log } = await call("GET", "/log");

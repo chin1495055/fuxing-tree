@@ -24,6 +24,7 @@
 import { handleApi, qrKey, taipeiDay } from "../src/api.js";
 import { FEATURED_IDS, dailyFeatured } from "../public/js/daily.js";
 import { handleAdmin } from "../src/admin.js";
+import { FORTUNES } from "../public/js/fortune.js";
 import { createFakeDb, makeD1 } from "./fake-d1.js";
 
 const out = document.getElementById("out");
@@ -46,6 +47,8 @@ async function main() {
   db.exec((await (await fetch("../db/migrations/0003_water.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " ")); // 併成一行（D1 Console）也要能跑
   db.exec(await (await fetch("../db/migrations/0004_cheers.sql", { cache: "no-store" })).text());
   db.exec((await (await fetch("../db/migrations/0004_cheers.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " "));
+  db.exec(await (await fetch("../db/migrations/0005_fortunes.sql", { cache: "no-store" })).text());
+  db.exec((await (await fetch("../db/migrations/0005_fortunes.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " "));
   const env = { DB: makeD1(db), STAGE: "test", QR_SECRET: "test-secret-for-local-only", ADMIN_PASSWORD: "local-admin-password" };
 
   async function req(method, path, body, token, e = env) {
@@ -64,7 +67,7 @@ async function main() {
 
   // 基本
   let r = await req("GET", "/health");
-  check("health：資料庫連得上、schema 第 4 版、有 QR 金鑰和管理密碼", r.ok && r.db && r.schema === 4 && r.qrSecret && r.adminPassword && r.stage === "test", JSON.stringify(r));
+  check("health：資料庫連得上、schema 第 5 版、有 QR 金鑰和管理密碼", r.ok && r.db && r.schema === 5 && r.qrSecret && r.adminPassword && r.stage === "test", JSON.stringify(r));
   r = await req("GET", "/nothing");
   check("不存在的 API 回 404", r.status === 404);
 
@@ -138,9 +141,10 @@ async function main() {
   check("澆水：還沒認識的樹不能澆", r.status === 400 && /先認識/.test(r.error), r.error);
   r = await req("POST", "/water", { treeId: "../x" }, A);
   check("澆水：奇怪的樹編號被擋", r.status === 400);
-  r = await req("POST", "/water", { treeId: "507806" }, A);
-  check("澆水：第一次成功，累積 1 天、這棵 1 次", r.ok && r.watered && r.water.days === 1 && r.water.counts["507806"] === 1 && r.water.todayTrees[0] === "507806", JSON.stringify(r));
-  r = await req("POST", "/water", { treeId: "507806" }, A);
+  // 澆水用測試樹 600005（上面解鎖的 600000～600017 之一）：不能用主角樹，主角樹輪到「今日主角樹」那天澆了不算次數，測試會隨日期失敗
+  r = await req("POST", "/water", { treeId: "600005" }, A);
+  check("澆水：第一次成功，累積 1 天、這棵 1 次", r.ok && r.watered && r.water.days === 1 && r.water.counts["600005"] === 1 && r.water.todayTrees[0] === "600005", JSON.stringify(r));
+  r = await req("POST", "/water", { treeId: "600005" }, A);
   check("澆水：同一棵今天不能再澆", r.status === 409 && /這棵樹今天/.test(r.error), r.error);
   r = await req("POST", "/water", { treeId: "500001" }, A);
   check("澆水：一天 1 次用完，別棵也不能澆", r.status === 409 && /今天已經澆過/.test(r.error), r.error);
@@ -152,9 +156,9 @@ async function main() {
   check("澆水：3 次用完會擋，訊息寫出次數", r.status === 409 && /3 次/.test(r.error), r.error);
   r = await req("GET", "/health", undefined, undefined, { ...env, WATER_PER_DAY: "abc" });
   check("澆水：設定值寫錯時用預設 1 次", r.waterPerDay === 1, JSON.stringify(r));
-  db.run("INSERT INTO waterings (player_id, tree_id, day, created_at) VALUES (?, '507806', '2000-01-01', '2000-01-01T00:00:00Z')", [aId]);
+  db.run("INSERT INTO waterings (player_id, tree_id, day, created_at) VALUES (?, '600005', '2000-01-01', '2000-01-01T00:00:00Z')", [aId]);
   r = await req("GET", "/water", undefined, A);
-  check("澆水：累積天數算「不同的日子」，不是次數", r.ok && r.water.days === 2 && r.water.counts["507806"] === 2 && r.water.todayTrees.length === 3, JSON.stringify(r.water));
+  check("澆水：累積天數算「不同的日子」，不是次數", r.ok && r.water.days === 2 && r.water.counts["600005"] === 2 && r.water.todayTrees.length === 3, JSON.stringify(r.water));
 
   // 今日主角樹
   const feat = (await (await fetch("../public/data/featured.js", { cache: "no-store" })).text()).match(/id:\s*"(\d+)"/g)?.map((s) => s.match(/\d+/)[0]) || [];
@@ -408,8 +412,53 @@ async function main() {
   r = await req("POST", "/admin/players/delete", { id: dId }, T);
   check("管理：刪除不存在的帳號回 404", r.status === 404);
 
+  // 大樹靈籤（老師在管理頁編輯）
+  r = await req("GET", "/fortunes");
+  check("靈籤：不用登入就拿得到啟用中的籤，初始 10 支跟 fortune.js 內建的一模一樣", r.ok && JSON.stringify(r.fortunes) === JSON.stringify(FORTUNES), JSON.stringify(r.fortunes?.[0]));
+  r = await req("GET", "/admin/fortunes");
+  check("靈籤：管理清單要登入", r.status === 401);
+  r = await req("GET", "/admin/fortunes", undefined, T);
+  check("靈籤：管理清單有 10 支、都啟用", r.ok && r.fortunes.length === 10 && r.fortunes.every((f) => f.enabled), JSON.stringify(r).slice(0, 200));
+  const newF = { grade: "small", poem: ["一二三四五六七", "小雨輕輕落", "葉子喝飽水", "明天更青翠"], study: "讀書", friend: "朋友", mood: "心情", species: "樟樹", task: "摸摸樹皮", color: ["天空藍", "#7CC8F0"] };
+  r = await req("POST", "/admin/fortunes/save", { ...newF, poem: ["一二三四五六七八九十", ...newF.poem.slice(1)] }, T);
+  check("靈籤：籤詩一句超過 9 個字被擋，訊息說第幾句", r.status === 400 && /第 1 句/.test(r.error), r.error);
+  r = await req("POST", "/admin/fortunes/save", { ...newF, poem: newF.poem.slice(0, 3) }, T);
+  check("靈籤：籤詩不是四句被擋", r.status === 400 && /四句/.test(r.error), r.error);
+  r = await req("POST", "/admin/fortunes/save", { ...newF, mood: "好".repeat(41) }, T);
+  check("靈籤：解說超過 40 字被擋", r.status === 400 && /心情/.test(r.error), r.error);
+  r = await req("POST", "/admin/fortunes/save", { ...newF, color: ["藍", "blue"] }, T);
+  check("靈籤：色碼不正確被擋", r.status === 400 && /色碼/.test(r.error), r.error);
+  r = await req("POST", "/admin/fortunes/save", newF, T);
+  const fid = r.fortune?.id;
+  let pub = (await req("GET", "/fortunes")).fortunes;
+  check("靈籤：新增一支，排在最後、學生抽得到、色碼存成小寫", r.ok && fid === 11 && pub.length === 11 && pub[10].id === 11 && pub[10].color[1] === "#7cc8f0", JSON.stringify(r));
+  r = await req("POST", "/admin/fortunes/save", { ...newF, id: fid, mood: "開開心心" }, T);
+  pub = (await req("GET", "/fortunes")).fortunes;
+  check("靈籤：編輯後學生拿到新內容", r.ok && pub.find((f) => f.id === fid)?.mood === "開開心心");
+  r = await req("POST", "/admin/fortunes/enable", { id: fid, enabled: false }, T);
+  pub = (await req("GET", "/fortunes")).fortunes;
+  check("靈籤：停用後學生抽不到", r.ok && pub.length === 10 && !pub.some((f) => f.id === fid));
+  r = await req("POST", "/admin/fortunes/move", { id: fid, dir: -1 }, T);
+  let adm = (await req("GET", "/admin/fortunes", undefined, T)).fortunes;
+  check("靈籤：往前移一格", r.ok && r.moved && adm[9].id === fid && adm[10].id === 10, adm.map((f) => f.id).join());
+  r = await req("POST", "/admin/fortunes/move", { id: 1, dir: -1 }, T);
+  check("靈籤：第一支再往前移，什麼都不變", r.ok && r.moved === false);
+  r = await req("POST", "/admin/fortunes/delete", { id: fid }, T);
+  adm = (await req("GET", "/admin/fortunes", undefined, T)).fortunes;
+  check("靈籤：刪除", r.ok && adm.length === 10 && !adm.some((f) => f.id === fid));
+  r = await req("POST", "/admin/fortunes/save", { ...newF, id: 999 }, T);
+  check("靈籤：編輯不存在的籤回 404", r.status === 404);
+  for (let id = 2; id <= 10; id++) await req("POST", "/admin/fortunes/enable", { id, enabled: false }, T);
+  r = await req("POST", "/admin/fortunes/enable", { id: 1, enabled: false }, T);
+  const fr2 = await req("POST", "/admin/fortunes/delete", { id: 1 }, T);
+  const fr3 = await req("POST", "/admin/fortunes/save", { ...FORTUNES[0], id: 1, enabled: false }, T);
+  check("靈籤：最後一支啟用的不能停用、不能刪、編輯時也不能取消啟用", r.status === 400 && fr2.status === 400 && fr3.status === 400 && /至少要留一支/.test(r.error), [r.error, fr2.error, fr3.error].join(" / "));
+  check("靈籤：只剩一支啟用時，學生只拿到那一支", (await req("GET", "/fortunes")).fortunes.map((f) => f.id).join() === "1");
+  for (let id = 2; id <= 10; id++) await req("POST", "/admin/fortunes/enable", { id, enabled: true }, T);
+
   r = await req("GET", "/admin/log", undefined, T);
   const acts = new Set(r.log?.map((l) => l.action));
+  check("靈籤：每個動作都記在操作紀錄", ["fortune_add", "fortune_edit", "fortune_enable", "fortune_disable", "fortune_move", "fortune_delete"].every((a) => acts.has(a)), [...acts].join(","));
   check("管理：操作紀錄記下每個動作和是誰做的",
     r.ok && ["login", "login_fail", "report_dismiss", "player_rename", "player_suspend", "player_restore", "team_rename", "team_remove_member", "team_delete", "export", "player_delete"].every((a) => acts.has(a))
       && r.log.find((l) => l.action === "player_rename").label === "王老師", [...acts].join(","));

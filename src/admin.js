@@ -17,8 +17,15 @@
 //   POST /api/admin/teams/delete          {id}
 //   GET  /api/admin/export                玩家資料 CSV（Excel 可直接開）
 //   GET  /api/admin/log                   最近 200 筆操作紀錄
+//   GET  /api/admin/fortunes              所有靈籤（含停用的）
+//   POST /api/admin/fortunes/save         {id?, grade, poem[4], study, friend, mood, species, task, color[2], enabled} 沒有 id＝新增
+//   POST /api/admin/fortunes/enable       {id, enabled}
+//   POST /api/admin/fortunes/move         {id, dir: -1|1}  往前／往後移一格
+//   POST /api/admin/fortunes/delete       {id}
+//   （至少要留一支啟用；字數規則在 public/js/fortune.js 的 cleanFortune）
 
-import { ApiError, fail, json, now, randCode, sha256, readBody, cleanName, leaveTeamOf, deletePlayer } from "./api.js";
+import { ApiError, fail, json, now, randCode, sha256, readBody, cleanName, leaveTeamOf, deletePlayer, fortuneOut } from "./api.js";
+import { cleanFortune } from "../public/js/fortune.js";
 
 const SESSION_HOURS = 12;
 const FAIL_WINDOW_MIN = 15;
@@ -268,6 +275,97 @@ async function deleteTeam(request, env, url, admin) {
   return { deleted: true };
 }
 
+/* ---------------- 大樹靈籤 ---------------- */
+
+const NO_TABLE = "資料庫還沒有靈籤資料表，請先在 Cloudflare D1 Console 執行 db/migrations/0005_fortunes.sql";
+const fortuneId = (v) => (Number.isInteger(v) && v > 0 ? v : fail(400, "籤的編號不正確"));
+const fortuneLabel = (r) => `第 ${r.id} 籤「${JSON.parse(r.poem)[0]}…」`;
+
+async function fortuneRow(env, id) {
+  const r = await env.DB.prepare("SELECT * FROM fortunes WHERE id = ?").bind(id).first();
+  if (!r) fail(404, "找不到這支籤，可能已經被刪除");
+  return r;
+}
+/** 停用或刪除 id 之後，還有沒有別支啟用中的籤（學生至少要抽得到一支） */
+async function keepOneEnabled(env, id) {
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM fortunes WHERE enabled = 1 AND id != ?").bind(id).first();
+  if (!r.n) fail(400, "至少要留一支啟用的籤，學生才抽得到");
+}
+
+async function listFortunes(request, env) {
+  let results;
+  try { ({ results } = await env.DB.prepare("SELECT * FROM fortunes ORDER BY sort, id").all()); }
+  catch { fail(500, NO_TABLE); }
+  return {
+    fortunes: results.map((r) => ({ ...fortuneOut(r), enabled: r.enabled === 1, updatedBy: r.updated_by, updatedAt: r.updated_at })),
+  };
+}
+
+async function saveFortune(request, env, url, admin) {
+  const body = await readBody(request);
+  let f;
+  try { f = cleanFortune(body); } catch (e) { fail(400, e.message); }
+  const enabled = body.enabled === false ? 0 : 1;
+  const vals = [f.grade, JSON.stringify(f.poem), f.study, f.friend, f.mood, f.species, f.task, f.color[0], f.color[1], enabled];
+  const t = now();
+  if (body.id === undefined || body.id === null) {
+    let max;
+    try { max = (await env.DB.prepare("SELECT COALESCE(MAX(sort), 0) AS m FROM fortunes").first()).m; } catch { fail(500, NO_TABLE); }
+    const r = await env.DB.prepare(
+      `INSERT INTO fortunes (grade, poem, study, friend, mood, species, task, color_name, color_hex, enabled, sort, updated_by, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+    ).bind(...vals, max + 1, admin.label, t).first();
+    await log(env, admin.label, "fortune_add", String(r.id), fortuneLabel(r) + (enabled ? "" : "（停用）"));
+    return { fortune: fortuneOut(r) };
+  }
+  const id = fortuneId(body.id);
+  const before = await fortuneRow(env, id);
+  if (!enabled && before.enabled) await keepOneEnabled(env, id);
+  await env.DB.prepare(
+    `UPDATE fortunes SET grade = ?, poem = ?, study = ?, friend = ?, mood = ?, species = ?, task = ?, color_name = ?, color_hex = ?,
+       enabled = ?, updated_by = ?, updated_at = ? WHERE id = ?`
+  ).bind(...vals, admin.label, t, id).run();
+  const r = await fortuneRow(env, id);
+  await log(env, admin.label, "fortune_edit", String(id), fortuneLabel(r));
+  return { fortune: fortuneOut(r) };
+}
+
+async function enableFortune(request, env, url, admin) {
+  const body = await readBody(request);
+  const id = fortuneId(body.id), on = body.enabled === true;
+  const r = await fortuneRow(env, id);
+  if (!on && r.enabled) await keepOneEnabled(env, id);
+  await env.DB.prepare("UPDATE fortunes SET enabled = ?, updated_by = ?, updated_at = ? WHERE id = ?").bind(on ? 1 : 0, admin.label, now(), id).run();
+  await log(env, admin.label, on ? "fortune_enable" : "fortune_disable", String(id), fortuneLabel(r));
+  return { enabled: on };
+}
+
+async function moveFortune(request, env, url, admin) {
+  const body = await readBody(request);
+  const id = fortuneId(body.id);
+  if (body.dir !== -1 && body.dir !== 1) fail(400, "移動方向不正確");
+  const { results } = await env.DB.prepare("SELECT id, poem FROM fortunes ORDER BY sort, id").all();
+  const i = results.findIndex((r) => r.id === id);
+  if (i < 0) fail(404, "找不到這支籤，可能已經被刪除");
+  const j = i + body.dir;
+  if (j < 0 || j >= results.length) return { moved: false };
+  [results[i], results[j]] = [results[j], results[i]];
+  // 整份重新編號 1, 2, 3…（排序值不會越來越亂）
+  await env.DB.batch(results.map((r, k) => env.DB.prepare("UPDATE fortunes SET sort = ? WHERE id = ?").bind(k + 1, r.id)));
+  await log(env, admin.label, "fortune_move", String(id), `${fortuneLabel(results[j])} 移到第 ${j + 1} 個`);
+  return { moved: true };
+}
+
+async function deleteFortune(request, env, url, admin) {
+  const body = await readBody(request);
+  const id = fortuneId(body.id);
+  const r = await fortuneRow(env, id);
+  if (r.enabled) await keepOneEnabled(env, id);
+  await env.DB.prepare("DELETE FROM fortunes WHERE id = ?").bind(id).run();
+  await log(env, admin.label, "fortune_delete", String(id), fortuneLabel(r));
+  return { deleted: true };
+}
+
 /* ---------------- 匯出、紀錄 ---------------- */
 
 const csvCell = (v) => {
@@ -328,6 +426,11 @@ const ROUTES = {
   "POST /api/admin/teams/delete": deleteTeam,
   "GET /api/admin/export": exportCsv,
   "GET /api/admin/log": adminLog,
+  "GET /api/admin/fortunes": listFortunes,
+  "POST /api/admin/fortunes/save": saveFortune,
+  "POST /api/admin/fortunes/enable": enableFortune,
+  "POST /api/admin/fortunes/move": moveFortune,
+  "POST /api/admin/fortunes/delete": deleteFortune,
 };
 
 export async function handleAdmin(request, env, url = new URL(request.url)) {

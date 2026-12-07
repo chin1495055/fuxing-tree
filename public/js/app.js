@@ -24,7 +24,7 @@ function dayLabel(day) {
 }
 import { SFX, isMuted, setMuted } from "./sfx.js";
 import { dailyFeatured } from "./daily.js";
-import { drawFortune, GRADES } from "./fortune.js";
+import { drawFortune, GRADES, FORTUNES } from "./fortune.js";
 import { ZONES } from "./zones.js";
 import { BADGE_SHAPES, BADGE_COLORS, BADGE_ICONS, badgeSvg } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
@@ -415,9 +415,30 @@ function goDaily() {
 }
 
 /* ================= 大樹靈籤 ================= */
-// 每天一支、只有好籤；抽到哪支由 fortune.js 用「玩家編號＋臺北日期」算，不能重抽。手機只記今天抽過沒（fuxing.fortune＝日期）。
+// 每天一支、只有好籤；抽到哪支由 fortune.js 用「玩家編號＋臺北日期」從啟用中的籤挑，不能重抽。
+// 籤由老師在管理頁編輯（12/07）：開頁時跟伺服器拿啟用中的清單，存一份在手機（fuxing.fortunes）給沒網路時用；都沒有就用內建的。
+// 抽到的那支整支記在手機（fuxing.fortune＝{day, f}），當天有效：老師當天改籤，不影響已經抽過的人。
 const fortuneWho = () => player.id ?? `${player.nickname}#${player.tag}`;
-const fortuneDrawn = () => store.get("fortune") === taipeiToday();
+let fortuneList = store.get("fortunes") || FORTUNES;
+async function loadFortunes() {
+  try {
+    const list = await api.getFortunes();
+    if (Array.isArray(list) && list.length) { fortuneList = list; store.set("fortunes", list); }
+  } catch { /* 連不上：用手機上的或內建的 */ }
+}
+// 舊版只記日期字串（fuxing.fortune＝"YYYY-MM-DD"），也算今天抽過
+const fortuneDrawn = () => { const s = store.get("fortune"); return s === taipeiToday() || s?.day === taipeiToday(); };
+function todayFortune() {
+  const s = store.get("fortune");
+  return s?.day === taipeiToday() && s.f ? s.f : drawFortune(fortuneWho(), taipeiToday(), fortuneList);
+}
+// 今日幸運樹 → 地圖上要帶學生去的那一棵：這個樹種有主角樹就用主角樹，不然用離小人最近的一棵
+function fortuneTree(sp) {
+  const ft = FEATURED.find((x) => x.sp === sp);
+  if (ft && treeById[ft.id]) return treeById[ft.id];
+  const me = world.me, d = (t) => Math.hypot(t.x - me.x, t.z - me.z);
+  return trees.filter((t) => t.sp === sp).sort((a, b) => d(a) - d(b))[0] || null;
+}
 function refreshFortune() {
   const pill = $("#fortune-pill"), drawn = fortuneDrawn();
   pill.querySelector(".dot").hidden = drawn;
@@ -426,7 +447,7 @@ function refreshFortune() {
   applyPill("fortune");
 }
 function fortuneHtml(f) {
-  const g = GRADES[f.grade], t = treeById[f.id], ft = featuredById[f.id], sp = t?.sp || "";
+  const g = GRADES[f.grade] || GRADES.small, sp = f.species || "", t = fortuneTree(sp);
   const row = (k, v) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`;
   return `<div class="fortune-res">
     <h2 class="ft-title">今天的大樹靈籤</h2>
@@ -435,7 +456,7 @@ function fortuneHtml(f) {
       <p class="ft-note">${esc(g.note)}</p>
       <div class="ft-poem">${f.poem.map((l) => `<span>${esc(l)}</span>`).join("")}</div>
       <dl class="ft-rows">${row("讀書", f.study)}${row("朋友", f.friend)}${row("心情", f.mood)}</dl>
-      ${t ? `<div class="ft-task">${icon(sp)}<div><b>今日幸運樹：${esc(short(sp))}</b>${ft?.look ? `<p>小任務：${esc(ft.look)}</p>` : ""}</div></div>` : ""}
+      ${sp ? `<div class="ft-task">${t ? icon(sp) : ""}<div><b>今日幸運樹：${esc(short(sp))}</b>${f.task ? `<p>小任務：${esc(f.task)}</p>` : ""}</div></div>` : ""}
       <p class="ft-color"><i style="background:${f.color[1]}"></i>幸運色：${esc(f.color[0])}</p>
     </div>
     <div class="row-btns">${t ? `<button class="btn primary" data-ft-tree type="button">去找這棵樹</button>` : ""}<button class="btn" data-close type="button">好</button></div>
@@ -443,13 +464,13 @@ function fortuneHtml(f) {
   </div>`;
 }
 function openFortune() {
-  const day = taipeiToday(), f = drawFortune(fortuneWho(), day);
+  const day = taipeiToday(), f = todayFortune();
   const goTree = (close) => {
-    const t = treeById[f.id];
+    const t = fortuneTree(f.species);
     close();
     if (!t) return;
     world.focus(t.x, t.z, 60);
-    openSheet(f.id);
+    openSheet(t.id);
   };
   if (fortuneDrawn()) {
     modal(fortuneHtml(f), (e, close) => { if (e.target.closest("[data-ft-tree]")) goTree(close); });
@@ -485,7 +506,7 @@ function openFortune() {
     setTimeout(() => { stageEl.classList.add("out"); SFX.fortune(); }, reduced ? 50 : 1150);
     setTimeout(() => {
       if (!stageEl.isConnected) return;      // 動畫途中關掉視窗：不算抽過，下次打開再搖（結果還是同一支）
-      store.set("fortune", day);
+      store.set("fortune", { day, f });
       setPillMin("fortune", true);   // 抽完：收成籤筒圖示
       refreshFortune();
       m.body.innerHTML = fortuneHtml(f);
@@ -1320,6 +1341,7 @@ function onboard() {
   if (!player) player = await onboard();
   unlocks = await api.getUnlocks();
   try { water = await api.getWater(); } catch { water = null; } // 伺服器還沒建澆水資料表時，先不顯示澆水
+  loadFortunes();   // 不用等：抽籤前拿到就用新的，沒拿到就用手機上存的
   world.setAvatar(player.avatar);
   world.setUnlocked(unlocks);
   const saved = store.get("pos");

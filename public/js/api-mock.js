@@ -6,6 +6,7 @@ import { checkName } from "./moderation.js";
 import { dailyFeatured } from "./daily.js";
 import { puzzleOf, ZONES } from "./zones.js";
 import { BADGE_DEFAULT, cleanBadge } from "./badge.js";
+import { FORTUNES } from "./fortune.js";
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const rid = (n = 12) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join("");
@@ -245,6 +246,9 @@ export const api = {
     const me = (u && Date.parse(u.at) >= since) || store.get("waterings", []).some((w) => w.treeId === treeId && w.day >= today7) ? 1 : 0;
     return { week: fake + me, total: fake + (h % 25) + (u ? 1 : 0) };
   },
+
+  // 本機沒有管理頁可以改籤：直接給內建的 10 支（跟資料庫初始內容一樣）
+  async getFortunes() { await delay(); return FORTUNES; },
 
   async reportNickname(playerId, reason) {
     await delay();

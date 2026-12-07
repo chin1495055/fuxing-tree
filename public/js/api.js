@@ -79,6 +79,9 @@ const realApi = {
   /** 全校足跡：這棵樹最近 7 天／全部有幾個人來過 {week, total} */
   async visits(treeId) { return (await call("GET", "/visits?id=" + encodeURIComponent(treeId))).visits; },
 
+  /** 大樹靈籤：啟用中的籤（老師在管理頁編輯），照排序 */
+  async getFortunes() { return (await call("GET", "/fortunes")).fortunes; },
+
   async reportNickname(playerId, reason) { await call("POST", "/reports", { playerId, reason }); return true; },
 
   /** 刪除伺服器上的帳號，並清掉這支手機上的資料 */

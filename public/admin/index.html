@@ -74,6 +74,32 @@
   dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); padding: 18px; width: min(92vw, 420px); }
   dialog::backdrop { background: rgba(10, 20, 14, .45); }
   dialog form { display: grid; gap: 12px; }
+  /* 靈籤 */
+  .item.off { opacity: .65; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--line); vertical-align: -1px; margin-right: 3px; }
+  dialog.wide { width: min(96vw, 860px); }
+  .fgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  @media (max-width: 720px) { .fgrid { grid-template-columns: 1fr; } }
+  .ff { display: grid; gap: 10px; }
+  fieldset.field { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+  fieldset.field legend { font-size: 13px; color: var(--muted); padding: 0; margin-bottom: 4px; }
+  textarea { font: inherit; color: inherit; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 10px; resize: vertical; }
+  input[type=color] { padding: 2px; width: 56px; }
+  .cnt { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .cnt.over { color: var(--danger); font-weight: 700; }
+  #fdlg-preview { position: sticky; top: 0; }
+  /* 預覽籤卡：跟遊戲裡的樣子接近 */
+  .ft-card { --g: #5fcf4a; color: #222; background: #fffdf5; border: 2px solid #222; border-radius: 14px; padding: 12px 14px; box-shadow: 0 0 0 4px var(--g) inset; display: grid; gap: 8px; font-size: 14px; }
+  .ft-head { display: flex; justify-content: space-between; align-items: center; }
+  .ft-head b { background: var(--g); border: 1.5px solid #222; border-radius: 999px; padding: 0 10px; }
+  .ft-note { margin: 0; color: #555; font-size: 13px; }
+  .ft-pw { display: flex; justify-content: center; }
+  .ft-poem { writing-mode: vertical-rl; font-size: 17px; font-weight: 700; letter-spacing: .12em; height: 9.5em; } /* 直書：第一句在最右邊 */
+  .ft-poem span { display: block; margin-left: .5em; }
+  .ft-rows { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; }
+  .ft-rows dt { font-weight: 700; } .ft-rows dd { margin: 0; }
+  .ft-task { background: #eef7e8; border-radius: 10px; padding: 6px 10px; } .ft-task p { margin: 2px 0 0; }
+  .ft-color { margin: 0; } .ft-color i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #222; vertical-align: -2px; margin-right: 6px; }
   #toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
   #toast.show { opacity: 1; }
 </style>
@@ -103,6 +129,7 @@
         <button data-tab="reports" type="button">檢舉<span class="count" id="report-count" hidden></span></button>
         <button data-tab="players" type="button">玩家</button>
         <button data-tab="teams" type="button">隊伍</button>
+        <button data-tab="fortunes" type="button">靈籤</button>
         <button data-tab="log" type="button">操作紀錄</button>
       </nav>
       <section id="view"></section>
@@ -118,6 +145,19 @@
   <div class="row" style="justify-content:flex-end">
     <button class="btn" value="cancel" type="submit" formnovalidate>取消</button>
     <button class="btn primary" id="dlg-ok" value="ok" type="submit"></button>
+  </div>
+</form></dialog>
+<!-- 靈籤：新增／編輯（左邊表單、右邊即時預覽學生看到的籤卡） -->
+<dialog id="fdlg" class="wide"><form method="dialog" id="fdlg-form" novalidate>
+  <h2 id="fdlg-title"></h2>
+  <div class="fgrid">
+    <div class="ff"></div>
+    <div><p class="tiny muted" style="margin:0 0 6px">學生看到的樣子</p><div id="fdlg-preview"></div></div>
+  </div>
+  <p class="err" id="fdlg-err" role="alert"></p>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn" value="cancel" type="submit" formnovalidate>取消</button>
+    <button class="btn primary" value="ok" type="submit">儲存</button>
   </div>
 </form></dialog>
 <div id="toast" role="status"></div>

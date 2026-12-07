@@ -174,10 +174,11 @@ button, input { font: inherit; color: inherit; }
 /* 地圖右上角可收合的按鈕（今日主角樹、大樹靈籤）：圖示在右邊，點圖示往左展開文字、再點收合；展開時點文字打開功能。.min＝只剩圖示 */
 /* 跟「復興大樹」永遠同一排、按鈕文字一定完整（12/06 使用者要求）：
    基準寬度 0 → 不會被擠到第二排；一排放不下時，app.js fitBrand() 把「復興大樹」收成校徽圓形圖示（.brand.mini） */
-.brand { flex: none; }
+/* 「復興大樹」／校徽只是標題：擋住點擊，不讓點擊穿到底下的地圖（不然小人會走過去或跳出「那裡走不過去」） */
+.brand { flex: none; pointer-events: auto; cursor: default; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .pills { flex: 1 1 0; min-width: 0; justify-content: flex-end; display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .pills .pill { flex: none; }
-.brand-emblem { display: none; width: 32px; height: 32px; object-fit: contain; }
+.brand-emblem { display: none; width: 38px; height: 38px; object-fit: contain; pointer-events: none; -webkit-user-drag: none; } /* 圖檔已經把校徽放在圓的視覺中心，填滿圓的內側 */
 .brand.mini { width: 42px; height: 42px; padding: 0; display: grid; place-items: center; border-radius: 50%; overflow: hidden; }
 .brand.mini .brand-emblem { display: block; }
 .brand.mini strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* 字藏起來，報讀軟體還念得到 */
