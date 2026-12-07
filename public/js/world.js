@@ -170,7 +170,7 @@ export function buildAvatar(shadow = false) {
         part(new THREE.ConeGeometry(0.035, 0.07, 8), drop, x, y + 0.08, 0.02, hatG);
       });
     } else if (kind === "crown") {
-      // 神木葉冠（第 10 級）：一圈金綠色的葉子
+      // 古樹葉冠（第 10 級「古樹」；12/07 由神木葉冠改名，神木改成第 15 級）：一圈金綠色的葉子
       const leaf = mat(0x8cc63f, { metalness: 0.2, roughness: 0.4 }), gold = mat(0xf2c230, { metalness: 0.5, roughness: 0.35 });
       part(new THREE.TorusGeometry(0.5, 0.045, 8, 32), gold, 0, 0.38, 0, hatG).rotation.x = Math.PI / 2;
       for (let i = 0; i < 12; i++) {

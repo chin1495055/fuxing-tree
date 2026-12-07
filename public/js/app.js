@@ -271,7 +271,7 @@ function walkToPoint(x, z) {
 /* ================= 解鎖 ================= */
 async function doUnlock(id, method, key) {
   const before = unlockedSpecies();
-  const lvBefore = levelOf(before.size), rewBefore = openRewards(lvBefore.lv, unlocks);
+  const lvBefore = levelOf(xpOf()), rewBefore = openRewards(lvBefore.lv, unlocks);
   let res;
   try { res = await api.unlock(id, method, key, treeById[id].sp); }
   catch (err) { toast(err.message, 4000); openSheet(id); return; }
@@ -282,7 +282,8 @@ async function doUnlock(id, method, key) {
   const t = treeById[id];
   const newSp = !before.has(t.sp);
   if (!res.first) { toast(`${short(t.sp)}之前已經解鎖過了`); openSheet(id); return; }
-  const lvNow = levelOf(unlockedSpecies().size);
+  const lvNow = levelOf(xpOf());
+  const xpGain = lvNow.xp - lvBefore.xp;
   const gained = REWARDS.filter((r) => rewardOpen(r, lvNow.lv, unlocks) && !rewBefore.has(r.k + r.v));
   const lvUp = lvNow.lv > lvBefore.lv;
   const card = await rewardCard(gained);
@@ -299,6 +300,7 @@ async function doUnlock(id, method, key) {
     <h1>${feat ? "找到主角樹了！" : "解鎖成功！"}</h1>
     <p style="text-align:center">你認識了 <b>${esc(t.sp)}</b>${feat ? "（主角樹）" : ""}</p>
     ${newSp ? `<p class="muted" style="text-align:center">${mi("i-book")} 圖鑑新增一種樹，目前 ${unlockedSpecies().size} / ${SPECIES.length} 種</p>` : `<p class="muted" style="text-align:center">這個樹種已經在圖鑑裡了，又多找到一棵！</p>`}
+    ${xpGain > 0 ? `<p class="xp-gain"><span><b>+${xpGain} 經驗值</b>${newSp ? "（第一次認識這種樹）" : ""}</span><span class="tiny muted">${lvNow.next ? `再 ${lvNow.next} 升到 Lv.${lvNow.lv + 1}` : "已經是最高等級"}</span></p>` : ""}
     ${lvUp ? `<div class="reward-card">升級了！<b>Lv.${lvNow.lv}「${esc(lvNow.name)}」</b></div>` : ""}
     ${card}
     <div class="row-btns">${gained.length ? `<button class="btn" data-dress type="button">去換裝</button>` : ""}<button class="btn primary big" data-close type="button">好</button></div>`,
@@ -691,7 +693,7 @@ function refreshHud() {
 const SHIRTS = ["#2f7a4f", "#3a86ff", "#e4572e", "#f2c94c", "#7cc8f0", "#9b5de5", "#f15bb5", "#ffffff"];
 const PANTS = ["#3b4a6b", "#2b2b2b", "#8d6e63", "#5c7a3a", "#6c757d"];
 const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a"];
-const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["leaf", "葉子"], ["straw", "草帽"], ["rainhat", "黃色雨帽"], ["kapok", "木棉花"], ["grad", "畢業帽"], ["crown", "神木葉冠"], ["cloud", "小雨雲"]];
+const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["leaf", "葉子"], ["straw", "草帽"], ["rainhat", "黃色雨帽"], ["kapok", "木棉花"], ["grad", "畢業帽"], ["crown", "古樹葉冠"], ["cloud", "小雨雲"]];
 const SHOES = [["none", "一般鞋"], ["boots", "雨靴"]];
 const HAIRS = [["short", "短髮"], ["long", "長髮"], ["pony", "馬尾"]];
 const HAIR_COLORS = ["#1f1a18", "#3a2a20", "#6b4430", "#a8723f", "#c9a46a"];
@@ -701,12 +703,29 @@ const HANDS = [["none", "空手"], ["lens", "放大鏡"], ["can", "澆水壺"], 
 const SHOULDERS = [["none", "沒有"], ["bird", "綠繡眼"]];
 const ACC_KEYS = ["back", "acc", "shoulder"];
 const COLOR_NAMES = { "#7cc8f0": "天空藍上衣", "#9b5de5": "紫色上衣", "#f15bb5": "粉紅上衣", "#ffffff": "白色上衣", "#5c7a3a": "橄欖綠褲子" };
-// 10 級：[名稱, 需要認識幾種樹]。越後面越難升，第 10 級＝全校 50 種集滿
-const LEVELS = [["種子", 0], ["發芽", 1], ["嫩芽", 3], ["小苗", 6], ["幼樹", 10], ["小樹", 15], ["大樹", 21], ["老樹", 28], ["巨木", 38], ["神木", SPECIES.length]];
-function levelOf(nSp) {
+/* 經驗值（2026-12-07 使用者改）：每解鎖一棵樹都有經驗值；第一次認識這個樹種給比較多，同種的其他棵給比較少。
+   從解鎖紀錄直接算（跟解鎖順序無關、不存伺服器）。全校 321 棵 50 種：最多 50×10＋271×3＝1313。 */
+const XP_NEW = 10, XP_MORE = 3;
+function xpOf(u = unlocks) {
+  const seen = new Set();
+  let xp = 0;
+  for (const id of Object.keys(u)) {
+    const sp = treeById[id]?.sp;
+    if (!sp) continue;
+    xp += seen.has(sp) ? XP_MORE : XP_NEW;
+    seen.add(sp);
+  }
+  return xp;
+}
+// 15 級：[名稱, 需要多少經驗值]（2026-12-07 B 方案）。前 10 級門檻不變；樹全部解鎖（1313）約停在 Lv.12，
+// Lv.13～15 留給之後的活動／任務經驗值。要再加等級就接在後面，不影響已經在玩的學生。
+// Lv.11 以後先不送造型（REWARDS 沒有 lv>10 的項目）。
+const LEVELS = [["種子", 0], ["發芽", 10], ["嫩芽", 30], ["小苗", 60], ["幼樹", 100], ["小樹", 160], ["大樹", 230], ["老樹", 320], ["巨木", 440], ["古樹", 600],
+  ["樹王", 800], ["綠蔭守護者", 1050], ["森林之心", 1350], ["千年樹", 1700], ["神木", 2100]];
+function levelOf(xp) {
   let i = 0;
-  while (i < LEVELS.length - 1 && nSp >= LEVELS[i + 1][1]) i++;
-  return { lv: i + 1, name: LEVELS[i][0], next: i < LEVELS.length - 1 ? LEVELS[i + 1][1] - nSp : 0 };
+  while (i < LEVELS.length - 1 && xp >= LEVELS[i + 1][1]) i++;
+  return { lv: i + 1, name: LEVELS[i][0], xp, next: i < LEVELS.length - 1 ? LEVELS[i + 1][1] - xp : 0 };
 }
 /* 造型獎勵：沒列在這裡的一開始就能用（髮型、髮色、膚色永遠不鎖，那是學生的樣子）。
    lv＝角色等級到了才能用；tree＝解鎖那棵主角樹才能用（配件跟公仔的特色呼應）；water＝累積澆水幾天。
@@ -735,7 +754,7 @@ const REWARDS = [
 ];
 const rewardFor = (k, v) => REWARDS.find((r) => r.k === k && r.v === v);
 const rewardName = (r) => COLOR_NAMES[r.v] || ({ hat: HATS, acc: HANDS, back: BACKS, shoulder: SHOULDERS, shoes: SHOES }[r.k] || []).find(([v]) => v === r.v)?.[1] || r.v;
-const curLevel = () => levelOf(unlockedSpecies().size).lv;
+const curLevel = () => levelOf(xpOf()).lv;
 const rewardOpen = (r, lv = curLevel(), u = unlocks) => !r || (r.lv ? lv >= r.lv : r.water ? (water?.days || 0) >= r.water : !!u[r.tree]);
 const openRewards = (lv, u) => new Set(REWARDS.filter((r) => rewardOpen(r, lv, u)).map((r) => r.k + r.v));
 // 2026-12-06 使用者決定：不告訴學生哪個造型要怎麼拿，只鼓勵多玩（主角樹也不給暗示）
@@ -786,7 +805,7 @@ let avTab = "hair"; // 角色頁目前開的分頁（切走再回來還在同一
 async function renderAvatar() {
   const el = $("#tab-avatar");
   const { createAvatarPreview, normAvatar } = await import("./world.js");
-  const a = normAvatar(player.avatar), nSp = unlockedSpecies().size, L = levelOf(nSp);
+  const a = normAvatar(player.avatar), nSp = unlockedSpecies().size, L = levelOf(xpOf());
   // 還沒拿到的造型：顯示鎖頭，點了只鼓勵多玩、不說條件（已經穿在身上的舊造型不會被強制換掉）
   const lockAttr = (key, v) => {
     const r = rewardFor(key, v);
@@ -802,7 +821,7 @@ async function renderAvatar() {
   const seeTab = (k) => { markSeen(tabFresh(k)); el.querySelectorAll(`[data-avtab="${k}"] :is(.dot, .sr-only)`).forEach((x) => x.remove()); };
   // 等級進度條：這一級到下一級之間走了多少
   const lvFrom = LEVELS[L.lv - 1][1], lvTo = L.next ? LEVELS[L.lv][1] : lvFrom;
-  const lvPct = L.next ? Math.round(((nSp - lvFrom) / (lvTo - lvFrom)) * 100) : 100;
+  const lvPct = L.next ? Math.round(((L.xp - lvFrom) / (lvTo - lvFrom)) * 100) : 100;
   // 5 個分頁：一次只顯示一類；選項多時整頁往下捲
   const group = (t, body) => `<div class="av-group"><h3>${t}</h3>${body}</div>`;
   const PANELS = {
@@ -823,7 +842,8 @@ async function renderAvatar() {
   </div>`;
   const showLevel = () => modal(`<div class="level"><span class="lv">Lv.${L.lv}</span><div class="grow"><b>${esc(L.name)}</b>
       <div class="progress"><i style="width:${lvPct}%"></i></div></div></div>
-    <p class="muted tiny">${L.next ? `再認識 ${L.next} 種樹升級` : "已經是最高等級"}・已認識 ${nSp} 種、解鎖 ${Object.keys(unlocks).length} 棵</p>
+    <p class="muted tiny">經驗值 ${L.xp}・${L.next ? `再 ${L.next} 經驗值升級` : "已經是最高等級"}・已認識 ${nSp} 種、解鎖 ${Object.keys(unlocks).length} 棵</p>
+    <p class="tiny">每解鎖一棵樹都有經驗值：第一次認識的樹種 <b>+${XP_NEW}</b>，同一種樹再找到別棵 <b>+${XP_MORE}</b></p>
     <p class="lv-hint">${mi("b-star")} 多認識幾種樹、常常幫樹澆水，就會解鎖更多帽子、衣服和配件喔！</p>
     <div class="row-btns"><button class="btn primary" data-close type="button">知道了</button></div>`);
   preview = preview || null;

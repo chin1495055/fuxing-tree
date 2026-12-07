@@ -524,6 +524,10 @@ body.failed .boot { opacity: 1; pointer-events: auto; }
 .lv-hint { font-size: 14px; font-weight: 700; border: 2px dashed var(--ink); border-radius: 12px; padding: 8px 10px; background: color-mix(in srgb, var(--mark) 22%, var(--panel)); }
 .lv-hint .mi { width: 18px; height: 18px; vertical-align: -0.25em; }
 
+/* 解鎖視窗：這次拿到的經驗值 */
+.xp-gain { margin: 4px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.xp-gain b { font-size: 18px; color: var(--accent-ink); }
+
 /* 新造型提示：底部「角色」按鈕紅點、角色頁分頁紅點、造型上的 NEW */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nav button i { position: relative; }
