@@ -26,6 +26,8 @@ import { SFX, isMuted, setMuted } from "./sfx.js";
 import { dailyFeatured } from "./daily.js";
 import { drawFortune, GRADES, FORTUNES } from "./fortune.js";
 import { ZONES } from "./zones.js";
+import { SHIRTS, PANTS, SKINS, HATS, SHOES, HAIRS, HAIR_COLORS, BACKS, HANDS, SHOULDERS, ACC_KEYS, XP_NEW, XP_MORE, xpFrom, LEVELS, levelOf,
+  REWARDS, rewardFor, rewardName, rewardOpen as rewardOpenIn, openRewards as openRewardsIn } from "./rewards.js";
 import { BADGE_SHAPES, BADGE_COLORS, BADGE_ICONS, badgeSvg } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
 let clayMod = null;
@@ -711,73 +713,12 @@ function refreshHud() {
 }
 
 /* ================= 角色 ================= */
-const SHIRTS = ["#2f7a4f", "#3a86ff", "#e4572e", "#f2c94c", "#7cc8f0", "#9b5de5", "#f15bb5", "#ffffff"];
-const PANTS = ["#3b4a6b", "#2b2b2b", "#8d6e63", "#5c7a3a", "#6c757d"];
-const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a"];
-const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["leaf", "葉子"], ["straw", "草帽"], ["rainhat", "黃色雨帽"], ["kapok", "木棉花"], ["grad", "畢業帽"], ["crown", "古樹葉冠"], ["cloud", "小雨雲"]];
-const SHOES = [["none", "一般鞋"], ["boots", "雨靴"]];
-const HAIRS = [["short", "短髮"], ["long", "長髮"], ["pony", "馬尾"]];
-const HAIR_COLORS = ["#1f1a18", "#3a2a20", "#6b4430", "#a8723f", "#c9a46a"];
-// 配件分三個位置，可以同時各戴一個（world.js 的 normAvatar 會把舊資料的 acc＝bag／bird 換到背上／肩膀）
-const BACKS = [["none", "不揹"], ["bag", "背包"]];
-const HANDS = [["none", "空手"], ["lens", "放大鏡"], ["can", "澆水壺"], ["sprout", "小樹苗"], ["leafbrella", "葉子傘"]];
-const SHOULDERS = [["none", "沒有"], ["bird", "綠繡眼"]];
-const ACC_KEYS = ["back", "acc", "shoulder"];
-const COLOR_NAMES = { "#7cc8f0": "天空藍上衣", "#9b5de5": "紫色上衣", "#f15bb5": "粉紅上衣", "#ffffff": "白色上衣", "#5c7a3a": "橄欖綠褲子" };
-/* 經驗值（2026-12-07 使用者改）：每解鎖一棵樹都有經驗值；第一次認識這個樹種給比較多，同種的其他棵給比較少。
-   從解鎖紀錄直接算（跟解鎖順序無關、不存伺服器）。全校 321 棵 50 種：最多 50×10＋271×3＝1313。 */
-const XP_NEW = 10, XP_MORE = 3;
-function xpOf(u = unlocks) {
-  const seen = new Set();
-  let xp = 0;
-  for (const id of Object.keys(u)) {
-    const sp = treeById[id]?.sp;
-    if (!sp) continue;
-    xp += seen.has(sp) ? XP_MORE : XP_NEW;
-    seen.add(sp);
-  }
-  return xp;
-}
-// 15 級：[名稱, 需要多少經驗值]（2026-12-07 B 方案）。前 10 級門檻不變；樹全部解鎖（1313）約停在 Lv.12，
-// Lv.13～15 留給之後的活動／任務經驗值。要再加等級就接在後面，不影響已經在玩的學生。
-// Lv.11 以後先不送造型（REWARDS 沒有 lv>10 的項目）。
-const LEVELS = [["種子", 0], ["發芽", 10], ["嫩芽", 30], ["小苗", 60], ["幼樹", 100], ["小樹", 160], ["大樹", 230], ["老樹", 320], ["巨木", 440], ["古樹", 600],
-  ["樹王", 800], ["綠蔭守護者", 1050], ["森林之心", 1350], ["千年樹", 1700], ["神木", 2100]];
-function levelOf(xp) {
-  let i = 0;
-  while (i < LEVELS.length - 1 && xp >= LEVELS[i + 1][1]) i++;
-  return { lv: i + 1, name: LEVELS[i][0], xp, next: i < LEVELS.length - 1 ? LEVELS[i + 1][1] - xp : 0 };
-}
-/* 造型獎勵：沒列在這裡的一開始就能用（髮型、髮色、膚色永遠不鎖，那是學生的樣子）。
-   lv＝角色等級到了才能用；tree＝解鎖那棵主角樹才能用（配件跟公仔的特色呼應）；water＝累積澆水幾天。
-   只在前端鎖，伺服器不檢查（純外觀，作弊也不影響別人）。 */
-const REWARDS = [
-  { k: "hat", v: "leaf", lv: 2 },
-  { k: "back", v: "bag", lv: 3 },
-  { k: "hat", v: "straw", lv: 4 },
-  { k: "acc", v: "lens", lv: 5 },
-  { k: "shirt", v: "#9b5de5", lv: 6 },
-  { k: "shirt", v: "#f15bb5", lv: 7 },
-  { k: "shirt", v: "#ffffff", lv: 8 },
-  { k: "pants", v: "#5c7a3a", lv: 9 },
-  { k: "hat", v: "crown", lv: 10 },
-  { k: "shoulder", v: "bird", tree: "507806" },   // 山櫻花：綠繡眼
-  { k: "hat", v: "grad", tree: "507769" },   // 鳳凰木：畢業帽
-  { k: "hat", v: "kapok", tree: "508247" },  // 木棉：木棉花
-  // 累積澆水天數（不用連續；一學期每天澆大約 60 天）：前密後疏，前兩週就有 3 個
-  { k: "shirt", v: "#7cc8f0", water: 2 },    // 天空藍上衣
-  { k: "acc", v: "can", water: 5 },          // 澆水壺
-  { k: "hat", v: "rainhat", water: 10 },     // 黃色雨帽
-  { k: "shoes", v: "boots", water: 15 },     // 雨靴
-  { k: "acc", v: "sprout", water: 20 },      // 手捧小樹苗
-  { k: "acc", v: "leafbrella", water: 30 },  // 葉子傘
-  { k: "hat", v: "cloud", water: 60 },       // 頭頂小雨雲
-];
-const rewardFor = (k, v) => REWARDS.find((r) => r.k === k && r.v === v);
-const rewardName = (r) => COLOR_NAMES[r.v] || ({ hat: HATS, acc: HANDS, back: BACKS, shoulder: SHOULDERS, shoes: SHOES }[r.k] || []).find(([v]) => v === r.v)?.[1] || r.v;
+/* 造型清單、經驗值、等級、造型獎勵都在 rewards.js（管理頁也讀同一份） */
+const xpOf = (u = unlocks) => xpFrom(u, (id) => treeById[id]?.sp);
 const curLevel = () => levelOf(xpOf()).lv;
-const rewardOpen = (r, lv = curLevel(), u = unlocks) => !r || (r.lv ? lv >= r.lv : r.water ? (water?.days || 0) >= r.water : !!u[r.tree]);
-const openRewards = (lv, u) => new Set(REWARDS.filter((r) => rewardOpen(r, lv, u)).map((r) => r.k + r.v));
+const rwCtx = (lv = curLevel(), u = unlocks) => ({ lv, waterDays: water?.days || 0, unlocks: u });
+const rewardOpen = (r, lv, u) => rewardOpenIn(r, rwCtx(lv, u));
+const openRewards = (lv, u) => openRewardsIn(rwCtx(lv, u));
 // 2026-12-06 使用者決定：不告訴學生哪個造型要怎麼拿，只鼓勵多玩（主角樹也不給暗示）
 const LOCKED_HINT = "還沒解鎖！多認識幾種樹、常常幫樹澆水，就會解鎖更多造型喔";
 

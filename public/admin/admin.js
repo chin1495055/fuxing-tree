@@ -2,6 +2,7 @@
 // 登入狀態存在 sessionStorage：關掉分頁就登出；伺服器端 12 小時後也會失效。
 
 import { GRADES, LIMITS, cleanFortune } from "../js/fortune.js";
+import { SLOTS, LEVELS, XP_NEW, XP_MORE, REWARDS, NEED_TYPES, rewardName, rewardFor } from "../js/rewards.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -327,7 +328,7 @@ async function campusData() {
   const look = {};
   for (const f of window.FEATURED_TREES || []) if (spOf[f.id]) look[spOf[f.id]] = f.look;
   const species = Object.keys(count).sort((a, b) => a.localeCompare(b, "zh-Hant"));
-  return (campus = { species, count, look });
+  return (campus = { species, count, look, spOf });
 }
 
 const len = (s) => [...String(s ?? "")].length;
@@ -476,6 +477,52 @@ const ACTIONS = {
   fortune_add: "新增靈籤", fortune_edit: "編輯靈籤", fortune_enable: "啟用靈籤", fortune_disable: "停用靈籤",
   fortune_move: "調整靈籤順序", fortune_delete: "刪除靈籤",
 };
+
+/* ---- 造型獎勵（目前只能看；資料在 public/js/rewards.js，學生端讀同一份） ---- */
+const rwItem = (r) => {
+  const s = SLOTS[r.k];
+  const sw = s?.color ? `<i class="sw" style="background:${esc(r.v)}"></i>` : "";
+  return `<span class="rw">${sw}${esc(rewardName(r))}<span class="tiny muted">（${esc(s?.name || r.k)}）</span></span>`;
+};
+const rwList = (list) => list.length ? list.map(rwItem).join("") : `<span class="tiny muted">—</span>`;
+views.rewards = async (view) => {
+  await campusData();
+  const by = (type) => REWARDS.filter((r) => r.need?.[0] === type);
+  const known = new Set(Object.keys(NEED_TYPES));
+  const other = REWARDS.filter((r) => !known.has(r.need?.[0]));
+  const lvRows = LEVELS.map(([name, xp], i) => {
+    const got = by("lv").filter((r) => r.need[1] === i + 1);
+    return `<tr><td><b>Lv.${i + 1}</b></td><td>${esc(name)}</td><td class="num">${xp}</td><td>${rwList(got)}</td></tr>`;
+  }).join("");
+  const treeRows = by("tree").map((r) => {
+    const id = String(r.need[1]), sp = campus.spOf[id];
+    return `<tr><td>${esc(sp || "（清冊找不到）")}<span class="tiny muted">　#${esc(id)}</span>${sp ? "" : ` <span class="chip danger">編號錯誤</span>`}</td><td>${rwItem(r)}</td></tr>`;
+  }).join("");
+  const waterRows = [...by("water")].sort((a, b) => a.need[1] - b.need[1])
+    .map((r) => `<tr><td class="num">${r.need[1]} 天</td><td>${rwItem(r)}</td></tr>`).join("");
+  const free = Object.entries(SLOTS).map(([k, s]) => {
+    const items = s.list.map((x) => (s.color ? x : x[0])).filter((v) => !rewardFor(k, v) && v !== "none");
+    if (!items.length) return "";
+    const show = s.color ? items.map((c) => `<i class="sw" style="background:${esc(c)}" title="${esc(c)}"></i>`).join("")
+      : items.map((v) => esc(s.list.find(([x]) => x === v)[1])).join("、");
+    return `<tr><td>${esc(s.name)}</td><td>${show}</td></tr>`;
+  }).join("");
+  view.innerHTML = `
+    <p class="tiny muted" style="margin:12px 0">學生看不到下面的條件，只會看到上鎖的造型和「多玩就會解鎖更多」。目前這頁只能看；要改送的東西請找開發者改 <code>public/js/rewards.js</code>。</p>
+    <h3>角色等級</h3>
+    <p class="tiny muted">經驗值：每解鎖一棵樹，第一次認識的樹種 +${XP_NEW}，同一種樹再找到別棵 +${XP_MORE}。全校樹都解鎖約 1313，停在 Lv.12；Lv.13 以後留給之後的活動。</p>
+    <table class="tbl"><thead><tr><th>等級</th><th>名稱</th><th class="num">累計經驗值</th><th>送的造型</th></tr></thead><tbody>${lvRows}</tbody></table>
+    <h3>解鎖主角樹</h3>
+    <table class="tbl"><thead><tr><th>主角樹</th><th>送的造型</th></tr></thead><tbody>${treeRows || `<tr><td colspan="2" class="tiny muted">沒有</td></tr>`}</tbody></table>
+    <h3>累積澆水</h3>
+    <p class="tiny muted">天數不用連續，一天只算一次。</p>
+    <table class="tbl"><thead><tr><th class="num">累積天數</th><th>送的造型</th></tr></thead><tbody>${waterRows || `<tr><td colspan="2" class="tiny muted">沒有</td></tr>`}</tbody></table>
+    ${other.length ? `<h3>其他條件</h3><table class="tbl"><tbody>${other.map((r) => `<tr><td>${esc(String(r.need?.[0] ?? "（沒寫）"))} ${esc(String(r.need?.[1] ?? ""))}</td><td>${rwItem(r)}</td></tr>`).join("")}</tbody></table>
+      <p class="tiny muted">這些條件學生端還不認得，會一直鎖著。</p>` : ""}
+    <h3>一開始就能用</h3>
+    <table class="tbl"><tbody>${free}</tbody></table>`;
+};
+
 views.log = async (view) => {
   const { log } = await call("GET", "/log");
   view.innerHTML = `

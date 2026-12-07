@@ -1,0 +1,114 @@
+/* 角色造型、等級、經驗值、造型獎勵：學生端（app.js）和老師管理頁（admin）共用這一份。
+   2026-12-07：從 app.js 搬出來，讓管理頁能用表格顯示「什麼時候送什麼」。
+   之後要讓老師改獎勵（第二步）時，只要把 REWARDS 改成從伺服器讀，格式不用變。 */
+
+/* ---------- 造型清單 ---------- */
+export const SHIRTS = ["#2f7a4f", "#3a86ff", "#e4572e", "#f2c94c", "#7cc8f0", "#9b5de5", "#f15bb5", "#ffffff"];
+export const PANTS = ["#3b4a6b", "#2b2b2b", "#8d6e63", "#5c7a3a", "#6c757d"];
+export const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a"];
+export const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["leaf", "葉子"], ["straw", "草帽"], ["rainhat", "黃色雨帽"], ["kapok", "木棉花"], ["grad", "畢業帽"], ["crown", "古樹葉冠"], ["cloud", "小雨雲"]];
+export const SHOES = [["none", "一般鞋"], ["boots", "雨靴"]];
+export const HAIRS = [["short", "短髮"], ["long", "長髮"], ["pony", "馬尾"]];
+export const HAIR_COLORS = ["#1f1a18", "#3a2a20", "#6b4430", "#a8723f", "#c9a46a"];
+// 配件分三個位置，可以同時各戴一個（world.js 的 normAvatar 會把舊資料的 acc＝bag／bird 換到背上／肩膀）
+export const BACKS = [["none", "不揹"], ["bag", "背包"]];
+export const HANDS = [["none", "空手"], ["lens", "放大鏡"], ["can", "澆水壺"], ["sprout", "小樹苗"], ["leafbrella", "葉子傘"]];
+export const SHOULDERS = [["none", "沒有"], ["bird", "綠繡眼"]];
+export const ACC_KEYS = ["back", "acc", "shoulder"];
+export const COLOR_NAMES = { "#7cc8f0": "天空藍上衣", "#9b5de5": "紫色上衣", "#f15bb5": "粉紅上衣", "#ffffff": "白色上衣", "#5c7a3a": "橄欖綠褲子" };
+
+/* 每個部位：名稱、清單、是不是顏色（管理頁畫表格、之後做編輯都用這個） */
+export const SLOTS = {
+  hair: { name: "髮型", list: HAIRS },
+  hairColor: { name: "髮色", list: HAIR_COLORS, color: true },
+  hat: { name: "帽子", list: HATS },
+  shirt: { name: "上衣", list: SHIRTS, color: true },
+  pants: { name: "褲子", list: PANTS, color: true },
+  skin: { name: "膚色", list: SKINS, color: true },
+  shoes: { name: "鞋子", list: SHOES },
+  back: { name: "背上", list: BACKS },
+  acc: { name: "手上", list: HANDS },
+  shoulder: { name: "肩膀", list: SHOULDERS },
+};
+
+/* ---------- 經驗值與等級 ---------- */
+/* 經驗值（2026-12-07 使用者改）：每解鎖一棵樹都有經驗值；第一次認識這個樹種給比較多，同種的其他棵給比較少。
+   從解鎖紀錄直接算（跟解鎖順序無關、不存伺服器）。全校 321 棵 50 種：最多 50×10＋271×3＝1313。
+   spOf(id) 回傳那棵樹的樹種（學生端用 treeById 查）。 */
+export const XP_NEW = 10, XP_MORE = 3;
+export function xpFrom(unlocks, spOf) {
+  const seen = new Set();
+  let xp = 0;
+  for (const id of Object.keys(unlocks || {})) {
+    const sp = spOf(id);
+    if (!sp) continue;
+    xp += seen.has(sp) ? XP_MORE : XP_NEW;
+    seen.add(sp);
+  }
+  return xp;
+}
+// 15 級：[名稱, 需要多少經驗值]（2026-12-07 B 方案）。前 10 級門檻不變；樹全部解鎖（1313）約停在 Lv.12，
+// Lv.13～15 留給之後的活動／任務經驗值。要再加等級就接在後面，不影響已經在玩的學生。
+// Lv.11 以後先不送造型（REWARDS 沒有 lv>10 的項目）。
+export const LEVELS = [["種子", 0], ["發芽", 10], ["嫩芽", 30], ["小苗", 60], ["幼樹", 100], ["小樹", 160], ["大樹", 230], ["老樹", 320], ["巨木", 440], ["古樹", 600],
+  ["樹王", 800], ["綠蔭守護者", 1050], ["森林之心", 1350], ["千年樹", 1700], ["神木", 2100]];
+export function levelOf(xp) {
+  let i = 0;
+  while (i < LEVELS.length - 1 && xp >= LEVELS[i + 1][1]) i++;
+  return { lv: i + 1, name: LEVELS[i][0], xp, next: i < LEVELS.length - 1 ? LEVELS[i + 1][1] - xp : 0 };
+}
+
+/* ---------- 造型獎勵 ---------- */
+/* 拿到的條件一律寫成 need: [類型, 數值]，之後要加新的拿法（活動、任務、徽章…）只要加一種類型：
+     lv     角色等級到了
+     tree   解鎖那棵主角樹（配件跟公仔的特色呼應）；數值＝樹的編號
+     water  累積澆水幾天（不用連續）
+   不認得的類型一律當作「還沒解鎖」，舊版程式遇到新類型也不會誤送。
+   沒列在這裡的造型一開始就能用（髮型、髮色、膚色永遠不鎖，那是學生的樣子）。
+   只在前端鎖，伺服器不檢查（純外觀，作弊也不影響別人）。 */
+export const NEED_TYPES = {
+  lv: { name: "角色等級", unit: (n) => `Lv.${n}` },
+  tree: { name: "解鎖主角樹", unit: (n) => `#${n}` },
+  water: { name: "累積澆水", unit: (n) => `${n} 天` },
+};
+export const REWARDS = [
+  { k: "hat", v: "leaf", need: ["lv", 2] },
+  { k: "back", v: "bag", need: ["lv", 3] },
+  { k: "hat", v: "straw", need: ["lv", 4] },
+  { k: "acc", v: "lens", need: ["lv", 5] },
+  { k: "shirt", v: "#9b5de5", need: ["lv", 6] },
+  { k: "shirt", v: "#f15bb5", need: ["lv", 7] },
+  { k: "shirt", v: "#ffffff", need: ["lv", 8] },
+  { k: "pants", v: "#5c7a3a", need: ["lv", 9] },
+  { k: "hat", v: "crown", need: ["lv", 10] },
+  { k: "shoulder", v: "bird", need: ["tree", "507806"] },   // 山櫻花：綠繡眼
+  { k: "hat", v: "grad", need: ["tree", "507769"] },        // 鳳凰木：畢業帽
+  { k: "hat", v: "kapok", need: ["tree", "508247"] },       // 木棉：木棉花
+  // 累積澆水天數（一學期每天澆大約 60 天）：前密後疏，前兩週就有 3 個
+  { k: "shirt", v: "#7cc8f0", need: ["water", 2] },
+  { k: "acc", v: "can", need: ["water", 5] },
+  { k: "hat", v: "rainhat", need: ["water", 10] },
+  { k: "shoes", v: "boots", need: ["water", 15] },
+  { k: "acc", v: "sprout", need: ["water", 20] },
+  { k: "acc", v: "leafbrella", need: ["water", 30] },
+  { k: "hat", v: "cloud", need: ["water", 60] },
+];
+export const rewardKey = (r) => r.k + r.v;
+export const rewardFor = (k, v, list = REWARDS) => list.find((r) => r.k === k && r.v === v);
+export function rewardName(r) {
+  if (COLOR_NAMES[r.v]) return COLOR_NAMES[r.v];
+  const s = SLOTS[r.k];
+  if (!s) return r.v;
+  if (s.color) return `${s.name} ${r.v}`;
+  return s.list.find(([v]) => v === r.v)?.[1] || r.v;
+}
+/* 這個造型現在能不能用。ctx＝{ lv, waterDays, unlocks }。沒有在 REWARDS 裡的（r 是 undefined）＝一開始就能用。 */
+export function rewardOpen(r, ctx) {
+  if (!r) return true;
+  const [type, n] = r.need || [];
+  if (type === "lv") return (ctx.lv || 0) >= n;
+  if (type === "water") return (ctx.waterDays || 0) >= n;
+  if (type === "tree") return !!ctx.unlocks?.[n];
+  return false;
+}
+export const openRewards = (ctx, list = REWARDS) => new Set(list.filter((r) => rewardOpen(r, ctx)).map(rewardKey));

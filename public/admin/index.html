@@ -77,6 +77,14 @@
   /* 靈籤 */
   .item.off { opacity: .65; }
   .sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--line); vertical-align: -1px; margin-right: 3px; }
+  #view h3 { font-size: 16px; margin: 22px 0 6px; }
+  .tbl { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 14px; }
+  .tbl th, .tbl td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .tbl th { font-size: 12px; color: var(--muted); font-weight: 700; background: var(--bg, #f6f7f4); }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tbl td:first-child { white-space: nowrap; }
+  .rw { display: inline-block; margin: 0 12px 2px 0; }
   dialog.wide { width: min(96vw, 860px); }
   .fgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
   @media (max-width: 720px) { .fgrid { grid-template-columns: 1fr; } }
@@ -130,6 +138,7 @@
         <button data-tab="players" type="button">玩家</button>
         <button data-tab="teams" type="button">隊伍</button>
         <button data-tab="fortunes" type="button">靈籤</button>
+        <button data-tab="rewards" type="button">造型獎勵</button>
         <button data-tab="log" type="button">操作紀錄</button>
       </nav>
       <section id="view"></section>
