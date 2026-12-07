@@ -26,7 +26,7 @@ import { SFX, isMuted, setMuted } from "./sfx.js";
 import { dailyFeatured } from "./daily.js";
 import { drawFortune, GRADES, FORTUNES } from "./fortune.js";
 import { ZONES } from "./zones.js";
-import { SHIRTS, PANTS, SKINS, HATS, SHOES, HAIRS, HAIR_COLORS, BACKS, HANDS, SHOULDERS, ACC_KEYS, XP_NEW, XP_MORE, xpFrom, LEVELS, levelOf,
+import { SHIRTS, PANTS, SKINS, HATS, SHOES, HAIRS, HAIR_COLORS, BACKS, HANDS, SHOULDERS, ACC_KEYS, xpFrom, LEVELS, levelOf,
   REWARDS, rewardFor, rewardName, rewardOpen as rewardOpenIn, openRewards as openRewardsIn } from "./rewards.js";
 import { BADGE_SHAPES, BADGE_COLORS, BADGE_ICONS, badgeSvg } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
@@ -767,7 +767,7 @@ let avTab = "hair"; // 角色頁目前開的分頁（切走再回來還在同一
 async function renderAvatar() {
   const el = $("#tab-avatar");
   const { createAvatarPreview, normAvatar } = await import("./world.js");
-  const a = normAvatar(player.avatar), nSp = unlockedSpecies().size, L = levelOf(xpOf());
+  const a = normAvatar(player.avatar), L = levelOf(xpOf());
   // 還沒拿到的造型：顯示鎖頭，點了只鼓勵多玩、不說條件（已經穿在身上的舊造型不會被強制換掉）
   const lockAttr = (key, v) => {
     const r = rewardFor(key, v);
@@ -804,8 +804,7 @@ async function renderAvatar() {
   </div>`;
   const showLevel = () => modal(`<div class="level"><span class="lv">Lv.${L.lv}</span><div class="grow"><b>${esc(L.name)}</b>
       <div class="progress"><i style="width:${lvPct}%"></i></div></div></div>
-    <p class="muted tiny">經驗值 ${L.xp}・${L.next ? `再 ${L.next} 經驗值升級` : "已經是最高等級"}・已認識 ${nSp} 種、解鎖 ${Object.keys(unlocks).length} 棵</p>
-    <p class="tiny">每解鎖一棵樹都有經驗值：第一次認識的樹種 <b>+${XP_NEW}</b>，同一種樹再找到別棵 <b>+${XP_MORE}</b></p>
+${L.next ? "" : `    <p class="muted tiny">已經是最高等級</p>`}
     <p class="lv-hint">${mi("b-star")} 多認識幾種樹、常常幫樹澆水，就會解鎖更多帽子、衣服和配件喔！</p>
     <div class="row-btns"><button class="btn primary" data-close type="button">知道了</button></div>`);
   preview = preview || null;

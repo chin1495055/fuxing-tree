@@ -406,6 +406,8 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
 .av-panel .swatches { gap: 6px; }
 .av-panel .swatch { width: 32px; height: 32px; } /* 8 種上衣色在手機上排得下一列 */
 .av-panel .swatch.locked .mi { width: 16px; height: 16px; }
+/* 角色頁色塊間距小，外框改畫在圓圈裡面（深框＋白圈＋深圈），才不會疊到旁邊的顏色 */
+.av-panel .swatch.on { outline: none; border-width: 3px; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px var(--ink); }
 .swatches { display: flex; gap: 12px; flex-wrap: wrap; }
 .swatch { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--ink); cursor: pointer; }
 .swatch.on { outline: 3px solid var(--ink); outline-offset: 3px; }
