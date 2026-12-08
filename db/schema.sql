@@ -1,4 +1,4 @@
-/* 復興大樹資料表（Cloudflare D1 / SQLite）第 5 版（已包含 migrations/0002_admin.sql、0003_water.sql、0004_cheers.sql、0005_fortunes.sql）
+/* 復興大樹資料表（Cloudflare D1 / SQLite）第 6 版（已包含 migrations/0002_admin.sql、0003_water.sql、0004_cheers.sql、0005_fortunes.sql、0006_carbon.sql）
    用法：Cloudflare 後台 → D1 → 選資料庫 → Console，全選整份貼進輸入框，按 Execute。
    Console 的輸入框只有一行，貼上後換行會被併掉，所以註解一律用這種斜線星號寫法，不能用兩個減號。
    可以重複執行：已經存在的表不會被改掉，也不會刪資料。
@@ -165,3 +165,18 @@ INSERT OR IGNORE INTO fortunes (id, grade, poem, study, friend, mood, species, t
 (10, 'god', '["氣根垂地化成林","一樹撐起滿園蔭","根基紮穩向下長","萬事從容不擔心"]', '把基礎打穩，今天學的會一直用得到。', '你是大家可以靠的人，也別忘了靠靠別人。', '穩如老榕樹。', '榕樹', '找找樹枝上垂下來的鬚根，量量看最長的一條有多長。', '榕蔭墨綠', '#3f7a44', 1, 10, '內建', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
 
 INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (5, datetime('now'));
+
+/* ===== 第 6 版：減碳任務 ===== */
+/* 一人一天一張（day＝臺北日期）。tree_id＝當天第一次送給的樹（補勾不會改）；items＝逗號分隔的 id（清單在 public/js/carbon.js）。 */
+CREATE TABLE IF NOT EXISTS carbon (
+  player_id  TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  day        TEXT NOT NULL,
+  tree_id    TEXT NOT NULL,
+  items      TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (player_id, day)
+);
+CREATE INDEX IF NOT EXISTS idx_carbon_day ON carbon(day);
+
+INSERT OR IGNORE INTO schema_version (version, applied_at) VALUES (6, datetime('now'));

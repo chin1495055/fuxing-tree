@@ -130,7 +130,7 @@ function setReportCount(n) {
 
 /* ---- 總覽 ---- */
 views.overview = async (view) => {
-  const { overview: o, stage } = await call("GET", "/overview");
+  const { overview: o, carbon: cb, stage } = await call("GET", "/overview");
   setReportCount(o.openReports);
   const chip = $("#stage-chip");
   chip.textContent = stage === "test" ? "測試站" : "正式站";
@@ -147,6 +147,7 @@ views.overview = async (view) => {
       ${stat(o.openReports, "待處理檢舉")}
       ${stat(o.suspended, "停權中")}
     </div>
+    ${carbonCard(cb, stat)}
     <div class="card">
       <h2>匯出資料</h2>
       <p class="tiny muted">下載所有玩家的暱稱、解鎖棵數、認識樹種、隊伍、加入與最後上線時間（CSV，Excel 可直接開）。檔案裡沒有姓名、學號、位置。</p>
@@ -166,6 +167,27 @@ views.overview = async (view) => {
     finally { e.target.disabled = false; }
   };
 };
+
+// 減碳任務統計（學生自己勾的，沒辦法驗證，只看全校的參與情況）
+function carbonCard(cb, stat) {
+  if (!cb) return `<div class="card"><h2>減碳任務</h2><p class="tiny muted">資料庫還沒建減碳任務的資料表：請在 D1 Console 執行 db/migrations/0006_carbon.sql。</p></div>`;
+  const max = Math.max(1, ...cb.items.map((i) => i.n));
+  const rows = [...cb.items].sort((a, b) => b.n - a.n).map((i) => `
+    <div class="cb-row"><span>${esc(i.name)}</span><span class="cb-bar"><i style="width:${Math.round((i.n / max) * 100)}%"></i></span><b>${i.n.toLocaleString("zh-TW")}</b></div>`).join("");
+  return `
+    <div class="card">
+      <h2>減碳任務</h2>
+      <p class="tiny muted">學生在已認識的樹卡上勾選當天做到的減碳行動，一人一天一張。自己勾的沒辦法驗證，所以只看參與情況，不排名。</p>
+      <div class="stats">
+        ${stat(cb.today, "今天送出")}
+        ${stat(cb.week, "最近 7 天送出")}
+        ${stat(cb.cards, "累積送出（人次）")}
+        ${stat(cb.players, "參加過的學生")}
+      </div>
+      <h3 class="tiny muted">各項被勾的次數（累積）</h3>
+      <div class="cb-list">${rows}</div>
+    </div>`;
+}
 
 /* ---- 檢舉 ---- */
 let reportFilter = "open";
@@ -500,6 +522,8 @@ views.rewards = async (view) => {
   }).join("");
   const waterRows = [...by("water")].sort((a, b) => a.need[1] - b.need[1])
     .map((r) => `<tr><td class="num">${r.need[1]} 天</td><td>${rwItem(r)}</td></tr>`).join("");
+  const carbonRows = [...by("carbon")].sort((a, b) => a.need[1] - b.need[1])
+    .map((r) => `<tr><td class="num">${r.need[1]} 天</td><td>${rwItem(r)}</td></tr>`).join("");
   const free = Object.entries(SLOTS).map(([k, s]) => {
     const items = s.list.map((x) => (s.color ? x : x[0])).filter((v) => !rewardFor(k, v) && v !== "none");
     if (!items.length) return "";
@@ -517,6 +541,9 @@ views.rewards = async (view) => {
     <h3>累積澆水</h3>
     <p class="tiny muted">天數不用連續，一天只算一次。</p>
     <table class="tbl"><thead><tr><th class="num">累積天數</th><th>送的造型</th></tr></thead><tbody>${waterRows || `<tr><td colspan="2" class="tiny muted">沒有</td></tr>`}</tbody></table>
+    <h3>累積減碳任務</h3>
+    <p class="tiny muted">送出減碳任務的天數，不用連續，一天只算一次；不給經驗值、不影響等級。</p>
+    <table class="tbl"><thead><tr><th class="num">累積天數</th><th>送的造型</th></tr></thead><tbody>${carbonRows || `<tr><td colspan="2" class="tiny muted">沒有</td></tr>`}</tbody></table>
     ${other.length ? `<h3>其他條件</h3><table class="tbl"><tbody>${other.map((r) => `<tr><td>${esc(String(r.need?.[0] ?? "（沒寫）"))} ${esc(String(r.need?.[1] ?? ""))}</td><td>${rwItem(r)}</td></tr>`).join("")}</tbody></table>
       <p class="tiny muted">這些條件學生端還不認得，會一直鎖著。</p>` : ""}
     <h3>一開始就能用</h3>

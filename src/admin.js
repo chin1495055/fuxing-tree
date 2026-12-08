@@ -4,7 +4,7 @@
 //
 //   POST /api/admin/login                 {password, name} → {token, expiresAt, name}
 //   POST /api/admin/logout
-//   GET  /api/admin/overview              人數、解鎖數、隊伍數、待處理檢舉
+//   GET  /api/admin/overview              人數、解鎖數、隊伍數、待處理檢舉；carbon＝減碳任務統計（沒建表時 null）
 //   GET  /api/admin/reports?status=open|all
 //   POST /api/admin/reports/resolve       {id, status: "done"|"dismissed", note?}
 //   GET  /api/admin/players?q=&status=
@@ -24,8 +24,9 @@
 //   POST /api/admin/fortunes/delete       {id}
 //   （至少要留一支啟用；字數規則在 public/js/fortune.js 的 cleanFortune）
 
-import { ApiError, fail, json, now, randCode, sha256, readBody, cleanName, leaveTeamOf, deletePlayer, fortuneOut } from "./api.js";
+import { ApiError, fail, json, now, randCode, sha256, readBody, cleanName, leaveTeamOf, deletePlayer, fortuneOut, taipeiDay } from "./api.js";
 import { cleanFortune } from "../public/js/fortune.js";
+import { CARBON_TASKS } from "../public/js/carbon.js";
 
 const SESSION_HOURS = 12;
 const FAIL_WINDOW_MIN = 15;
@@ -122,7 +123,27 @@ async function overview(request, env) {
        (SELECT COUNT(*) FROM teams) AS teams,
        (SELECT COUNT(*) FROM reports WHERE status = 'open') AS openReports`
   ).bind(ago(7 * 86_400_000)).first();
-  return { overview: r, stage: env.STAGE || "production" };
+  return { overview: r, carbon: await carbonStats(env), stage: env.STAGE || "production" };
+}
+
+/** 減碳任務統計：總張數、參加人數、今天／最近 7 天張數、每一項被勾幾次。資料庫還沒跑 0006 時回 null。 */
+async function carbonStats(env) {
+  const today = taipeiDay(), week = taipeiDay(Date.now() - 6 * 86_400_000);
+  // 每項的次數：items 是逗號分隔，前後補逗號再找「,id,」。id 是程式裡寫死的英文字，不是使用者輸入
+  const per = CARBON_TASKS.map(([id]) => `COALESCE(SUM(instr(',' || items || ',', ',${id},') > 0), 0) AS "${id}"`).join(", ");
+  try {
+    const r = await env.DB.prepare(
+      `SELECT COUNT(*) AS cards, COUNT(DISTINCT player_id) AS players,
+         COALESCE(SUM(day = ?1), 0) AS today, COALESCE(SUM(day >= ?2), 0) AS week, ${per} FROM carbon`
+    ).bind(today, week).first();
+    return {
+      cards: r.cards, players: r.players, today: r.today, week: r.week,
+      items: CARBON_TASKS.map(([id, name]) => ({ id, name, n: r[id] || 0 })),
+    };
+  } catch (e) {
+    if (/no such table/i.test(String(e?.message || e))) return null;
+    throw e;
+  }
 }
 
 /* ---------------- 檢舉 ---------------- */

@@ -10,6 +10,8 @@
 //   POST   /api/unlock         解鎖 {treeId, method: "gps"|"qr", key?, species}
 //   GET    /api/water          我的澆水狀態 {today, limit, todayTrees, used, bonusTree, days, counts}（bonusTree＝今日主角樹，澆它不算次數）
 //   POST   /api/water          幫一棵已認識的樹澆水 {treeId} → {water}（一天幾次見 WATER_PER_DAY）
+//   GET    /api/carbon         我的減碳任務 {today, todayItems, todayTree, days}（todayItems＝今天勾了哪些，還沒送是 null）
+//   POST   /api/carbon         把今天的減碳行動送給一棵已認識的樹 {treeId, items:[id...]} → {first, carbon}（當天再送＝補勾）
 //   POST   /api/teams          建立隊伍 {name}
 //   POST   /api/teams/join     加入隊伍 {code}
 //   GET    /api/teams/mine     我的隊伍（沒有隊伍回 team: null；含 activity 隊伍動態，只到日期）
@@ -32,6 +34,7 @@ import { dailyFeatured } from "../public/js/daily.js";
 import { puzzleOf } from "../public/js/zones.js";
 import { BADGE_DEFAULT, cleanBadge } from "../public/js/badge.js";
 import { SCHOOL, buildWeather } from "../public/js/weather.js";
+import { cleanCarbonItems } from "../public/js/carbon.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 個字，去掉容易看錯的 0 O 1 I
 const MAX_TEAM = 5;
@@ -183,7 +186,7 @@ async function updateMe(request, env) {
 export async function deletePlayer(env, playerId) {
   await leaveTeamOf(env, playerId);
   // 新功能的資料表：資料庫還沒跑到那一版（沒有這張表）時跳過，刪帳號不能因此失敗
-  for (const sql of ["DELETE FROM cheers WHERE from_id = ?1 OR to_id = ?1", "DELETE FROM waterings WHERE player_id = ?1"]) {
+  for (const sql of ["DELETE FROM cheers WHERE from_id = ?1 OR to_id = ?1", "DELETE FROM waterings WHERE player_id = ?1", "DELETE FROM carbon WHERE player_id = ?1"]) {
     try { await env.DB.prepare(sql).bind(playerId).run(); }
     catch (e) { if (!/no such table/i.test(String(e?.message || e))) throw e; }
   }
@@ -291,6 +294,42 @@ async function water(request, env) {
   }
   if (!res.meta?.changes) fail(409, limit > 1 ? `今天的 ${limit} 次澆水都用完了，明天再來` : "今天已經澆過水了，明天再來");
   return { watered: true, water: await waterStatus(env, me.id) };
+}
+
+/* ---------------- 減碳任務 ---------------- */
+// 規則：一人一天（臺北時間）一張；送給自己認識過的樹，不用站在樹旁；當天再送＝補勾（改勾選內容，送給的樹不變）。
+// 自己勾的沒辦法驗證：伺服器只檢查格式，不排名；紀錄只有老師的管理頁看得到統計。
+
+async function carbonStatus(env, playerId) {
+  const today = taipeiDay();
+  const r = await env.DB.prepare(
+    "SELECT COUNT(*) AS days, MAX(CASE WHEN day = ?2 THEN items END) AS items, MAX(CASE WHEN day = ?2 THEN tree_id END) AS tree FROM carbon WHERE player_id = ?1"
+  ).bind(playerId, today).first();
+  return { today, todayItems: r?.items ? r.items.split(",") : null, todayTree: r?.tree || null, days: r?.days || 0 };
+}
+
+async function getCarbon(request, env) {
+  const me = await auth(request, env);
+  return { carbon: await carbonStatus(env, me.id) };
+}
+
+async function sendCarbon(request, env) {
+  const me = await auth(request, env);
+  const body = await readBody(request);
+  const treeId = String(body.treeId ?? "");
+  if (!/^[A-Za-z0-9]{1,16}$/.test(treeId)) fail(400, "樹的編號不正確");
+  const items = cleanCarbonItems(body.items);
+  if (!items) fail(400, "至少要勾一項今天做到的事");
+  const known = await env.DB.prepare("SELECT 1 AS ok FROM unlocks WHERE player_id = ? AND tree_id = ?").bind(me.id, treeId).first();
+  if (!known) fail(400, "要先認識這棵樹，才能把減碳行動送給它");
+  const day = taipeiDay(), t = now();
+  // 同一句完成「沒有就新增、有就補勾」：同時按兩下也只會有一張
+  const res = await env.DB.prepare(
+    `INSERT INTO carbon (player_id, day, tree_id, items, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+     ON CONFLICT (player_id, day) DO UPDATE SET items = excluded.items, updated_at = excluded.updated_at
+     RETURNING created_at = updated_at AS first`
+  ).bind(me.id, day, treeId, items.join(","), t).first();
+  return { first: !!res?.first, carbon: await carbonStatus(env, me.id) };
 }
 
 /* ---------------- 隊伍 ---------------- */
@@ -598,6 +637,8 @@ const ROUTES = {
   "POST /api/unlock": unlock,
   "GET /api/water": getWater,
   "POST /api/water": water,
+  "GET /api/carbon": getCarbon,
+  "POST /api/carbon": sendCarbon,
   "POST /api/teams": createTeam,
   "POST /api/teams/join": joinTeam,
   "GET /api/teams/mine": getMyTeam,

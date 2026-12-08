@@ -7,5 +7,6 @@ DELETE FROM team_members;
 DELETE FROM teams;
 DELETE FROM cheers;
 DELETE FROM waterings;
+DELETE FROM carbon;
 DELETE FROM unlocks;
 DELETE FROM players;

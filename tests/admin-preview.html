@@ -53,6 +53,11 @@ for (const t of tokens) ids.push((await call("GET", "/me", undefined, t)).player
 await call("POST", "/reports", { playerId: ids[5], reason: "nickname" }, tokens[0]);
 await call("POST", "/reports", { playerId: ids[5], reason: "nickname" }, tokens[1]);
 await call("POST", "/reports", { playerId: ids[6], reason: "nickname" }, tokens[2]);
+// 減碳任務示範：前 5 位今天送給自己認識的第一棵樹；另外補幾張以前的日子
+const CB = ["cup", "utensil", "walk", "light", "food", "recycle", "bag", "stairs"];
+for (let i = 0; i < 5; i++) await call("POST", "/carbon", { treeId: "5" + i + "0001", items: CB.filter((_, k) => (k * 7 + i * 3) % 5 < 2 + (i % 2)) }, tokens[i]);
+for (let d = 1; d <= 6; d++) db.run("INSERT INTO carbon (player_id, day, tree_id, items, created_at, updated_at) VALUES (?, ?, '500001', ?, 'x', 'x')",
+  [ids[d % 4], new Date(Date.now() + 8 * 3600e3 - d * 864e5).toISOString().slice(0, 10), d % 2 ? "cup,walk" : "cup,light,bag"]);
 
 // 載入管理頁（把 public/admin/index.html 的內容放進這一頁，再載入 admin.js）
 const html = await (await realFetch("../public/admin/index.html", { cache: "no-store" })).text();

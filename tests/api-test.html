@@ -51,6 +51,8 @@ async function main() {
   db.exec((await (await fetch("../db/migrations/0004_cheers.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " "));
   db.exec(await (await fetch("../db/migrations/0005_fortunes.sql", { cache: "no-store" })).text());
   db.exec((await (await fetch("../db/migrations/0005_fortunes.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " "));
+  db.exec(await (await fetch("../db/migrations/0006_carbon.sql", { cache: "no-store" })).text());
+  db.exec((await (await fetch("../db/migrations/0006_carbon.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " "));
   const env = { DB: makeD1(db), STAGE: "test", QR_SECRET: "test-secret-for-local-only", ADMIN_PASSWORD: "local-admin-password" };
 
   async function req(method, path, body, token, e = env) {
@@ -69,7 +71,7 @@ async function main() {
 
   // 基本
   let r = await req("GET", "/health");
-  check("health：資料庫連得上、schema 第 5 版、有 QR 金鑰和管理密碼", r.ok && r.db && r.schema === 5 && r.qrSecret && r.adminPassword && r.stage === "test", JSON.stringify(r));
+  check("health：資料庫連得上、schema 第 6 版、有 QR 金鑰和管理密碼", r.ok && r.db && r.schema === 6 && r.qrSecret && r.adminPassword && r.stage === "test", JSON.stringify(r));
   r = await req("GET", "/nothing");
   check("不存在的 API 回 404", r.status === 404);
 
@@ -181,6 +183,28 @@ async function main() {
   r = await req("GET", "/water", undefined, W);
   check("今日主角樹：兩棵都算同一天，累積 1 天", r.ok && r.water.days === 1, JSON.stringify(r.water));
   await req("DELETE", "/me", undefined, W);
+
+  // 減碳任務
+  r = await req("GET", "/carbon");
+  check("減碳任務：沒登入回 401", r.status === 401);
+  r = await req("GET", "/carbon", undefined, A);
+  check("減碳任務：一開始 0 天、今天還沒送", r.ok && r.carbon.days === 0 && r.carbon.todayItems === null && r.carbon.today === taipeiDay(Date.now()), JSON.stringify(r));
+  r = await req("POST", "/carbon", { treeId: "999999", items: ["cup"] }, A);
+  check("減碳任務：還沒認識的樹不能送", r.status === 400 && /先認識/.test(r.error), r.error);
+  r = await req("POST", "/carbon", { treeId: "500001", items: [] }, A);
+  check("減碳任務：一項都沒勾被擋", r.status === 400 && /至少/.test(r.error), r.error);
+  r = await req("POST", "/carbon", { treeId: "500001", items: ["evil", "<x>"] }, A);
+  check("減碳任務：不認得的項目被擋", r.status === 400, r.error);
+  r = await req("POST", "/carbon", { treeId: "../x", items: ["cup"] }, A);
+  check("減碳任務：奇怪的樹編號被擋", r.status === 400);
+  r = await req("POST", "/carbon", { treeId: "500001", items: ["walk", "cup", "cup", "nope"] }, A);
+  check("減碳任務：第一次送出，去重複、照清單順序、不認得的丟掉", r.ok && r.first === true && r.carbon.days === 1 && r.carbon.todayItems.join() === "cup,walk" && r.carbon.todayTree === "500001", JSON.stringify(r));
+  r = await req("POST", "/carbon", { treeId: "507806", items: ["cup", "light", "stairs"] }, A);
+  check("減碳任務：同一天再送＝補勾，還是 1 天、送給的樹不變", r.ok && r.first === false && r.carbon.days === 1 && r.carbon.todayItems.join() === "cup,light,stairs" && r.carbon.todayTree === "500001", JSON.stringify(r));
+  check("減碳任務：資料庫一天只有一張", db.exec("SELECT COUNT(*) FROM carbon")[0].values[0][0] === 1);
+  db.run("INSERT INTO carbon (player_id, day, tree_id, items, created_at, updated_at) VALUES (?, '2000-01-02', '500001', 'bag', '2000-01-02T00:00:00Z', '2000-01-02T00:00:00Z')", [aId]);
+  r = await req("GET", "/carbon", undefined, A);
+  check("減碳任務：累積天數算不同的日子", r.ok && r.carbon.days === 2 && r.carbon.todayItems.length === 3, JSON.stringify(r.carbon));
 
   // 隊伍
   const B = await newPlayer("綠繡眼");
@@ -317,6 +341,7 @@ async function main() {
   r = await req("DELETE", "/me", undefined, A2);
   check("刪除有解鎖紀錄的帳號", r.ok && db.exec("SELECT COUNT(*) FROM unlocks")[0].values[0][0] === 0);
   check("刪除帳號時澆水紀錄也一起刪掉", db.exec("SELECT COUNT(*) FROM waterings")[0].values[0][0] === 0);
+  check("刪除帳號時減碳任務紀錄也一起刪掉", db.exec("SELECT COUNT(*) FROM carbon")[0].values[0][0] === 0);
   for (const t of [C, D, E]) await req("POST", "/teams/leave", {}, t);
   check("最後一個人退出後隊伍解散", db.exec("SELECT COUNT(*) FROM teams")[0].values[0][0] === 0);
 
@@ -425,6 +450,19 @@ async function main() {
 
   r = await req("GET", "/admin/overview", undefined, T);
   check("管理：總覽數字正確", r.ok && r.overview.players === 4 && r.overview.suspended === 1 && r.overview.openReports === 1 && r.stage === "test", JSON.stringify(r.overview));
+  check("管理：減碳任務統計（沒有紀錄時全是 0、8 項都列出）", r.carbon && r.carbon.cards === 0 && r.carbon.items.length === 8 && r.carbon.items.every((i) => i.n === 0), JSON.stringify(r.carbon));
+  {
+    const td = taipeiDay(Date.now()), cdIns = (pid, day, items) => db.run("INSERT INTO carbon (player_id, day, tree_id, items, created_at, updated_at) VALUES (?, ?, '500001', ?, 'x', 'x')", [pid, day, items]);
+    const [p1, p2] = db.exec("SELECT id FROM players ORDER BY id")[0].values.map((v) => v[0]);
+    cdIns(p1, td, "cup,walk"); cdIns(p1, "2000-01-01", "cup"); cdIns(p2, td, "bag,cup,recycle");
+    r = await req("GET", "/admin/overview", undefined, T);
+    const n = Object.fromEntries((r.carbon?.items || []).map((i) => [i.id, i.n]));
+    check("管理：減碳任務統計數字正確", r.carbon.cards === 3 && r.carbon.players === 2 && r.carbon.today === 2 && r.carbon.week === 2 && n.cup === 3 && n.walk === 1 && n.bag === 1 && n.recycle === 1 && n.food === 0, JSON.stringify(r.carbon));
+    db.run("DROP TABLE carbon");
+    r = await req("GET", "/admin/overview", undefined, T);
+    check("管理：資料庫還沒跑 0006 時，總覽照常、減碳統計是 null", r.ok && r.carbon === null, JSON.stringify(r.carbon));
+    db.exec(await (await fetch("../db/migrations/0006_carbon.sql", { cache: "no-store" })).text());
+  }
 
   r = await req("GET", "/admin/reports?status=open", undefined, T);
   check("管理：看得到待處理檢舉（被檢舉的人已刪帳號）", r.ok && r.reports.length === 1 && r.reports[0].target_nickname === null);

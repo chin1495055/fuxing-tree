@@ -11,9 +11,9 @@ export const SHOES = [["none", "一般鞋"], ["boots", "雨靴"]];
 export const HAIRS = [["short", "短髮"], ["long", "長髮"], ["pony", "馬尾"]];
 export const HAIR_COLORS = ["#1f1a18", "#3a2a20", "#6b4430", "#a8723f", "#c9a46a"];
 // 配件分三個位置，可以同時各戴一個（world.js 的 normAvatar 會把舊資料的 acc＝bag／bird 換到背上／肩膀）
-export const BACKS = [["none", "不揹"], ["bag", "背包"]];
-export const HANDS = [["none", "空手"], ["lens", "放大鏡"], ["can", "澆水壺"], ["sprout", "小樹苗"], ["leafbrella", "葉子傘"]];
-export const SHOULDERS = [["none", "沒有"], ["bird", "綠繡眼"]];
+export const BACKS = [["none", "不揹"], ["bag", "背包"], ["tote", "環保購物袋"]];
+export const HANDS = [["none", "空手"], ["lens", "放大鏡"], ["can", "澆水壺"], ["sprout", "小樹苗"], ["leafbrella", "葉子傘"], ["cup", "環保杯"]];
+export const SHOULDERS = [["none", "沒有"], ["bird", "綠繡眼"], ["globe", "小地球"]];
 export const ACC_KEYS = ["back", "acc", "shoulder"];
 export const COLOR_NAMES = { "#7cc8f0": "天空藍上衣", "#9b5de5": "紫色上衣", "#f15bb5": "粉紅上衣", "#ffffff": "白色上衣", "#5c7a3a": "橄欖綠褲子" };
 
@@ -67,6 +67,7 @@ export function levelOf(xp) {
      lv     角色等級到了
      tree   解鎖那棵主角樹（配件跟公仔的特色呼應）；數值＝樹的編號
      water  累積澆水幾天（不用連續）
+     carbon 累積送出減碳任務幾天（不用連續；2026-12-08 加）
    不認得的類型一律當作「還沒解鎖」，舊版程式遇到新類型也不會誤送。
    沒列在這裡的造型一開始就能用（髮型、髮色、膚色永遠不鎖，那是學生的樣子）。
    只在前端鎖，伺服器不檢查（純外觀，作弊也不影響別人）。 */
@@ -74,6 +75,7 @@ export const NEED_TYPES = {
   lv: { name: "角色等級", unit: (n) => `Lv.${n}` },
   tree: { name: "解鎖主角樹", unit: (n) => `#${n}` },
   water: { name: "累積澆水", unit: (n) => `${n} 天` },
+  carbon: { name: "累積減碳任務", unit: (n) => `${n} 天` },
 };
 export const REWARDS = [
   { k: "hat", v: "leaf", need: ["lv", 2] },
@@ -96,6 +98,10 @@ export const REWARDS = [
   { k: "acc", v: "sprout", need: ["water", 20] },
   { k: "acc", v: "leafbrella", need: ["water", 30] },
   { k: "hat", v: "cloud", need: ["water", 60] },
+  // 累積送出減碳任務天數（2026-12-08 使用者定 3／7／15 天）：只送配件，不給經驗值
+  { k: "acc", v: "cup", need: ["carbon", 3] },
+  { k: "back", v: "tote", need: ["carbon", 7] },
+  { k: "shoulder", v: "globe", need: ["carbon", 15] },
 ];
 export const rewardKey = (r) => r.k + r.v;
 export const rewardFor = (k, v, list = REWARDS) => list.find((r) => r.k === k && r.v === v);
@@ -106,12 +112,13 @@ export function rewardName(r) {
   if (s.color) return `${s.name} ${r.v}`;
   return s.list.find(([v]) => v === r.v)?.[1] || r.v;
 }
-/* 這個造型現在能不能用。ctx＝{ lv, waterDays, unlocks }。沒有在 REWARDS 裡的（r 是 undefined）＝一開始就能用。 */
+/* 這個造型現在能不能用。ctx＝{ lv, waterDays, carbonDays, unlocks }。沒有在 REWARDS 裡的（r 是 undefined）＝一開始就能用。 */
 export function rewardOpen(r, ctx) {
   if (!r) return true;
   const [type, n] = r.need || [];
   if (type === "lv") return (ctx.lv || 0) >= n;
   if (type === "water") return (ctx.waterDays || 0) >= n;
+  if (type === "carbon") return (ctx.carbonDays || 0) >= n;
   if (type === "tree") return !!ctx.unlocks?.[n];
   return false;
 }

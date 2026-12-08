@@ -11,8 +11,8 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
    約 2.7 頭身的圓潤小人：頭髮、五官、脖子、手、鞋子都有。正面朝 +z。
    模型單位：腳底 y=0，頭頂約 3.0；地圖上再整體縮成真人大小。
    造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf/rainhat/grad/kapok/crown/cloud）、
-   配件分三個位置，可以同時各戴一個：back＝背上（none/bag）、acc＝手上（none/lens/can/sprout/leafbrella）、shoulder＝肩膀（none/bird）。
-   shoes（none＝一般鞋/boots）。哪些要等級、主角樹或澆水天數才能用，規則在 app.js 的 REWARDS。 */
+   配件分三個位置，可以同時各戴一個：back＝背上（none/bag/tote）、acc＝手上（none/lens/can/sprout/leafbrella/cup）、shoulder＝肩膀（none/bird/globe）。
+   shoes（none＝一般鞋/boots）。哪些要等級、主角樹、澆水或減碳任務天數才能用，規則在 rewards.js 的 REWARDS。 */
 export const AVATAR_DEFAULT = { shirt: "#2f7a4f", pants: "#3b4a6b", skin: "#f1c9a0", hat: "none", hair: "short", hairColor: "#3a2a20", acc: "none", back: "none", shoulder: "none", shoes: "none" };
 /** 補上預設值；舊資料的 acc＝bag／bird（以前配件只能選一個）換到背上／肩膀 */
 export function normAvatar(cfg = {}) {
@@ -206,6 +206,19 @@ export function buildAvatar(shadow = false) {
       part(new THREE.BoxGeometry(0.5, 0.26, 0.08), dark, 0, 1.3, -0.73, accBack);   // 前口袋
       part(S(0.33, 20, 8), m, 0, 1.78, -0.55, accBack).scale.set(1, 0.3, 0.46);      // 圓頂
       [-1, 1].forEach((sd) => part(new THREE.BoxGeometry(0.09, 0.62, 0.05), dark, sd * 0.22, 1.5, 0.46, accBack).rotation.x = -0.12);
+    } else if (kind === "tote") {
+      // 環保購物袋（累積減碳任務 7 天）：帆布袋斜揹在背後，一條長背帶從左肩斜到右腰，袋口冒出蔬菜葉
+      const canvas = mat(0xefe3c4, { roughness: 0.95 }), strap = mat(0x6aa84f), leaf = mat(0x5fae45);
+      const bag = new THREE.Group(); bag.position.set(0.14, 1.3, -0.52); bag.rotation.z = -0.12; accBack.add(bag);
+      part(new THREE.BoxGeometry(0.66, 0.64, 0.2), canvas, 0, 0, 0, bag);
+      // 袋子正面（朝後）印一片綠葉
+      const mark = part(S(0.11, 12, 8), strap, 0, -0.02, -0.105, bag); mark.scale.set(0.75, 1.25, 0.12); mark.rotation.z = 0.5;
+      [[-0.13, 0.36, -0.3], [0.04, 0.4, 0.1], [0.18, 0.35, 0.45]].forEach(([x, y, r]) => {
+        const l = part(S(0.11, 12, 8), leaf, x, y, 0, bag); l.scale.set(0.6, 1.3, 0.35); l.rotation.z = r;
+      });
+      // 背帶：左肩前面斜下來、繞過背後接到袋子
+      const front = part(new THREE.BoxGeometry(0.1, 1.0, 0.05), strap, 0.05, 1.42, 0.47, accBack); front.rotation.z = 0.62;
+      part(new THREE.BoxGeometry(0.1, 0.55, 0.05), strap, -0.2, 1.62, -0.5, accBack).rotation.z = -0.62;
     }
   }
   function buildHand(kind) {
@@ -249,6 +262,15 @@ export function buildAvatar(shadow = false) {
       part(S(0.85, 28, 12), leaf, 0, 0, 0, blade).scale.set(1.05, 0.12, 1.1);
       part(new THREE.CylinderGeometry(0.02, 0.02, 1.9, 6), vein, 0, 0.12, 0, blade).rotation.x = Math.PI / 2; // 葉脈
       part(new THREE.CylinderGeometry(0.03, 0.035, 0.7, 6), stem, 0.33, 0.06, 0, blade).rotation.z = Math.PI / 2; // 葉柄彎過去接葉子
+    } else if (kind === "cup") {
+      // 環保杯（累積減碳任務 3 天）：右手拿著一個綠色隨行杯，杯身一圈木色隔熱套、頂上白色杯蓋
+      const g = new THREE.Group(); g.position.set(0, 0.03, 0.13); g.scale.setScalar(1.1); accHand.add(g);
+      const cupM = mat(0x4fb06a, { roughness: 0.45 }), sleeve = mat(0xc99a62, { roughness: 0.9 }), lid = mat(0xf4f1ea, { roughness: 0.4 });
+      part(new THREE.CylinderGeometry(0.15, 0.12, 0.42, 18), cupM, 0, 0.06, 0, g);
+      part(new THREE.CylinderGeometry(0.152, 0.137, 0.16, 18), sleeve, 0, 0.04, 0, g);
+      part(new THREE.CylinderGeometry(0.165, 0.16, 0.07, 18), lid, 0, 0.3, 0, g);
+      part(new THREE.CylinderGeometry(0.1, 0.13, 0.05, 18), lid, 0, 0.36, 0, g);
+      part(new THREE.BoxGeometry(0.06, 0.03, 0.03), mat(0x3b8a52), 0, 0.395, 0.06, g); // 喝水口
     }
   }
   function buildShoulder(kind) {
@@ -266,6 +288,21 @@ export function buildAvatar(shadow = false) {
       });
       part(new THREE.ConeGeometry(0.025, 0.08, 8), dark, 0, 0.26, 0.24, g).rotation.x = Math.PI / 2;
       part(S(0.07, 10, 8), olive, 0, 0.12, -0.2, g).scale.set(0.8, 0.35, 1.5);
+    } else if (kind === "globe") {
+      // 肩膀上的小地球（累積減碳任務 15 天）：藍色海洋＋綠色陸地的小星球，頭頂冒一株兩片葉的嫩芽，也有笑臉
+      const g = new THREE.Group(); g.position.set(0.6, 2.0, 0.02); accShoulder.add(g);
+      const sea = mat(0x4aa8e8, { roughness: 0.45 }), land = mat(0x6cc24a, { roughness: 0.7 }), dark = new THREE.MeshBasicMaterial({ color: 0x241d1a });
+      part(S(0.2, 24, 18), sea, 0, 0, 0, g);
+      // 陸地：幾塊扁扁的綠色貼在球面上
+      [[0.3, 0.5, 0.09], [-0.9, 0.2, 0.08], [2.2, -0.3, 0.1], [3.6, 0.4, 0.08], [1.2, -0.7, 0.07]].forEach(([a, b, r]) => {
+        const p = new THREE.Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(0.185);
+        const m = part(S(r, 12, 8), land, p.x, p.y, p.z, g);
+        m.quaternion.setFromUnitVectors(Z, p.clone().normalize()); m.scale.set(1.3, 1, 0.45);
+      });
+      [-1, 1].forEach((k) => part(S(0.022, 8, 6), dark, k * 0.065, 0.03, 0.19, g));        // 眼睛
+      const sm = part(new THREE.TorusGeometry(0.04, 0.012, 6, 12, Math.PI), dark, 0, -0.03, 0.19, g); sm.rotation.z = Math.PI;
+      part(new THREE.CylinderGeometry(0.012, 0.015, 0.12, 6), land, 0, 0.25, 0, g);         // 嫩芽
+      [-1, 1].forEach((k) => { const l = part(S(0.05, 10, 8), land, k * 0.05, 0.31, 0, g); l.scale.set(1.2, 0.35, 0.7); l.rotation.z = k * 0.45; });
     }
   }
   let cur = {};

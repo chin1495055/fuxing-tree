@@ -29,6 +29,7 @@ import { ZONES } from "./zones.js";
 import { SHIRTS, PANTS, SKINS, HATS, SHOES, HAIRS, HAIR_COLORS, BACKS, HANDS, SHOULDERS, ACC_KEYS, xpFrom, xpFromWater, LEVELS, levelOf,
   REWARDS, rewardFor, rewardName, rewardOpen as rewardOpenIn, openRewards as openRewardsIn } from "./rewards.js";
 import { isKind as isWxKind } from "./weather.js";
+import { CARBON_TASKS } from "./carbon.js";
 import { BADGE_SHAPES, BADGE_COLORS, BADGE_ICONS, badgeSvg } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
 let clayMod = null;
@@ -120,6 +121,9 @@ const taipeiToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(
 const dailyId = () => water?.bonusTree || dailyFeatured(taipeiToday());
 // 今天能不能澆這棵：今天還沒澆過，而且（是今日主角樹＝不算次數，或還有次數）
 const canWater = (id) => !!water && !!unlocks[id] && !water.todayTrees.includes(id) && (id === dailyId() || waterLeft() > 0);
+// 減碳任務狀態（伺服器給）：today、todayItems 今天勾了哪些（還沒送是 null）、todayTree 今天送給哪棵、days 累積天數。
+// null＝伺服器還沒有減碳任務（資料表還沒建），樹卡就不顯示這個按鈕。
+let carbon = null;
 // 最近一次定位：澆水要「人在樹旁」，用最近 3 分鐘內的定位判斷（位置只留在手機上）
 let lastFix = null;
 const FIX_TTL = 3 * 60e3;
@@ -200,7 +204,7 @@ function treeCard(id) {
       ${f ? `<dt>季節</dt><dd>${esc(f.season)}</dd>` : ""}
       <dt>全校同種</dt><dd>${spCount[t.sp]} 棵</dd>
     </dl>`;
-  const w = u ? waterBlock(id) : "";
+  const w = u ? waterBlock(id) + carbonBlock(id) : "";
   const today = id === dailyId()
     ? `<div class="daily-note">${mi("b-star")}<span><b>今日主角樹</b>${u ? "：今天幫它澆水不算次數" : "：認識它之後，今天幫它澆水不算次數"}</span></div>` : "";
   if (f) return `${today}${head}${w}<p class="desc">${esc(f.desc)}</p>${facts}<p class="look"><b>現場觀察：</b>${esc(f.look)}</p>${how}`;
@@ -216,6 +220,16 @@ function waterBlock(id) {
   else if (nearByFix(treeById[id])) act = `<button class="btn primary water-btn" data-water="${esc(id)}" type="button">${mi("b-drop")} 澆水${bonus ? "（今日主角樹，不算次數）" : water.limit > 1 ? `（今天還有 ${left} 次）` : ""}</button>`;
   else act = `<span class="water-state">站在這棵樹旁邊按定位（準星）後，就能幫它澆水</span>`;
   return `<div class="water-box">${act}<p class="tiny muted">${n ? `你幫這棵樹澆過 ${n} 次水・` : ""}遊戲裡的澆水，不用真的倒水喔</p></div>`;
+}
+// 樹卡片上的減碳任務：已認識的樹才有，不用站在樹旁。一天一張，送出後當天還能補勾
+function carbonBlock(id) {
+  if (!carbon) return "";
+  const sent = carbon.todayItems, toThis = carbon.todayTree === id;
+  const note = sent
+    ? `今天已經送出 ${sent.length} 項${toThis ? "給這棵樹" : `給${esc(short(treeById[carbon.todayTree]?.sp || "另一棵樹"))}`}，還可以補勾`
+    : "勾選今天做到的減碳行動，送給這棵樹";
+  return `<div class="carbon-box"><button class="btn carbon-btn" data-carbon="${esc(id)}" type="button">${mi("b-leaf")} ${sent ? "補勾今天的減碳任務" : "減碳任務"}</button>
+    <p class="tiny muted">${note}</p></div>`;
 }
 // 全校足跡：最近 7 天幾個人來過（只有人數）。同一棵樹 1 分鐘內不重複問伺服器
 const visitCache = new Map();
@@ -240,7 +254,12 @@ function openSheet(id) {
   sheetId = id;
   $("#sheet-body").innerHTML = treeCard(id);
   loadVisits(id);
-  $("#sheet-body").onclick = (e) => { const b = e.target.closest("[data-water]"); if (b) doWater(b.dataset.water); };
+  $("#sheet-body").onclick = (e) => {
+    const b = e.target.closest("[data-water]");
+    if (b) return doWater(b.dataset.water);
+    const c = e.target.closest("[data-carbon]");
+    if (c) openCarbon(c.dataset.carbon);
+  };
   sheet.classList.add("open");
   sheet.setAttribute("aria-hidden", "false");
   sheet.scrollTop = 0;
@@ -583,6 +602,59 @@ async function doWater(id) {
   if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.([20, 40, 20]);
   openSheet(id);
 }
+/* ================= 減碳任務 ================= */
+/* 勾今天做到的減碳行動，「送給大樹」。一天一張；當天再打開＝補勾（已勾的帶進來）。
+   自己勾的沒辦法驗證：不排名、不給經驗值，累積天數只送配件（rewards.js 的 carbon）。 */
+function openCarbon(id) {
+  const t = treeById[id], prev = new Set(carbon?.todayItems || []), again = prev.size > 0;
+  const list = CARBON_TASKS.map(([k, name]) => `
+    <label class="cb-item"><input type="checkbox" name="cb" value="${k}" ${prev.has(k) ? "checked" : ""}><span>${esc(name)}</span></label>`).join("");
+  const { body } = modal(`
+    <h2>${mi("b-leaf")} 今天的減碳任務</h2>
+    <p class="muted">今天做到了哪些？勾起來送給 <b>${esc(short(t.sp))}</b>${again ? "（今天送過了，可以補勾）" : ""}</p>
+    <form class="cb-form" id="cb-form">
+      <div class="cb-items">${list}</div>
+      <p class="cb-err" role="alert" hidden>至少勾一項今天做到的事</p>
+      <p class="tiny muted">誠實勾就好，不比賽、不排名。每天可以送一次，累積幾天會有小禮物。</p>
+      <div class="row-btns"><button class="btn" data-close type="button">等一下</button><button class="btn primary" type="submit">${again ? "更新今天的紀錄" : "送給大樹"}</button></div>
+    </form>`);
+  body.querySelector("#cb-form").onsubmit = (e) => {
+    e.preventDefault();
+    const items = [...e.target.querySelectorAll('input[name="cb"]:checked')].map((x) => x.value);
+    if (!items.length) { body.querySelector(".cb-err").hidden = false; return; }
+    sendCarbon(id, items, e.submitter);
+  };
+}
+let sendingCarbon = false;
+async function sendCarbon(id, items, btn) {
+  if (sendingCarbon) return;
+  sendingCarbon = true;
+  if (btn) btn.disabled = true;
+  const t = treeById[id], rewBefore = openRewards(curLevel(), unlocks);
+  let res;
+  try { res = await api.sendCarbon(id, items); carbon = res.carbon; }
+  catch (err) { toast(err.message, 4000); if (btn) btn.disabled = false; return; }
+  finally { sendingCarbon = false; }
+  const gained = REWARDS.filter((r) => rewardOpen(r) && !rewBefore.has(r.k + r.v));
+  const card = await rewardCard(gained);
+  const toName = short(treeById[carbon.todayTree]?.sp || t.sp);
+  const leaves = reduced ? "" : Array.from({ length: 7 }, (_, i) =>
+    `<i style="--x:${(i - 3) * 20 + (i % 2) * 6}px;--dl:${(i * 0.15) % 0.6}s"></i>`).join("");
+  modal(`
+    <div class="celebrate carbon"><div class="rain leaves" aria-hidden="true">${leaves}</div><div class="pop" aria-hidden="true">${icon(treeById[carbon.todayTree]?.sp || t.sp)}</div></div>
+    <h1>${res.first ? "大樹收到了！" : "已經補勾好了"}</h1>
+    <p style="text-align:center">今天你做到了 <b>${items.length}</b> 件減碳的事，${esc(toName)}謝謝你</p>
+    <p class="muted" style="text-align:center">${mi("b-leaf")} 累積減碳任務 <b>${carbon.days}</b> 天</p>
+    ${card}
+    <p class="tiny muted" style="text-align:center">今天還可以再補勾，明天再來送新的一張</p>
+    <div class="row-btns">${gained.length ? `<button class="btn" data-dress type="button">去換裝</button>` : ""}<button class="btn primary big" data-close type="button">好</button></div>`,
+    (e, close) => { if (e.target.closest("[data-dress]")) { close(); dressUp(gained); } });
+  if (res.first) SFX.water();
+  if (gained.length) SFX.levelUp();
+  refreshAvDot();
+  if (sheetId) openSheet(sheetId);
+}
+
 // 定位後：附近有已認識、今天還沒澆的樹，而且今天還有次數 → 問要不要澆水
 function offerWater(list, acc) {
   if (list.length === 1) {
@@ -767,11 +839,11 @@ function refreshHud() {
 /* 造型清單、經驗值、等級、造型獎勵都在 rewards.js（管理頁也讀同一份） */
 const xpOf = (u = unlocks, w = water) => xpFrom(u, (id) => treeById[id]?.sp) + xpFromWater(w);
 const curLevel = () => levelOf(xpOf()).lv;
-const rwCtx = (lv = curLevel(), u = unlocks) => ({ lv, waterDays: water?.days || 0, unlocks: u });
+const rwCtx = (lv = curLevel(), u = unlocks) => ({ lv, waterDays: water?.days || 0, carbonDays: carbon?.days || 0, unlocks: u });
 const rewardOpen = (r, lv, u) => rewardOpenIn(r, rwCtx(lv, u));
 const openRewards = (lv, u) => openRewardsIn(rwCtx(lv, u));
 // 2026-12-06 使用者決定：不告訴學生哪個造型要怎麼拿，只鼓勵多玩（主角樹也不給暗示）
-const LOCKED_HINT = "還沒解鎖！多認識幾種樹、常常幫樹澆水，就會解鎖更多造型喔";
+const LOCKED_HINT = "還沒解鎖！多認識幾種樹、常常幫樹澆水、做減碳任務，就會解鎖更多造型喔";
 
 /* 新造型提示：記住學生在角色頁看過哪些已解鎖的造型（fuxing.seenRw），沒看過的就是「新的」——
    底部「角色」按鈕亮紅點、角色頁的分頁和那件造型標 NEW。用比對的，所以不管怎麼解鎖
@@ -978,6 +1050,7 @@ function renderMe() {
       <div><dt>認識樹種</dt><dd>${unlockedSpecies().size}</dd></div>
       <div><dt>主角樹</dt><dd>${nFeat}/${FEATURED.length}</dd></div>
       ${water ? `<div><dt>澆水天數</dt><dd>${water.days}</dd></div>` : ""}
+      ${carbon ? `<div><dt>減碳天數</dt><dd>${carbon.days}</dd></div>` : ""}
     </dl>
     <div class="card"><h2>恢復碼</h2>
       <p class="tiny muted">換手機或清除瀏覽器資料時，用這組碼找回你的進度。請抄下來，不要給別人看。</p>
@@ -1332,6 +1405,7 @@ function onboard() {
   if (!player) player = await onboard();
   unlocks = await api.getUnlocks();
   try { water = await api.getWater(); } catch { water = null; } // 伺服器還沒建澆水資料表時，先不顯示澆水
+  try { carbon = await api.getCarbon(); } catch { carbon = null; } // 伺服器還沒跑 0006 時，先不顯示減碳任務
   loadFortunes();   // 不用等：抽籤前拿到就用新的，沒拿到就用手機上存的
   setupWeather();   // 不用等：天氣拿到才慢慢變過去
   world.setAvatar(player.avatar);
@@ -1350,9 +1424,11 @@ function onboard() {
   addEventListener("resize", () => fitPills());   // 轉橫直或視窗變窄
   // 過了午夜回到畫面：紅點再亮、兩個按鈕回到預設展開／收合
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshFortune(); applyPill("daily"); fitPills(); } });
-  // 過了午夜回到畫面：換成新的一天的今日主角樹、澆水次數
+  // 過了午夜回到畫面：換成新的一天的今日主角樹、澆水次數、減碳任務（新的一張）
   document.addEventListener("visibilitychange", async () => {
-    if (document.hidden || !water || water.today === taipeiToday()) return;
+    if (document.hidden) return;
+    if (carbon && carbon.today !== taipeiToday()) { try { carbon = await api.getCarbon(); } catch { /* 下次再試 */ } }
+    if (!water || water.today === taipeiToday()) return;
     try { water = await api.getWater(); } catch { /* 下次再試 */ }
     refreshDaily();
   });

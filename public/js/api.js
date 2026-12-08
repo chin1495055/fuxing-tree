@@ -68,6 +68,11 @@ const realApi = {
   /** 幫一棵已認識的樹澆水，回傳新的澆水狀態 */
   async water(treeId) { return (await call("POST", "/water", { treeId })).water; },
 
+  /** 減碳任務狀態 {today, todayItems, todayTree, days} */
+  async getCarbon() { return (await call("GET", "/carbon")).carbon; },
+  /** 把今天勾的減碳行動送給一棵已認識的樹（當天再送＝補勾），回傳 {first, carbon} */
+  async sendCarbon(treeId, items) { const d = await call("POST", "/carbon", { treeId, items }); return { first: d.first, carbon: d.carbon }; },
+
   async createTeam(name) { return (await call("POST", "/teams", { name })).team; },
   async joinTeam(code) { return (await call("POST", "/teams/join", { code })).team; },
   async getMyTeam() { return (await call("GET", "/teams/mine")).team; },

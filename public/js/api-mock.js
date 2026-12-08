@@ -7,6 +7,7 @@ import { dailyFeatured } from "./daily.js";
 import { puzzleOf, ZONES } from "./zones.js";
 import { BADGE_DEFAULT, cleanBadge } from "./badge.js";
 import { FORTUNES } from "./fortune.js";
+import { cleanCarbonItems } from "./carbon.js";
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const rid = (n = 12) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join("");
@@ -93,6 +94,14 @@ function waterStatus() {
   return { today, limit: WATER_PER_DAY, todayTrees, used, bonusTree, days: days.size, counts };
 }
 
+// ---- 減碳任務（本機版）：跟正式 API 一樣，一人一天一張、當天可以補勾 ----
+function carbonStatus() {
+  const today = taipeiDay(Date.now());
+  const list = store.get("carbon", []); // [{ day, treeId, items }]
+  const t = list.find((c) => c.day === today);
+  return { today, todayItems: t ? t.items : null, todayTree: t ? t.treeId : null, days: list.length };
+}
+
 function me() { return store.get("player"); }
 function requireMe() { return me() || fail("還沒有建立角色"); }
 
@@ -115,6 +124,7 @@ export const api = {
     store.set("player", player);
     store.set("unlocks", {});
     store.set("waterings", []);
+    store.set("carbon", []);
     return player;
   },
 
@@ -160,6 +170,21 @@ export const api = {
     if (treeId !== s.bonusTree && s.used >= s.limit) fail(s.limit > 1 ? `今天的 ${s.limit} 次澆水都用完了，明天再來` : "今天已經澆過水了，明天再來");
     store.set("waterings", [...store.get("waterings", []), { treeId, day: s.today }]);
     return waterStatus();
+  },
+
+  async getCarbon() { return carbonStatus(); },
+
+  async sendCarbon(treeId, items) {
+    await delay();
+    requireMe();
+    const clean = cleanCarbonItems(items);
+    if (!clean) fail("至少要勾一項今天做到的事");
+    if (!store.get("unlocks", {})[treeId]) fail("要先認識這棵樹，才能把減碳行動送給它");
+    const today = taipeiDay(Date.now()), list = store.get("carbon", []);
+    const t = list.find((c) => c.day === today);
+    if (t) t.items = clean; else list.push({ day: today, treeId, items: clean });
+    store.set("carbon", list);
+    return { first: !t, carbon: carbonStatus() };
   },
 
   async createTeam(name) {
