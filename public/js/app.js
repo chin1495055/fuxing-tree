@@ -26,7 +26,7 @@ import { SFX, isMuted, setMuted } from "./sfx.js";
 import { dailyFeatured } from "./daily.js";
 import { drawFortune, GRADES, FORTUNES } from "./fortune.js";
 import { ZONES } from "./zones.js";
-import { SHIRTS, PANTS, SKINS, HATS, SHOES, HAIRS, HAIR_COLORS, BACKS, HANDS, SHOULDERS, ACC_KEYS, xpFrom, LEVELS, levelOf,
+import { SHIRTS, PANTS, SKINS, HATS, SHOES, HAIRS, HAIR_COLORS, BACKS, HANDS, SHOULDERS, ACC_KEYS, xpFrom, xpFromWater, LEVELS, levelOf,
   REWARDS, rewardFor, rewardName, rewardOpen as rewardOpenIn, openRewards as openRewardsIn } from "./rewards.js";
 import { isKind as isWxKind } from "./weather.js";
 import { BADGE_SHAPES, BADGE_COLORS, BADGE_ICONS, badgeSvg } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
@@ -553,10 +553,11 @@ async function doWater(id) {
   if (watering) return;
   watering = true;
   const t = treeById[id];
-  const rewBefore = openRewards(curLevel(), unlocks);
+  const lvBefore = levelOf(xpOf()), rewBefore = openRewards(lvBefore.lv, unlocks);
   try { water = await api.water(id); visitCache.delete(id); }
   catch (err) { toast(err.message, 4000); try { water = await api.getWater(); } catch { /* 保留舊狀態 */ } openSheet(id); return; }
   finally { watering = false; }
+  const lvNow = levelOf(xpOf()), xpGain = lvNow.xp - lvBefore.xp, lvUp = lvNow.lv > lvBefore.lv;
   const gained = REWARDS.filter((r) => rewardOpen(r) && !rewBefore.has(r.k + r.v));
   const left = waterLeft();
   const card = await rewardCard(gained);
@@ -568,13 +569,15 @@ async function doWater(id) {
     <h1>澆水成功！</h1>
     <p style="text-align:center">你幫 <b>${esc(short(t.sp))}</b> 澆了水，它看起來很開心</p>
     <p class="muted" style="text-align:center">${mi("b-drop")} 累積澆水 <b>${water.days}</b> 天</p>
+    ${xpGain > 0 ? `<p class="xp-gain"><span><b>+${xpGain} 經驗值</b></span><span class="tiny muted">${lvNow.next ? `再 ${lvNow.next} 升到 Lv.${lvNow.lv + 1}` : "已經是最高等級"}</span></p>` : ""}
+    ${lvUp ? `<div class="reward-card">升級了！<b>Lv.${lvNow.lv}「${esc(lvNow.name)}」</b></div>` : ""}
     ${card}
     ${id === water.bonusTree ? `<div class="reward-card">${mi("b-star")} 今日主角樹加碼：這次不算今天的澆水次數</div>` : ""}
     <p class="tiny muted" style="text-align:center">${left ? `今天還可以再澆 ${left} 棵` : "今天的澆水完成了，明天再來"}・遊戲裡的澆水，不用真的倒水喔</p>
     <div class="row-btns">${gained.length ? `<button class="btn" data-dress type="button">去換裝</button>` : ""}<button class="btn primary big" data-close type="button">好</button></div>`,
     (e, close) => { if (e.target.closest("[data-dress]")) { close(); dressUp(gained); } });
   SFX.water();
-  if (gained.length) SFX.levelUp();
+  if (lvUp || gained.length) SFX.levelUp();
   refreshDaily();
   refreshAvDot();
   if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.([20, 40, 20]);
@@ -695,7 +698,7 @@ function onView({ yaw }) {
 async function handleRoute() {
   const m = location.hash.match(/^#\/tree\/(\d+)(?:\?k=([A-Za-z0-9]+))?/);
   if (!m || !player) return;
-  history.replaceState(null, "", location.pathname + location.search);
+  history.replaceState(history.state, "", location.pathname + location.search);
   const [, id, key] = m;
   const t = treeById[id];
   if (!t) return toast("找不到這棵樹");
@@ -714,9 +717,18 @@ addEventListener("hashchange", handleRoute);
 // 網址加 ?weather=sunny|cloudy|overcast|rain|storm 可以直接看某種天氣（測試用，本機和測試站都可以）。
 let weather = null, weatherAt = 0;
 const WX_CACHE_MS = 3 * 3600e3;
+// 2026-12-08 使用者要：網址列也帶現在的天氣（?weather=overcast），老師一看就知道地圖是哪種天氣。
+// 這個是程式自己寫上去的（history.state.wxAuto 記著），重新整理時不會被當成「指定天氣」而卡住；
+// 自己在網址打 ?weather=rain 才是指定（新開的網址沒有 wxAuto）。
 function wxOverride() {
   const k = new URLSearchParams(location.search).get("weather");
-  return isWxKind(k) ? k : null;
+  return isWxKind(k) && history.state?.wxAuto !== k ? k : null;
+}
+function showWxInUrl(kind) {
+  const u = new URL(location.href);
+  if (u.searchParams.get("weather") === kind && history.state?.wxAuto === kind) return;
+  u.searchParams.set("weather", kind);
+  history.replaceState({ ...(history.state || {}), wxAuto: kind }, "", u.pathname + u.search + u.hash);
 }
 // 用了真的氣象資料時，地圖出處多寫一句「天氣：中央氣象署」
 const showWxCredit = () => { $("#attr-wx").hidden = !(weather && !wxOverride()); };
@@ -735,6 +747,7 @@ async function loadWeather(first = false) {
   if (w && isWxKind(w.kind)) { weather = { ...w, savedAt: Date.now() }; if (!force) store.set("weather", weather); }
   else if (weather && Date.now() - (weather.savedAt || 0) > WX_CACHE_MS) weather = null; // 太舊了：回到晴天
   world.setWeather(weather?.kind || "sunny", !shown);
+  if (!force) showWxInUrl(weather?.kind || "sunny");
   showWxCredit();
 }
 function setupWeather() {
@@ -751,7 +764,7 @@ function refreshHud() {
 
 /* ================= 角色 ================= */
 /* 造型清單、經驗值、等級、造型獎勵都在 rewards.js（管理頁也讀同一份） */
-const xpOf = (u = unlocks) => xpFrom(u, (id) => treeById[id]?.sp);
+const xpOf = (u = unlocks, w = water) => xpFrom(u, (id) => treeById[id]?.sp) + xpFromWater(w);
 const curLevel = () => levelOf(xpOf()).lv;
 const rwCtx = (lv = curLevel(), u = unlocks) => ({ lv, waterDays: water?.days || 0, unlocks: u });
 const rewardOpen = (r, lv, u) => rewardOpenIn(r, rwCtx(lv, u));

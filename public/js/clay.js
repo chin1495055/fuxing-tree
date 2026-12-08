@@ -356,11 +356,23 @@ function makeStage(r) {
 
 
 const SKIN = 0xffcfae;
+/* ---------- 身體比例（2026-12-08 使用者要「更擬人、不要底座」） ----------
+   原稿的身體很短（頭和身體一樣高）。這裡把脖子以下往上拉長 KY 倍、加寬 KW 倍，頭大小不變，
+   看起來就是頭小一點、手腳長一點的娃娃。原稿寫的高度（0.45～1.72）一律經過 Y() 換算。 */
+const KY = 1.38, KW = 1.1;
+const Y = (y) => TOP + (y - TOP) * KY;
+const sc = (P) => P.map(([r, y]) => [r * KW, Y(y)]);
 /* ---------- 身體輪廓（從下往上、最後收到中心，面才會朝外） ---------- */
-const TUNIC = [[0.001, 0.84], [0.33, 0.84], [0.36, 0.98], [0.33, 1.28], [0.27, 1.52], [0.16, 1.7], [0.001, 1.72]];
-const DRESS = [[0.001, 0.66], [0.56, 0.66], [0.5, 0.82], [0.38, 1.08], [0.3, 1.38], [0.26, 1.56], [0.15, 1.7], [0.001, 1.72]];
-const ROBE = [[0.001, 0.47], [0.44, 0.47], [0.42, 0.62], [0.36, 1.0], [0.31, 1.35], [0.26, 1.56], [0.15, 1.7], [0.001, 1.72]];
-const BOTTLE = [[0.001, 0.66], [0.4, 0.66], [0.48, 0.9], [0.49, 1.1], [0.38, 1.36], [0.24, 1.58], [0.14, 1.7], [0.001, 1.72]];
+const TUNIC = sc([[0.001, 0.84], [0.33, 0.84], [0.36, 0.98], [0.33, 1.28], [0.27, 1.52], [0.16, 1.7], [0.001, 1.72]]);
+const DRESS = sc([[0.001, 0.66], [0.56, 0.66], [0.5, 0.82], [0.38, 1.08], [0.3, 1.38], [0.26, 1.56], [0.15, 1.7], [0.001, 1.72]]);
+const ROBE = sc([[0.001, 0.47], [0.44, 0.47], [0.42, 0.62], [0.36, 1.0], [0.31, 1.35], [0.26, 1.56], [0.15, 1.7], [0.001, 1.72]]);
+const BOTTLE = sc([[0.001, 0.66], [0.4, 0.66], [0.48, 0.9], [0.49, 1.1], [0.38, 1.36], [0.24, 1.58], [0.14, 1.7], [0.001, 1.72]]);
+// 沒有底座：地上只留一片淡淡的影子
+function groundShadow(g) {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(1.3, 40), new THREE.ShadowMaterial({ opacity: 0.22 }));
+  m.rotation.x = -Math.PI / 2; m.position.y = TOP; m.receiveShadow = true;
+  g.add(m);
+}
 function profR(prof, y) {
   for (let i = 1; i < prof.length; i++) {
     const [r0, y0] = prof[i - 1], [r1, y1] = prof[i];
@@ -372,25 +384,32 @@ function profR(prof, y) {
 /* ---------- 共用身體 ---------- */
 function arm(g, k, spread, fwd, sleeve, skin) {
   const piv = new THREE.Group();
-  piv.position.set(k * 0.27, 1.6, 0);
+  piv.position.set(k * 0.3, Y(1.6), 0);
   piv.rotation.set(-fwd, 0, k * spread);
   g.add(piv);
-  tubeYarn(0.07, 0.092, 0.46, sleeve, piv).position.y = -0.23;
-  ball(0.1, skin, 0, -0.5, 0, piv);
-  const a = new THREE.Object3D(); a.position.set(0, -0.56, 0); piv.add(a);
+  tubeYarn(0.075, 0.1, 0.6, sleeve, piv).position.y = -0.3;
+  ball(0.115, skin, 0, -0.66, 0, piv, [1, 1.1, 0.85]);          // 手掌
+  ball(0.05, skin, -k * 0.075, -0.62, 0.06, piv);               // 大拇指
+  const a = new THREE.Object3D(); a.position.set(0, -0.72, 0); piv.add(a);
   return a;
 }
 function figure(o) {
   const g = new THREE.Group(), skin = o.skin ?? SKIN;
-  base(g, o.grass ?? 0x86c65f);
+  groundShadow(g);
+  const legTop = Y(0.93), legH = legTop - (TOP + 0.08);
   [-1, 1].forEach((k) => {
-    tubeYarn(0.1, 0.11, 0.44, o.legs, g).position.set(k * 0.15, TOP + 0.28, 0);
-    ball(0.15, o.shoes, k * 0.16, TOP + 0.09, o.feetZ ?? 0.06, g, [1, 0.62, 1.35]);
+    tubeYarn(0.105, 0.12, legH, o.legs, g).position.set(k * 0.16, TOP + 0.08 + legH / 2, 0);
+    ball(0.16, o.shoes, k * 0.17, TOP + 0.09, (o.feetZ ?? 0.04) + 0.05, g, [1, 0.6, 1.45]);
   });
-  for (const [prof, col, sc] of o.bodies) latheYarn(prof, col, g, sc ? { scallop: 0.06, lobes: 11 } : {});
-  const R = 0.68, head = V(0, 2.3, 0);
+  for (const [prof, col, scal] of o.bodies) latheYarn(prof, col, g, scal ? { scallop: 0.06, lobes: 11 } : {});
+  const R = 0.68, head = V(0, Y(1.72) + R * 0.84, 0);
   ball(R, skin, head.x, head.y, head.z, g);
   yarnFace(g, head, R, V(0, -0.1, 1), 1.3, { ...o.F, color: skin });
+  // 耳朵、鼻子：比較像人
+  const skinD = new THREE.Color(skin).multiplyScalar(0.9).getHex();
+  [-1, 1].forEach((k) => ball(0.13, skin, head.x + k * R * 0.96, head.y - 0.08, head.z + 0.03, g, [0.5, 1, 0.8]));
+  const nose = head.clone().addScaledVector(V(0, -0.13, 1).normalize(), R + 0.01);
+  ball(0.055, skinD, nose.x, nose.y, nose.z, g, [1.1, 0.9, 0.8]);
   const hands = [-1, 1].map((k, i) => arm(g, k, ...(o.arms?.[i] ?? [0.3, 0.1]), o.sleeve, skin));
   g.updateMatrixWorld(true);
   const hp = hands.map((a) => a.getWorldPosition(V(0, 0, 0)));
@@ -461,7 +480,7 @@ function spike(parent, at, dir, len, rad, col) {
 function thorns(g, prof, n, col, y0, y1, seed) {
   const r = rng(seed), mat = feltMat(col), geo = new THREE.ConeGeometry(0.035, 0.1, 8);
   for (let i = 0; i < n; i++) {
-    const y = y0 + r() * (y1 - y0), a = r() * Math.PI * 2, rr = profR(prof, y);
+    const y = Y(y0 + r() * (y1 - y0)), a = r() * Math.PI * 2, rr = profR(prof, y);   // y0、y1 是原稿高度
     const d = V(Math.sin(a), 0.15, Math.cos(a)).normalize();
     const t = shadowy(new THREE.Mesh(geo, mat));
     t.quaternion.setFromUnitVectors(V(0, 1, 0), d);
@@ -518,15 +537,10 @@ const FIGS = [
       const { g, head, R, hp } = f;
       const hair = hairCap(g, head, R, [0xec6f98, 0xf386a9, 0xe05e8a, 0xf59bb7], { minY: -0.3 });
       hair.filter((h, i) => h.d.y > 0.2 && h.d.z > -0.3 && i % 2 === 0).forEach(({ p, d }) => flower5(g, p.clone().addScaledVector(d, 0.2), d, 0.11, 0xfbc6d8, 0xffe08a));
-      [-1, 1].forEach((k) => bell(g, head.clone().add(V(k * 0.6, -0.12, 0.12)), 1.2));
+      [-1, 1].forEach((k) => bell(g, head.clone().add(V(k * 0.66, -0.22, 0.06)), 1.2));
       const bird = makeBird();
       bird.position.copy(hp[0]).add(V(0, 0.2, 0)); bird.rotation.y = 0.5; bird.scale.setScalar(0.9);
       g.add(bird);
-      const petal = feltMat(0xf07ba0);
-      [[0.75, 0.45], [-0.6, 0.75], [0.95, -0.3], [-0.9, -0.4], [0.3, 0.95], [-0.2, -0.85], [0.55, -0.8], [-0.95, 0.25]].forEach(([x, z], i) => {
-        const p = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.016, 5), petal));
-        p.position.set(x, TOP + 0.012, z); p.rotation.y = i * 1.3; p.scale.set(1, 1, 0.7); g.add(p);
-      });
       return g;
     },
   },
@@ -552,8 +566,6 @@ const FIGS = [
       const mid = hp[0].clone().add(hp[1]).multiplyScalar(0.5).add(V(0, 0.2, 0.12));
       const drop = latheYarn([[0.001, -0.13], [0.09, -0.11], [0.13, -0.03], [0.11, 0.06], [0.06, 0.15], [0.001, 0.24]], 0x2f8fd8, g);
       drop.position.copy(mid); drop.scale.setScalar(1.3);
-      const pond = shadowy(new THREE.Mesh(new THREE.CircleGeometry(0.34, 32), feltMat(0x6cb8e0)));
-      pond.rotation.x = -Math.PI / 2; pond.scale.set(1.2, 0.8, 1); pond.position.set(0.78, TOP + 0.012, 0.42); g.add(pond);
       return g;
     },
   },
@@ -564,8 +576,8 @@ const FIGS = [
       const f = figure({ F: FACES.longan, skin: 0xf5bf94, legs: 0x6d5038, shoes: 0x4a3424, bodies: [[TUNIC, 0x6a9a48]], sleeve: 0x6a9a48, arms: [[0.12, 0.95], [0.12, 0.95]] });
       const { g, head, R, hp } = f;
       hairCap(g, head, R, [0x3f6e32, 0x4d7d3a, 0x5a8a40], { minY: 0.0 });
-      const apron = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.355, 0.385, 0.55, 24, 1, true, -0.85, 1.7), feltMat(0xd9b27c)));
-      apron.material.side = THREE.DoubleSide; apron.position.y = 1.1; g.add(apron);
+      const apron = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.355 * KW, 0.385 * KW, 0.55 * KY, 24, 1, true, -0.85, 1.7), feltMat(0xd9b27c)));
+      apron.material.side = THREE.DoubleSide; apron.position.y = Y(1.1); g.add(apron);
       const mid = hp[0].clone().add(hp[1]).multiplyScalar(0.5).add(V(0, 0.18, 0.06));
       strand([mid.clone().add(V(0, 0.18, 0)), mid.clone().add(V(0.03, 0.08, 0)), mid], 0.016, 0x5a4a2a, g);
       leaf(g, mid.clone().add(V(0, 0.16, 0)), V(0.8, 0.5, 0.2), 0.14, 0.06, 0x4d7d3a);
@@ -606,7 +618,7 @@ const FIGS = [
           [-1, 1].forEach((j) => leaf(g, p, side.clone().multiplyScalar(j).addScaledVector(d, 0.6), 0.05 * (1.1 - t * 0.5), 0.02, 0x6fb552));
         }
       });
-      scarf(g, 1.68, 0.22, 0xe0402a);
+      scarf(g, Y(1.68), 0.24, 0xe0402a);
       const pod = tubeYarn(0.06, 0.05, 1.0, 0x5a3a24, g);
       pod.scale.set(1.4, 1, 0.45); pod.position.copy(hp[1]).add(V(0.05, 0.38, 0)); pod.rotation.z = -0.15;
       return g;
@@ -622,11 +634,11 @@ const FIGS = [
       const top = head.clone().add(V(0, R * 0.96, 0));
       strand([top.clone().add(V(0, -0.05, 0)), top.clone().add(V(0.02, 0.08, 0)), top.clone().add(V(-0.02, 0.16, 0))], 0.025, 0x5a7a2a, g);
       [0, 2.09, 4.19].forEach((a) => leaf(g, top.clone().add(V(0, 0.12, 0)), V(Math.sin(a + 0.5), 0.75, Math.cos(a + 0.5)), 0.34, 0.17, 0x4c8f4a));
-      const sash = 1.12, sr = profR(ROBE, sash);
+      const sash = Y(1.12), sr = profR(ROBE, sash);
       scarf(g, sash, sr + 0.01, 0x5c9a4a);
       for (let i = 0; i < 14; i++) {
         const a = (i / 14) * Math.PI * 2;
-        ball(0.04, 0x7a4a2e, Math.sin(a) * 0.23, 1.66 - 0.12 * Math.max(0, Math.cos(a)) ** 2, Math.cos(a) * 0.23 + 0.04 * Math.max(0, Math.cos(a)), g);
+        ball(0.04, 0x7a4a2e, Math.sin(a) * 0.25, Y(1.66) - 0.14 * Math.max(0, Math.cos(a)) ** 2, Math.cos(a) * 0.25 + 0.04 * Math.max(0, Math.cos(a)), g);
       }
       const mid = hp[0].clone().add(hp[1]).multiplyScalar(0.5).add(V(0, -0.02, 0.06));
       const pot = latheYarn([[0.001, 0], [0.09, 0], [0.12, 0.15], [0.14, 0.17], [0.13, 0.2], [0.001, 0.19]], 0xc0703f, g, { fuzz: false });
@@ -666,9 +678,9 @@ const FIGS = [
     key: "goldenrain", name: "臺灣欒樹", age: "中", trait: "好奇、愛變化",
     feats: [["頭髮", "黃色頭髮上一簇簇小黃花（秋天開花）"], ["髮飾", "垂著粉紅、紅色、褐色的三瓣小燈籠：蒴果會從紅轉褐"], ["衣服", "三層蛋糕裙：黃、粉紅、褐，一棵樹有好幾種顏色，又叫「四色樹」"], ["手上", "提著一個蒴果燈籠，一邊眉毛挑高、好奇地看"]],
     build() {
-      const T1 = [[0.001, 1.3], [0.36, 1.3], [0.33, 1.42], [0.28, 1.55], [0.16, 1.7], [0.001, 1.72]];
-      const T2 = [[0.001, 1.0], [0.47, 1.0], [0.42, 1.12], [0.36, 1.32], [0.001, 1.33]];
-      const T3 = [[0.001, 0.66], [0.57, 0.66], [0.52, 0.78], [0.45, 1.02], [0.001, 1.03]];
+      const T1 = sc([[0.001, 1.3], [0.36, 1.3], [0.33, 1.42], [0.28, 1.55], [0.16, 1.7], [0.001, 1.72]]);
+      const T2 = sc([[0.001, 1.0], [0.47, 1.0], [0.42, 1.12], [0.36, 1.32], [0.001, 1.33]]);
+      const T3 = sc([[0.001, 0.66], [0.57, 0.66], [0.52, 0.78], [0.45, 1.02], [0.001, 1.03]]);
       const f = figure({ F: FACES.goldenrain, legs: 0x6b4a32, shoes: 0xb8603a, bodies: [[T1, 0xe8c840], [T2, 0xe8806a, true], [T3, 0xb08458, true]], sleeve: 0xe8c840, arms: [[0.55, 0.75], [0.35, 0.1]] });
       const { g, head, R, hp } = f;
       const hair = hairCap(g, head, R, [0xf5d63a, 0xf0c92a, 0xffe25a], { minY: -0.12 });
@@ -712,7 +724,7 @@ const FIGS = [
       const { g, head, R, hp } = f;
       hairCap(g, head, R, [0x5f9a4c, 0x6fae58, 0x4e8a3e], { minY: 0.05 });
       [-1, 1].forEach((k) => { ball(0.17, 0xc9c2b6, head.x + k * 0.6, head.y + 0.02, head.z - 0.05, g); ball(0.14, 0xb9b2a6, head.x + k * 0.52, head.y - 0.15, head.z - 0.2, g); });
-      scarf(g, 1.66, 0.2, 0xf2e8d2);
+      scarf(g, Y(1.66), 0.22, 0xf2e8d2);
       const book = new THREE.Group(), cover = feltMat(0x8a3a2a), page = feltMat(0xf8f0dc);
       [-1, 1].forEach((k) => {
         const half = new THREE.Group();
@@ -768,11 +780,11 @@ const NAME_TO_SP = { "茄冬": "茄冬/重陽木" };
 const MODELS = Object.fromEntries(FIGS.map((f) => [NAME_TO_SP[f.name] ?? f.name, f.build]));
 export const hasClay = (sp) => !!MODELS[sp];
 export const CLAY_SPECIES = Object.keys(MODELS);
-// 擬人公仔比樹樣高（有帽子、樹冠帽），鏡頭往後退一點、看高一點
+// 擬人公仔比樹樣高（身體拉長、有帽子、樹冠帽），鏡頭往後退一點、看高一點
 function stage(r) {
   const s = makeStage(r);
-  s.camera.position.set(0, 2.4, 7.2);
-  s.camera.lookAt(0, 2.08, 0);
+  s.camera.position.set(0, 2.55, 8.3);
+  s.camera.lookAt(0, 2.2, 0);
   return s;
 }
 

@@ -2,7 +2,7 @@
 // 登入狀態存在 sessionStorage：關掉分頁就登出；伺服器端 12 小時後也會失效。
 
 import { GRADES, LIMITS, cleanFortune } from "../js/fortune.js";
-import { SLOTS, LEVELS, XP_NEW, XP_MORE, REWARDS, NEED_TYPES, rewardName, rewardFor } from "../js/rewards.js";
+import { SLOTS, LEVELS, XP_NEW, XP_MORE, XP_WATER, REWARDS, NEED_TYPES, rewardName, rewardFor } from "../js/rewards.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -510,7 +510,7 @@ views.rewards = async (view) => {
   view.innerHTML = `
     <p class="tiny muted" style="margin:12px 0">學生看不到下面的條件，只會看到上鎖的造型和「多玩就會解鎖更多」。目前這頁只能看；要改送的東西請找開發者改 <code>public/js/rewards.js</code>。</p>
     <h3>角色等級</h3>
-    <p class="tiny muted">經驗值：每解鎖一棵樹，第一次認識的樹種 +${XP_NEW}，同一種樹再找到別棵 +${XP_MORE}。全校樹都解鎖約 1313，停在 Lv.12；Lv.13 以後留給之後的活動。</p>
+    <p class="tiny muted">經驗值：每解鎖一棵樹，第一次認識的樹種 +${XP_NEW}，同一種樹再找到別棵 +${XP_MORE}；每澆一次水 +${XP_WATER}。全校樹都解鎖約 1313（Lv.12），再加上澆水就能往 Lv.13 以後升。</p>
     <table class="tbl"><thead><tr><th>等級</th><th>名稱</th><th class="num">累計經驗值</th><th>送的造型</th></tr></thead><tbody>${lvRows}</tbody></table>
     <h3>解鎖主角樹</h3>
     <table class="tbl"><thead><tr><th>主角樹</th><th>送的造型</th></tr></thead><tbody>${treeRows || `<tr><td colspan="2" class="tiny muted">沒有</td></tr>`}</tbody></table>

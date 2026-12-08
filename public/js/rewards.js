@@ -47,6 +47,10 @@ export function xpFrom(unlocks, spOf) {
   }
   return xp;
 }
+/* 澆水經驗值（2026-12-08 使用者改）：每澆一次水給最低的那一級經驗值（＝同種別棵的 XP_MORE）。
+   從澆水紀錄的 counts（每棵樹澆過幾天）加總來算，跟解鎖一樣不存伺服器、不改資料庫。 */
+export const XP_WATER = XP_MORE;
+export const xpFromWater = (water) => Object.values(water?.counts || {}).reduce((a, n) => a + (Number(n) || 0), 0) * XP_WATER;
 // 15 級：[名稱, 需要多少經驗值]（2026-12-07 B 方案）。前 10 級門檻不變；樹全部解鎖（1313）約停在 Lv.12，
 // Lv.13～15 留給之後的活動／任務經驗值。要再加等級就接在後面，不影響已經在玩的學生。
 // Lv.11 以後先不送造型（REWARDS 沒有 lv>10 的項目）。
