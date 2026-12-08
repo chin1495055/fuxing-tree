@@ -5,7 +5,7 @@ import { checkName } from "./moderation.js";
 import { createNav } from "./path.js";
 import { readPosition, canUnlock, MAX_ACC } from "./geo.js";
 import { treeArt } from "./tree-art.js";
-// 主角樹的黏土公仔：圖鑑小圖是預先算好的圖片檔（img/clay/），可以轉的 3D 公仔等點進視窗才載入 clay.js。
+// 主角樹的棉線擬人公仔（檔名沿用 clay）：圖鑑小圖是預先算好的圖片檔（img/clay/），可以轉的 3D 公仔等點進視窗才載入 clay.js。
 // 檔名要跟 clay.js 的 CLAY_FILES 一致。
 const CLAY_THUMB = {
   "山櫻花": "sakura", "水柳": "willow", "龍眼": "longan", "鳳凰木": "flame", "茄冬/重陽木": "bishopwood",
@@ -927,7 +927,7 @@ function showSpecies(sp) {
   const wateredSp = water ? mine.reduce((s, { t }) => s + (water.counts[t.id] || 0), 0) : 0;
   const clayOn = hasClay(sp);
   const box = modal(`${clayOn
-    ? `<div class="clay-stage"><img class="clay-still" src="img/clay/${CLAY_THUMB[sp]}.webp" alt=""><canvas aria-label="${esc(short(sp))}的黏土公仔，左右拖曳可以轉著看"></canvas><span class="hint">← 拖曳轉轉看 →</span></div>`
+    ? `<div class="clay-stage"><img class="clay-still" src="img/clay/${CLAY_THUMB[sp]}.webp" alt=""><canvas aria-label="${esc(short(sp))}的棉線公仔，左右拖曳可以轉著看"></canvas><span class="hint">← 拖曳轉轉看 →</span></div>`
     : `<div class="logo" aria-hidden="true">${icon(sp)}</div>`}
     <h2>${esc(sp)}</h2>
     <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">${mi("b-star")} 主角樹</span>` : ""}</div>

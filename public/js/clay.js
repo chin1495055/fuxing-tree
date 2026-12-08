@@ -1,620 +1,326 @@
-/* 主角樹的「黏土公仔」：圖鑑裡已認識的主角樹用 3D 黏土風呈現（10 棵主角樹的樹種各一隻）。
+/* 主角樹的「棉線擬人公仔」：圖鑑裡已認識的主角樹用 3D 鉤針娃娃呈現（10 棵主角樹的樹種各一隻）。
+   （檔名沿用 clay.js，app.js 不用改；造型原稿在 美術/棉線擬人公仔試作.html。）
    - 圖鑑格子用的小圖是預先算好的 img/clay/*.webp（產生方式見下方 downloadClayThumbs）。
    - createClayViewer(canvas, sp)：點進樹種視窗後的公仔，手指左右拖曳可以轉著看。
    這個檔只在需要 3D 公仔時才由 app.js 動態載入，不影響開遊戲的速度。
-   黏土感來自：微微不平整的圓滾造型、霧面但帶一點絨光（sheen）的材質、柔和的攝影棚燈光與軟陰影。
-   每棵的小配件取自 data/featured.js 的說明（例如山櫻花的綠繡眼、龍眼的蜜蜂、鳳凰木的畢業帽）。
-   要加新的樹：在 MODELS 加一個 build 函式即可（鍵＝清冊樹種名稱）。 */
+   棉線感來自：程式畫的鉤針短針凹凸貼圖、一排排針目的起伏、絨光材質（sheen）和外罩的半透明細毛。 */
 import * as THREE from "three";
-import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-/* ---------- 共用：黏土材質與造型 ---------- */
-function clay(color, o = {}) {
-  const c = new THREE.Color(color);
-  const m = new THREE.MeshPhysicalMaterial({
-    color: c, roughness: o.rough ?? 0.68, metalness: 0,
-    sheen: 0.7, sheenRoughness: 0.75, sheenColor: c.clone().lerp(new THREE.Color(0xffffff), 0.45),
-    envMapIntensity: 0.35,
-  });
-  if (o.side) m.side = o.side;
-  return m;
-}
-// 手捏的不完美：沿法線用低頻波推一推表面（共用頂點，避免接縫裂開）
-function lumpy(geo, amp = 0.04, freq = 2.2, seed = 1) {
-  geo.deleteAttribute("uv");
-  geo.deleteAttribute("normal");
-  geo = mergeVertices(geo);
-  geo.computeVertexNormals();
-  const p = geo.attributes.position, n = geo.attributes.normal;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const d = amp * (Math.sin(x * freq + seed) * Math.sin(y * freq * 1.3 + seed * 2.1) + 0.6 * Math.sin(z * freq * 1.7 + seed * 0.7) * Math.cos(x * freq * 0.9 - y));
-    p.setXYZ(i, x + n.getX(i) * d, y + n.getY(i) * d, z + n.getZ(i) * d);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const WHITE = new THREE.Color(0xffffff);
+function rng(seed) { let s = seed; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
+
+/* ================= 程式產生的貼圖 ================= */
+// 鉤針短針：每針是兩個短短胖胖的線圈排成小 V，下面橫一條「後半針」的橫槓；
+// 玩偶是一圈一圈螺旋鉤上去的，所以每往上一排就往旁邊偏 1/4 針（4 排剛好偏 1 針，貼圖才接得起來）。
+const S = 256, N = 4;
+function makeStitchTextures() {
+  const c = S / N, h = new Float32Array(S * S), r = rng(7);
+  const jit = Array.from({ length: N * N }, () => [(r() - 0.5) * 0.06, (r() - 0.5) * 0.06, (r() - 0.5) * 0.18]);
+  const blob = (x, y, ru, rv, ang) => {
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const u = (x * ca + y * sa) / ru, v = (-x * sa + y * ca) / rv, d = u * u + v * v;
+    // 一條線是好幾股纖維扭在一起：沿著線圈方向加細紋
+    return d < 1 ? Math.sqrt(1 - d) * (0.82 + 0.18 * Math.cos(u * 6.5 + v * 3)) : 0;
+  };
+  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+    let best = 0;
+    const cy0 = Math.floor(py / c);
+    for (let dy = -1; dy <= 1; dy++) {
+      const cy = cy0 + dy, shift = ((cy % N + N) % N) * 0.25;
+      const cx0 = Math.floor(px / c - shift);
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = cx0 + dx, j = jit[((cy % N + N) % N) * N + ((cx % N + N) % N)];
+        const bx = (cx + 0.5 + shift + j[0]) * c;
+        for (const side of [-1, 1]) {
+          const hh = blob(px - (bx + side * 0.2 * c), py - (cy + 0.4 + j[1]) * c, c * 0.23, c * 0.36, side * 0.62 + j[2]);
+          if (hh > best) best = hh;
+        }
+        const bar = 0.62 * blob(px - bx, py - (cy + 0.9) * c, c * 0.47, c * 0.11, j[2] * 0.3);
+        if (bar > best) best = bar;
+      }
+    }
+    h[py * S + px] = best;
   }
-  geo.computeVertexNormals();
-  return geo;
+  return heightToTextures(h, S, S, 3.2, (hv, i) => 0.32 + 0.68 * Math.pow(hv, 0.65) * (0.93 + 0.07 * ((i * 2654435761) % 997) / 997));
 }
-const blob = (r, amp, seed, seg = 40) => lumpy(new THREE.SphereGeometry(r, seg, Math.round(seg * 0.75)), amp, 2.4 / r, seed);
-function mesh(geo, mat, x = 0, y = 0, z = 0, parent) {
-  const m = new THREE.Mesh(geo, mat);
+// 棉線一股一股斜斜扭著（氣生根、吊環、刺繡）
+function makePlyTextures() {
+  const W = 128, H = 32, h = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = ((x / W) * 4 + (y / H) * 2) % 1;           // 斜紋，左右上下都能接起來
+    h[y * W + x] = Math.pow(Math.sin(t * Math.PI), 0.7) * (0.85 + 0.15 * Math.sin((x / W) * Math.PI * 64));
+  }
+  return heightToTextures(h, W, H, 2.2, (hv) => 0.45 + 0.55 * hv);
+}
+// 高度圖 → 顏色貼圖（凹處暗）＋凹凸（法線）貼圖
+function heightToTextures(h, W, H, k, shade) {
+  const col = document.createElement("canvas"), nor = document.createElement("canvas");
+  col.width = nor.width = W; col.height = nor.height = H;
+  const ci = col.getContext("2d").createImageData(W, H), ni = nor.getContext("2d").createImageData(W, H);
+  const at = (x, y) => h[((y + H) % H) * W + ((x + W) % W)];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, o = i * 4;
+    const g = Math.round(255 * Math.min(1, shade(h[i], i)));
+    ci.data[o] = ci.data[o + 1] = ci.data[o + 2] = g; ci.data[o + 3] = 255;
+    let nx = -(at(x + 1, y) - at(x - 1, y)) * k, ny = (at(x, y + 1) - at(x, y - 1)) * k, nz = 1;
+    const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    ni.data[o] = (nx * 0.5 + 0.5) * 255; ni.data[o + 1] = (ny * 0.5 + 0.5) * 255; ni.data[o + 2] = (nz * 0.5 + 0.5) * 255; ni.data[o + 3] = 255;
+  }
+  col.getContext("2d").putImageData(ci, 0, 0);
+  nor.getContext("2d").putImageData(ni, 0, 0);
+  const tc = new THREE.CanvasTexture(col), tn = new THREE.CanvasTexture(nor);
+  tc.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [tc, tn]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+  return { color: tc, normal: tn };
+}
+// 毛絨層：零星的亮點，當透明度用
+function makeFuzzTexture() {
+  const W = 256, cv = document.createElement("canvas");
+  cv.width = cv.height = W;
+  const g = cv.getContext("2d"), r = rng(3);
+  g.fillStyle = "#000"; g.fillRect(0, 0, W, W);
+  for (let i = 0; i < 2600; i++) {
+    const x = r() * W, y = r() * W, a = r() * Math.PI, l = 2 + r() * 5;
+    g.strokeStyle = `rgba(255,255,255,${0.35 + r() * 0.65})`;
+    g.lineWidth = 0.6 + r() * 0.6;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const TEX = { stitch: makeStitchTextures(), ply: makePlyTextures(), fuzz: makeFuzzTexture() };
+
+/* ================= 材質 ================= */
+let ST = 0.1, FUZZ = true;            // 一針多寬（世界單位）、要不要毛絨層
+function rep(t, u, v) { const c = t.clone(); c.repeat.set(u, v); c.needsUpdate = true; return c; }
+function yarnMat(color, ru, rv, o = {}) {
+  const c = new THREE.Color(color), tex = o.ply ? TEX.ply : TEX.stitch;
+  return new THREE.MeshPhysicalMaterial({
+    color: c, map: rep(tex.color, ru, rv), normalMap: rep(tex.normal, ru, rv),
+    normalScale: new THREE.Vector2(1, 1).multiplyScalar(o.bump ?? 1.3),
+    roughness: 0.93, metalness: 0, sheen: 1, sheenRoughness: 0.5, sheenColor: c.clone().lerp(WHITE, 0.55),
+    envMapIntensity: 0.3, side: o.side ?? THREE.FrontSide,
+  });
+}
+const feltMat = (color) => { const c = new THREE.Color(color); return new THREE.MeshPhysicalMaterial({ color: c, roughness: 1, sheen: 1, sheenRoughness: 0.8, sheenColor: c.clone().lerp(WHITE, 0.6), envMapIntensity: 0.25 }); };
+const eyeMat = () => new THREE.MeshPhysicalMaterial({ color: 0x15110f, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.4 });
+
+/* ================= 造型 ================= */
+function shadowy(m) { m.castShadow = m.receiveShadow = true; return m; }
+// 一排一排針目的起伏：照 uv 的 v 方向，每排中間鼓起、排與排之間凹下
+function rowRidges(geo, rows, amp) {
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const f = (uv.getY(i) * rows) % 1, off = amp * (0.5 - 0.5 * Math.cos(f * Math.PI * 2)) - amp * 0.5;
+    p.setXYZ(i, p.getX(i) + n.getX(i) * off, p.getY(i) + n.getY(i) * off, p.getZ(i) + n.getZ(i) * off);
+  }
+}
+// 毛絨：同一個形狀往外罩三層半透明細毛
+function addFuzz(mesh, color, r) {
+  if (!FUZZ) return mesh;
+  const c = new THREE.Color(color).lerp(WHITE, 0.35);
+  for (let k = 1; k <= 3; k++) {
+    const m = new THREE.Mesh(mesh.geometry, new THREE.MeshStandardMaterial({
+      color: c, roughness: 1, transparent: true, depthWrite: false,
+      alphaMap: rep(TEX.fuzz, Math.max(2, Math.round(r * 9)), Math.max(2, Math.round(r * 6))), opacity: 0.55 / k,
+    }));
+    m.scale.setScalar(1 + (0.0055 * k) / Math.max(0.12, r));
+    mesh.add(m);
+  }
+  return mesh;
+}
+const cols4 = (circ, st = ST) => 4 * Math.max(2, Math.round(circ / st / 4));   // 一圈幾針（4 的倍數才接得起來）
+function ball(r, color, x, y, z, parent, sc) {
+  const st = r < 0.22 ? ST * 0.5 : ST;   // 小零件（小鳥、花蕊）用細一點的線，才不會一顆針就佔一大塊
+  const cols = cols4(2 * Math.PI * r, st), rows = Math.max(4, Math.round((Math.PI * r) / (st * 0.85)));
+  const geo = new THREE.SphereGeometry(r, cols * 2, rows * 3);
+  rowRidges(geo, rows, st * 0.16);
+  const m = shadowy(new THREE.Mesh(geo, yarnMat(color, cols / N, rows / N)));
   m.position.set(x, y, z);
-  m.castShadow = m.receiveShadow = true;
+  if (sc) m.scale.set(...sc);
+  addFuzz(m, color, r);
   parent?.add(m);
   return m;
 }
-// 把小零件「貼」在球面上：c 為球心、r 為半徑、dir 為方向（物件的 +z 會朝外）
+function tubeYarn(r0, r1, h, color, parent, bend = 0) {
+  const cols = cols4(Math.PI * (r0 + r1)), rows = Math.max(3, Math.round(h / (ST * 0.85)));
+  const geo = new THREE.CylinderGeometry(r1, r0, h, cols * 2, rows * 3, true);
+  rowRidges(geo, rows, ST * 0.14);
+  if (bend) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + bend * Math.sin((p.getY(i) + h / 2) * 2.2)); }
+  const m = shadowy(new THREE.Mesh(geo, yarnMat(color, cols / N, rows / N)));
+  addFuzz(m, color, (r0 + r1) / 2);
+  parent?.add(m);
+  return m;
+}
+// 繞著 y 軸轉出來的鉤針圓片（底座、鐘形花）：一圈一圈同心排
+function latheYarn(profile, color, parent, o = {}) {
+  const pts = [];
+  let L = 0;
+  for (let i = 1; i < profile.length; i++) L += Math.hypot(profile[i][0] - profile[i - 1][0], profile[i][1] - profile[i - 1][1]);
+  const rows = Math.max(2, Math.round(L / (ST * 0.85))), steps = rows * 3;
+  // 照長度平均取點，排的寬度才會一致
+  for (let s = 0; s <= steps; s++) {
+    let want = (s / steps) * L, i = 1;
+    for (; i < profile.length; i++) { const d = Math.hypot(profile[i][0] - profile[i - 1][0], profile[i][1] - profile[i - 1][1]); if (want <= d || i === profile.length - 1) { const t = Math.min(1, want / d); pts.push(new THREE.Vector2(profile[i - 1][0] + (profile[i][0] - profile[i - 1][0]) * t, profile[i - 1][1] + (profile[i][1] - profile[i - 1][1]) * t)); break; } want -= d; }
+  }
+  const maxR = Math.max(...profile.map((p) => p[0]));
+  const cols = cols4(2 * Math.PI * maxR);
+  const geo = new THREE.LatheGeometry(pts, cols * 2);
+  geo.computeVertexNormals();
+  rowRidges(geo, rows, ST * 0.14);
+  if (o.scallop) {   // 貝殼針花邊
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), rr = Math.hypot(x, z);
+      if (rr < maxR * 0.86) continue;
+      const a = Math.atan2(z, x), k = 1 + o.scallop * Math.pow(Math.abs(Math.sin(a * o.lobes)), 0.6) * ((rr - maxR * 0.86) / (maxR * 0.14));
+      p.setX(i, x * k); p.setZ(i, z * k);
+    }
+  }
+  const m = shadowy(new THREE.Mesh(geo, yarnMat(color, cols / N, rows / N, { side: o.side })));
+  if (o.fuzz !== false) addFuzz(m, color, maxR * 0.5);
+  parent?.add(m);
+  return m;
+}
+// 一股棉線（氣生根、刺繡、吊環）
+function strand(points, radius, color, parent, closed = false) {
+  const curve = new THREE.CatmullRomCurve3(points, closed);
+  const len = curve.getLength();
+  const geo = new THREE.TubeGeometry(curve, Math.max(8, Math.round(len * 60)), radius, 8, closed);
+  const m = shadowy(new THREE.Mesh(geo, yarnMat(color, Math.max(1, Math.round(len / (radius * 5))), 1, { ply: true, bump: 1.6 })));
+  parent?.add(m);
+  return m;
+}
 function stick(obj, c, r, dir, inset = 0.02) {
   const n = dir.clone().normalize();
   obj.position.copy(c).addScaledVector(n, r - inset);
   obj.lookAt(obj.position.clone().add(n));
   return obj;
 }
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-function rng(seed) {
-  let s = seed;
-  return () => ((s = (s * 16807) % 2147483647) / 2147483647);
-}
-const BLACK = () => clay(0x2a1f1d, { rough: 0.35 });
-
-/* ---------- 表情：黏土小圓眼＋亮點＋腮紅＋微笑 ---------- */
-function clayFace(parent, c, r, dir, s = 1) {
+/* ================= 表情：依樹種的年紀和個性 =================
+   年紀：青＝大眼睛、亮晶晶、腮紅大、沒有眉毛；中＝一般眼睛、深色眉毛；老＝白眉毛、瞇瞇眼或半闔眼、鬍子、眼鏡。
+   個性靠眼睛形狀、眉毛角度和嘴巴來分。造型取自樹的特徵（茄冬是老土地公樹、樟樹早年做樟腦很有學問……）。 */
+const FACES = {
+  sakura:     { name: "山櫻花", age: "青", trait: "活潑、有點害羞", color: 0xec6f98, eyes: "round", eyeS: 1.15, sparkle: true, mouth: "open", blush: 1.3 },
+  willow:     { name: "水柳", age: "青", trait: "溫柔、隨和", color: 0x9cc46a, eyes: "happy", mouth: "smile", blush: 1.1 },
+  longan:     { name: "龍眼", age: "中", trait: "勤勞、熱心", color: 0x6a9a48, eyes: "round", brows: { c: 0x3a2a20, tilt: 0.25 }, mouth: "grin", blush: 0.9 },
+  flame:      { name: "鳳凰木", age: "青", trait: "熱情、愛熱鬧", color: 0xe0402a, eyes: "wink", sparkle: true, mouth: "open", blush: 1.1, blushC: 0xffb38f },
+  bishop:     { name: "茄冬", age: "老", trait: "慈祥、愛照顧人", color: 0x4c8f4a, eyes: "happy", brows: { c: 0xf4f1e8, tilt: -0.6, th: 0.028 }, beard: 0xf4f1e8, mouth: "smile", blush: 0.85 },
+  floss:      { name: "美人樹", age: "青", trait: "自信、愛漂亮", color: 0xf29cc4, eyes: "lash", mouth: "smirk", blush: 1.15, blushC: 0xff6f9c },
+  goldenrain: { name: "臺灣欒樹", age: "中", trait: "好奇、愛變化", color: 0xe8c840, eyes: "curious", brows: { c: 0x5a3a20, tilt: 0.2, only: -1, lift: 0.05 }, mouth: "o", blush: 0.9 },
+  kapok:      { name: "木棉", age: "中", trait: "勇敢、急性子", color: 0xec7a3a, eyes: "round", eyeS: 0.95, brows: { c: 0x3a2a20, tilt: 0.7, th: 0.024 }, mouth: "grin", blush: 0.8, blushC: 0xffb38f },
+  camphor:    { name: "樟樹", age: "中老", trait: "冷靜、博學", color: 0x5f9a4c, eyes: "round", eyeS: 0.8, glasses: true, brows: { c: 0xb9b2a6, tilt: 0, th: 0.016 }, mouth: "flat", blush: 0.6 },
+  banyan:     { name: "榕樹", age: "老", trait: "可靠、慢條斯理", color: 0x3f7a3f, eyes: "sleepy", brows: { c: 0xf4f1e8, tilt: -0.5, th: 0.032 }, mustache: 0xf4f1e8, mouth: "smile", blush: 0.8 },
+};
+const INK = 0x2a1f1d;
+function yarnFace(g, c, r, dir, s, F) {
   const n = dir.clone().normalize();
   const side = new THREE.Vector3().crossVectors(V(0, 1, 0), n).normalize();
-  const realUp = new THREE.Vector3().crossVectors(n, side).normalize();
-  const at = (dx, dy) => n.clone().multiplyScalar(r).addScaledVector(side, dx * s).addScaledVector(realUp, dy * s).normalize();
-  const black = BLACK(), white = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const blush = clay(0xff8fae, { rough: 0.8 });
+  const up = new THREE.Vector3().crossVectors(n, side).normalize();
+  const at = (dx, dy) => n.clone().multiplyScalar(r).addScaledVector(side, dx * s).addScaledVector(up, dy * s).normalize();
+  const P = (dx, dy, lift = 0.012) => c.clone().addScaledVector(at(dx, dy), r + lift);
+  // 刺繡線：fn(t) 給臉上的 [x, y]
+  const embroider = (fn, rad, col = INK, lift) => { const pts = []; for (let i = 0; i <= 12; i++) { const [x, y] = fn(i / 12); pts.push(P(x, y, lift)); } strand(pts, rad * s, col, g); };
+  const em = eyeMat(), EX = 0.21, EY = 0.07, MY = -0.07;
+  const lidMat = feltMat(new THREE.Color(F.color).multiplyScalar(0.82));
+  const roundEye = (k, size = 1) => {
+    const e = shadowy(new THREE.Mesh(new THREE.SphereGeometry(0.07 * s * size, 24, 16), em));
+    e.scale.set(1, 1, 0.6);
+    g.add(stick(e, c, r, at(EX * k, EY), 0));
+    if (F.sparkle) {   // 年輕的眼睛：多一顆白色亮點
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(0.019 * s * size, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      sp.position.copy(P(EX * k - 0.024 * size, EY + 0.028 * size, 0.038 * s * size));
+      g.add(sp);
+    }
+    if (F.eyes === "sleepy") {   // 半闔的眼皮：上半顆蓋一片不織布
+      const lid = shadowy(new THREE.Mesh(new THREE.SphereGeometry(0.078 * s * size, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), lidMat));
+      lid.scale.set(1, 1, 0.66);
+      g.add(stick(lid, c, r, at(EX * k, EY), -0.004));
+      lid.rotateX(0.35);   // 往前蓋下來一點，看起來像瞇著
+      embroider((t) => [EX * k + (t - 0.5) * 0.16 * size, EY - 0.012 - 0.008 * Math.sin(Math.PI * t)], 0.011, INK, 0.048 * s);
+    }
+  };
+  // 彎彎的眼睛：up＝∩（笑瞇瞇）
+  const arcEye = (k, w = 0.065) => embroider((t) => { const x = (t - 0.5) * 2 * w; return [EX * k + x, EY - 0.01 + 0.035 * (1 - (x / w) ** 2)]; }, 0.015);
+  ({
+    round: () => [-1, 1].forEach((k) => roundEye(k, F.eyeS ?? 1)),
+    happy: () => [-1, 1].forEach((k) => arcEye(k)),
+    wink: () => { roundEye(-1, 1.1); arcEye(1, 0.06); },
+    sleepy: () => [-1, 1].forEach((k) => roundEye(k, 0.95)),
+    curious: () => { roundEye(-1, 1.25); roundEye(1, 0.82); },
+    lash: () => [-1, 1].forEach((k) => {
+      roundEye(k, 1.05);
+      for (let i = 0; i < 3; i++) {   // 睫毛：眼睛外上方三根
+        const a = 0.5 + i * 0.42, x0 = EX * k + k * Math.cos(a) * 0.075, y0 = EY + Math.sin(a) * 0.07;
+        embroider((t) => [x0 + k * Math.cos(a) * 0.05 * t, y0 + Math.sin(a) * 0.05 * t], 0.009);
+      }
+    }),
+  })[F.eyes]();
+  // 眉毛：tilt＞0 外側往上（有精神、衝勁）、＜0 外側往下（慈祥）
+  if (F.brows) [-1, 1].forEach((k) => {
+    if (F.brows.only && F.brows.only !== k) return;
+    const B = F.brows, w = 0.07, lift = (B.lift || 0) + (F.glasses ? 0.03 : 0);
+    embroider((t) => { const x = (t - 0.5) * 2 * w; return [EX * k + x, EY + 0.15 + lift + 0.018 * (1 - (x / w) ** 2) + B.tilt * (x * k / w) * 0.035]; }, B.th ?? 0.018, B.c);
+  });
+  // 嘴巴
+  const feltDisc = (rad, color, dx, dy, lift, sx = 1, sy = 1, half = true) => {
+    const geo = half ? new THREE.CircleGeometry(rad * s, 24, Math.PI, Math.PI) : new THREE.CircleGeometry(rad * s, 24);
+    const m = new THREE.Mesh(geo, feltMat(color));
+    m.scale.set(sx, sy, 1);
+    g.add(stick(m, c, r + lift, at(dx, dy), 0));
+    return m;
+  };
+  ({
+    smile: () => embroider((t) => { const x = (t - 0.5) * 0.15; return [x, MY + 0.02 - 0.04 * (1 - (x / 0.075) ** 2)]; }, 0.013),
+    open: () => { feltDisc(0.085, 0x4a1018, 0, MY + 0.025, 0.02); feltDisc(0.042, 0xff7f9a, 0, MY - 0.03, 0.024); },
+    grin: () => { feltDisc(0.08, 0x4a1018, 0, MY + 0.025, 0.02, 1.45, 0.85); feltDisc(0.05, 0xffffff, 0, MY + 0.025, 0.024, 1.6, 0.28); },
+    flat: () => embroider((t) => { const x = (t - 0.5) * 0.1; return [x, MY - 0.01 + 0.006 * (1 - (x / 0.05) ** 2)]; }, 0.013),
+    o: () => { feltDisc(0.034, 0x5a1a24, 0, MY - 0.015, 0.009, 1, 1.15, false); const ring = []; for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; ring.push(P(Math.cos(a) * 0.04, MY - 0.015 + Math.sin(a) * 0.046)); } strand(ring, 0.011 * s, INK, g, true); },
+    smirk: () => embroider((t) => { const x = -0.04 + t * 0.12; return [x, MY + 0.005 - 0.025 * (1 - ((x - 0.02) / 0.06) ** 2) + 0.2 * (x - 0.02)]; }, 0.013),
+  })[F.mouth]();
+  // 腮紅
+  const blush = feltMat(F.blushC ?? 0xff8fae);
   [-1, 1].forEach((k) => {
-    const e = mesh(new THREE.SphereGeometry(0.075 * s, 20, 14), black);
-    e.scale.set(1, 1.15, 0.55);
-    parent.add(stick(e, c, r, at(0.2 * k, 0.06), 0.01));
-    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.024 * s, 10, 8), white);
-    parent.add(stick(sh, c, r + 0.035 * s, at(0.2 * k - 0.025, 0.1), 0));
-    const b = mesh(new THREE.SphereGeometry(0.1 * s, 20, 12), blush);
-    b.scale.set(1, 0.7, 0.28);
-    parent.add(stick(b, c, r, at(0.36 * k, -0.08), 0.01));
+    const rr = 0.085 * (F.blush ?? 1), bg = new THREE.CylinderGeometry(rr * s, rr * s, 0.014, 28);
+    bg.rotateX(Math.PI / 2);
+    const b = shadowy(new THREE.Mesh(bg, blush));
+    b.scale.set(1, 0.72, 1);
+    g.add(stick(b, c, r + 0.012, at(0.37 * k, -0.07), 0));
   });
-  const smile = mesh(new THREE.TorusGeometry(0.07 * s, 0.018 * s, 8, 20, Math.PI), black);
-  stick(smile, c, r + 0.005, at(0, -0.06), 0);
-  smile.rotateZ(Math.PI);
-  parent.add(smile);
-}
-
-/* ---------- 共用零件 ---------- */
-const TOP = 0.45; // 底座草地表面高度
-// 底座：奶油色圓台＋邊緣不規則的草地
-function base(g, grass = 0x86c65f) {
-  mesh(lumpy(new THREE.CylinderGeometry(1.45, 1.55, 0.36, 48, 2), 0.025, 2.5, 3), clay(0xf2e2c8), 0, 0.18, 0, g);
-  const gg = new THREE.CylinderGeometry(1.32, 1.36, 0.1, 48, 1);
-  const gp = gg.attributes.position;
-  for (let i = 0; i < gp.count; i++) {
-    const x = gp.getX(i), z = gp.getZ(i), a = Math.atan2(z, x), k = 1 + 0.035 * Math.sin(a * 7) + 0.02 * Math.sin(a * 13 + 1);
-    gp.setX(i, x * k); gp.setZ(i, z * k);
+  // 老樹：白鬍子（一顆顆法式結）／兩撇捲捲的八字鬍；眼鏡
+  if (F.beard) {
+    [[7, -0.2, 0.24], [5, -0.29, 0.16], [3, -0.37, 0.08]].forEach(([cnt, dy, w]) => {
+      for (let i = 0; i < cnt; i++) { const dx = -w + (i / (cnt - 1)) * 2 * w, p = P(dx, dy - 0.04 * (1 - (dx / (w + 0.02)) ** 2), -0.01); ball(0.055 * s, F.beard, p.x, p.y, p.z, g); }
+    });
   }
-  mesh(lumpy(gg, 0.012, 3, 5), clay(grass), 0, 0.4, 0, g);
-}
-function tufts(g, spots, c1 = 0x5fa944, c2 = 0x6fb552) {
-  const m1 = clay(c1), m2 = clay(c2);
-  spots.forEach(([x, z], i) => {
-    mesh(blob(0.13, 0.01, i), m1, x, TOP + 0.07, z, g);
-    mesh(blob(0.09, 0.01, i + 3), m2, x + 0.13, TOP + 0.05, z + 0.04, g);
-  });
-}
-// 樹幹：上細下粗、微微彎曲
-function trunk(g, { h = 1.5, r0 = 0.3, r1 = 0.17, bend = 0.08, color = 0x9a6646, x = 0, z = 0 } = {}) {
-  const tg = new THREE.CylinderGeometry(r1, r0, h, 24, 12);
-  const tp = tg.attributes.position;
-  for (let i = 0; i < tp.count; i++) { const y = tp.getY(i); tp.setX(i, tp.getX(i) + bend * Math.sin((y + h / 2) * 2.2)); }
-  const mat = clay(color);
-  mesh(lumpy(tg, 0.018, 4, 7), mat, x, TOP - 0.05 + h / 2, z, g);
-  return mat;
-}
-// 小枝：從 (x,y,z) 往外伸，rz 控制往上翹多少、ry 控制朝哪個方向
-function twig(g, mat, x, y, z, len, rz, ry = 0, r = 0.075) {
-  const piv = new THREE.Group();
-  piv.position.set(x, y, z);
-  piv.rotation.set(0, ry, rz);
-  const b = mesh(lumpy(new THREE.CapsuleGeometry(r, len, 6, 14), 0.01, 5, 9), mat, 0, len / 2, 0, piv);
-  b.castShadow = true;
-  g.add(piv);
-  return piv;
-}
-// 樹冠：一團團黏土球。list: [x, y, z, r, 顏色索引]
-function crown(g, list, colors, amp = 0.05) {
-  const mats = colors.map((c) => clay(c));
-  return list.map(([x, y, z, r, ci], i) => {
-    mesh(blob(r, r * amp, i * 1.7 + 2), mats[ci % mats.length], x, y, z, g);
-    return { c: V(x, y, z), r };
-  });
-}
-// 在樹冠表面撒小東西（花、果）：避開主球正面的臉
-function sprinkle(g, blobs, n, rnd, make, { minY = -0.3, maxY = 1, face = true } = {}) {
-  blobs.forEach(({ c, r }, bi) => {
-    for (let k = 0; k < n; k++) {
-      const d = V(rnd() * 2 - 1, minY + rnd() * (maxY - minY), rnd() * 2 - 1).normalize();
-      if (face && bi === 0 && d.z > 0.35 && Math.abs(d.x) < 0.75 && d.y < 0.55) continue;
-      const o = make(rnd);
-      g.add(stick(o, c, r, d, 0.01));
-    }
-  });
-}
-// 從樹冠下緣垂下來的東西（鐘形花、果串、豆莢）
-function hangUnder(g, blobs, n, rnd, make, { face = true } = {}) {
-  blobs.forEach(({ c, r }, bi) => {
-    for (let k = 0; k < n; k++) {
-      const a = rnd() * Math.PI * 2;
-      if (face && bi === 0 && Math.sin(a) > 0.5) continue;
-      const rr = r * (0.7 + rnd() * 0.2);
-      const o = make(rnd);
-      o.position.set(c.x + Math.cos(a) * rr, c.y - r * 0.55, c.z + Math.sin(a) * rr);
-      o.rotation.set((rnd() - 0.5) * 0.35, rnd() * 6.28, (rnd() - 0.5) * 0.35);
-      g.add(o);
-    }
-  });
-}
-// 五瓣花（木棉、鳳凰木、美人樹）；cup 越大花瓣越往上翹
-function flower5(petal, center, s = 1, cup = 0.5) {
-  const f = new THREE.Group();
-  for (let i = 0; i < 5; i++) {
-    const piv = new THREE.Group();
-    piv.rotation.z = (i / 5) * Math.PI * 2;
-    const p = mesh(new THREE.SphereGeometry(0.08 * s, 14, 10), petal, 0, 0.075 * s, 0, piv);
-    p.scale.set(0.75, 1.15, 0.3);
-    p.rotation.x = -cup;
-    f.add(piv);
+  if (F.mustache) [-1, 1].forEach((k) => embroider((t) => [k * (0.012 + 0.13 * t), MY + 0.045 - 0.04 * Math.sin(Math.PI * t) + 0.05 * t * t], 0.024, F.mustache, 0.02));
+  if (F.glasses) {
+    const frame = new THREE.MeshPhysicalMaterial({ color: 0x5a3a22, roughness: 0.3, clearcoat: 0.8 });
+    [-1, 1].forEach((k) => g.add(stick(shadowy(new THREE.Mesh(new THREE.TorusGeometry(0.088 * s, 0.012 * s, 10, 28), frame)), c, r + 0.045 * s, at(EX * k, EY), 0)));
+    embroider((t) => [(t - 0.5) * 0.245, EY + 0.012 * Math.sin(Math.PI * t)], 0.01, 0x5a3a22, 0.045 * s);
   }
-  mesh(new THREE.SphereGeometry(0.035 * s, 10, 8), center, 0, 0, 0.02 * s, f);
-  return f;
 }
-function stalked(child, len, mat) {
-  const o = new THREE.Group();
-  mesh(new THREE.CylinderGeometry(0.012, 0.012, len, 6), mat, 0, -len / 2, 0, o);
-  child.position.y -= len;
-  o.add(child);
-  return o;
+// 頂端的吊環（鉤針玩偶常見）
+function hangLoop(g, top, color) {
+  const pts = [];
+  for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; pts.push(V(top.x + Math.sin(a) * 0.13, top.y + 0.13 + Math.cos(a) * 0.15, top.z)); }
+  strand(pts, 0.018, color, g, true);
 }
-// 掉在草地上的小東西
-function scatter(g, spots, make) {
-  spots.forEach(([x, z], i) => { const o = make(i); o.position.set(x, TOP + 0.02, z); o.rotation.y = i * 1.3; g.add(o); });
+const TOP = 0.45;
+function base(g, grass) {
+  // 奶油色鉤針杯墊（底座）＋草地圓片（貝殼針花邊）
+  // 輪廓要從下往上、最後收到中心，面才會朝外
+  latheYarn([[0.001, 0], [1.3, 0], [1.44, 0.04], [1.5, 0.2], [1.44, 0.33], [1.3, 0.36], [0.001, 0.36]], 0xf2e2c8, g, { fuzz: false });
+  latheYarn([[1.34, TOP - 0.08], [1.3, TOP - 0.03], [1.2, TOP], [0.001, TOP]], grass, g, { scallop: 0.05, lobes: 9, fuzz: false });
 }
-
-/* ---------- 1. 山櫻花：桃紅樹冠、朝下開的鐘形花、綠繡眼 ---------- */
-function buildSakura() {
-  const g = new THREE.Group();
-  base(g);
-  const petalMat = clay(0xf07ba0);
-  scatter(g, [[0.65, 0.45], [-0.55, 0.7], [0.88, -0.28], [-0.83, -0.37], [0.23, 0.88], [-0.18, -0.78], [0.46, -0.74]], () => {
-    const p = mesh(new THREE.SphereGeometry(0.075, 14, 10), petalMat); p.scale.set(1, 0.3, 0.75); return p;
-  });
-  tufts(g, [[-1.0, 0.25], [1.05, 0.2], [-0.35, 1.05]]);
-  const tm = trunk(g);
-  twig(g, tm, -0.15, 1.5, 0.05, 0.6, 0.95);
-  twig(g, tm, 0.15, 1.45, 0.05, 0.55, -0.95, 0.4);
-  const blobs = crown(g, [[0, 2.55, 0.15, 0.82, 0], [-0.75, 2.3, -0.1, 0.6, 1], [0.78, 2.32, -0.05, 0.62, 2],
-    [-0.35, 3.05, -0.25, 0.58, 3], [0.42, 3.0, -0.3, 0.55, 1], [0, 2.35, -0.6, 0.66, 2]], [0xec6f98, 0xf386a9, 0xe05e8a, 0xf59bb7]);
-  clayFace(g, blobs[0].c, blobs[0].r, V(0, -0.12, 1), 1.25);
-  const bellGeo = new THREE.LatheGeometry([[0, 0], [0.05, -0.005], [0.075, -0.05], [0.085, -0.13], [0.115, -0.2]].map(([x, y]) => new THREE.Vector2(x, y)), 18);
-  const bellMat = clay(0xd6336c, { side: THREE.DoubleSide }), stalkMat = clay(0x7a3b2a), stamen = clay(0xffe08a);
-  hangUnder(g, blobs, 6, rng(11), () => {
-    const b = new THREE.Group();
-    mesh(bellGeo, bellMat, 0, 0, 0, b);
-    mesh(new THREE.SphereGeometry(0.03, 8, 6), stamen, 0, -0.21, 0, b);
-    return stalked(b, 0.12, stalkMat);
-  });
-  // 綠繡眼
-  const bird = new THREE.Group();
-  const olive = clay(0x9cbc2e), cream = clay(0xf4ecc6), dark = BLACK();
-  mesh(blob(0.15, 0.004, 4, 24), olive, 0, 0, 0, bird).scale.set(0.95, 0.85, 1.2);
-  mesh(blob(0.12, 0.003, 6, 20), cream, 0, -0.035, 0.035, bird).scale.set(0.85, 0.75, 1.05);
-  mesh(blob(0.11, 0.003, 8, 24), olive, 0, 0.13, 0.11, bird);
-  [-1, 1].forEach((k) => {
-    mesh(new THREE.TorusGeometry(0.032, 0.012, 8, 16), clay(0xffffff), k * 0.075, 0.15, 0.15, bird).rotation.y = k * 0.9;
-    mesh(new THREE.SphereGeometry(0.022, 10, 8), dark, k * 0.08, 0.15, 0.155, bird);
-  });
-  mesh(new THREE.ConeGeometry(0.025, 0.08, 10), dark, 0, 0.12, 0.24, bird).rotation.x = Math.PI / 2;
-  mesh(blob(0.07, 0.002, 2, 16), olive, 0, 0.02, -0.2, bird).scale.set(0.8, 0.35, 1.5);
-  bird.position.set(0.66, 1.92, 0.42);
-  bird.rotation.y = -0.5;
-  bird.scale.setScalar(1.3);
-  g.add(bird);
-  return g;
+function crown(g, list, colors) {
+  return list.map(([x, y, z, r, ci, sy = 1]) => { ball(r, colors[ci % colors.length], x, y, z, g, [1, sy, 1]); return { c: V(x, y, z), r, sy }; });
 }
 
-/* ---------- 2. 水柳：垂下來的細枝、毛茸茸的花序、溪邊的小水窪 ---------- */
-function buildWillow() {
-  const g = new THREE.Group();
-  base(g, 0x8fca6a);
-  // 溪水：一灘亮亮的藍色黏土＋小石頭
-  const water = mesh(lumpy(new THREE.CylinderGeometry(0.55, 0.6, 0.06, 40, 1), 0.01, 3, 2), clay(0x7cc8ea, { rough: 0.25 }), -0.72, TOP + 0.005, 0.55, g);
-  water.scale.set(1.25, 1, 0.75);
-  const stone = clay(0xc9c3b8);
-  [[-0.1, 0.85], [-1.2, 0.2], [-0.3, 0.3]].forEach(([x, z], i) => mesh(blob(0.08 + i * 0.02, 0.005, i), stone, x, TOP + 0.04, z, g).scale.y = 0.6);
-  tufts(g, [[1.0, 0.35], [0.8, -0.75]]);
-  const tm = trunk(g, { h: 1.35, r0: 0.3, r1: 0.18, bend: 0.12, color: 0x8b6a4c });
-  twig(g, tm, 0.1, 1.45, 0, 0.55, -0.9, 0.2);
-  const blobs = crown(g, [[0, 2.35, 0.1, 0.78, 0], [-0.72, 2.2, -0.15, 0.55, 1], [0.72, 2.22, -0.1, 0.56, 2],
-    [0, 2.85, -0.3, 0.6, 1], [0, 2.2, -0.55, 0.6, 2]], [0x9cc46a, 0xa9cf74, 0x8cb85c]);
-  clayFace(g, blobs[0].c, blobs[0].r, V(0, -0.1, 1), 1.2);
-  // 垂枝：細長的黏土條，從樹冠邊緣垂下來
-  const strand = clay(0x8fbd5e), catkin = clay(0xeee6b0, { rough: 0.9 });
-  hangUnder(g, blobs, 9, rng(5), (rnd) => {
-    const o = new THREE.Group();
-    const len = 0.45 + rnd() * 0.5;
-    mesh(new THREE.CapsuleGeometry(0.028, len, 4, 8), strand, 0, -len / 2, 0, o);
-    if (rnd() < 0.45) mesh(new THREE.CapsuleGeometry(0.05, 0.12, 6, 10), catkin, 0.03, -len * 0.55, 0.02, o);
-    return o;
-  });
-  // 毛茸茸的花序也長在樹冠上
-  sprinkle(g, blobs, 4, rng(9), () => { const c = mesh(new THREE.CapsuleGeometry(0.05, 0.12, 6, 10), catkin); c.rotation.x = Math.PI / 2; return c; });
-  return g;
-}
 
-/* ---------- 3. 龍眼：深綠樹冠、一串串果實、採蜜的蜜蜂 ---------- */
-function buildLongan() {
-  const g = new THREE.Group();
-  base(g);
-  tufts(g, [[-1.0, 0.3], [1.0, 0.35], [0.3, -1.0]]);
-  const tm = trunk(g, { h: 1.3, r0: 0.32, r1: 0.2, color: 0x8a6448 });
-  twig(g, tm, -0.15, 1.4, 0, 0.55, 0.95);
-  twig(g, tm, 0.15, 1.4, 0, 0.55, -0.95);
-  const blobs = crown(g, [[0, 2.4, 0.15, 0.85, 0], [-0.82, 2.2, -0.1, 0.62, 1], [0.82, 2.22, -0.1, 0.62, 2],
-    [-0.3, 3.0, -0.25, 0.62, 1], [0.4, 2.95, -0.3, 0.58, 0], [0, 2.3, -0.6, 0.68, 2]], [0x4f8a48, 0x5a9852, 0x447d3f]);
-  clayFace(g, blobs[0].c, blobs[0].r, V(0, -0.1, 1), 1.25);
-  const fruit = clay(0xc9a05a), stalkMat = clay(0x6e5236);
-  hangUnder(g, blobs, 4, rng(3), (rnd) => {
-    const bunch = new THREE.Group();
-    [[0, 0, 0], [0.09, -0.05, 0.03], [-0.08, -0.06, 0.02], [0.02, -0.13, -0.04], [-0.03, -0.05, -0.08], [0.06, -0.15, 0.06]].forEach(([x, y, z]) =>
-      mesh(new THREE.SphereGeometry(0.065, 14, 10), fruit, x, y - 0.06, z, bunch));
-    return stalked(bunch, 0.1 + rnd() * 0.08, stalkMat);
-  });
-  // 小白花點點（春天開花）
-  const bloom = clay(0xf6f0d4);
-  sprinkle(g, blobs, 3, rng(17), () => mesh(new THREE.SphereGeometry(0.045, 10, 8), bloom), { minY: 0 });
-  // 蜜蜂
-  const bee = new THREE.Group();
-  const yellow = clay(0xffcf3a), dark = BLACK(), wing = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, roughness: 0.3 });
-  const body = mesh(new THREE.CapsuleGeometry(0.1, 0.12, 8, 16), yellow, 0, 0, 0, bee);
-  body.rotation.z = Math.PI / 2;
-  [-0.05, 0.05].forEach((x) => { const s = mesh(new THREE.TorusGeometry(0.1, 0.022, 8, 20), dark, x, 0, 0, bee); s.rotation.y = Math.PI / 2; });
-  mesh(new THREE.SphereGeometry(0.075, 14, 10), dark, 0.16, 0.01, 0, bee);
-  [-1, 1].forEach((k) => { const w = mesh(new THREE.SphereGeometry(0.09, 14, 10), wing, -0.02, 0.11, k * 0.06, bee); w.scale.set(0.6, 0.25, 1); w.rotation.x = k * 0.5; });
-  bee.position.set(-1.05, 2.9, 0.45);
-  bee.rotation.set(0, -0.4, 0.15);
-  bee.scale.setScalar(1.3);
-  g.add(bee);
-  return g;
-}
-
-/* ---------- 4. 鳳凰木：寬寬的傘形樹冠、紅花、長豆莢、畢業帽 ---------- */
-function buildFlame() {
-  const g = new THREE.Group();
-  base(g);
-  tufts(g, [[-1.05, 0.2], [1.0, -0.5]]);
-  // 掉在地上的長豆莢
-  const pod = clay(0x5b3a26);
-  scatter(g, [[0.55, 0.7]], () => { const p = mesh(new THREE.CapsuleGeometry(0.06, 0.55, 6, 12), pod); p.rotation.z = Math.PI / 2; p.scale.set(1, 1, 0.45); return p; });
-  const tm = trunk(g, { h: 1.6, r0: 0.3, r1: 0.18, bend: 0.06, color: 0x9b7a5c });
-  twig(g, tm, -0.12, 1.75, 0, 0.75, 1.15);
-  twig(g, tm, 0.12, 1.75, 0, 0.75, -1.15);
-  // 扁扁的傘形樹冠
-  const list = [[0, 2.35, 0.2, 0.62, 0], [-0.75, 2.3, 0, 0.55, 1], [0.75, 2.3, 0, 0.55, 2], [-0.4, 2.4, -0.45, 0.55, 1], [0.4, 2.4, -0.45, 0.55, 0], [-1.15, 2.2, -0.2, 0.4, 2], [1.15, 2.2, -0.2, 0.4, 1]];
-  const mats = [0x6fa04a, 0x7aad52, 0x639443].map((c) => clay(c));
-  const blobs = list.map(([x, y, z, r, ci], i) => {
-    const m = mesh(blob(r, r * 0.05, i * 1.3 + 4), mats[ci], x, y, z, g);
-    m.scale.y = 0.75;
-    return { c: V(x, y, z), r, flat: 0.75 };
-  });
-  clayFace(g, V(0, 2.33, 0.2), 0.62, V(0, -0.1, 1), 1.1);
-  // 樹冠上面一叢叢紅花
-  const red = clay(0xe0402a), redD = clay(0xc72f1f), cen = clay(0xffd15a);
-  const rnd = rng(21);
-  blobs.forEach(({ c, r, flat }, bi) => {
-    for (let k = 0; k < 8; k++) {
-      const a = rnd() * Math.PI * 2, rr = r * Math.sqrt(rnd()) * 0.8;
-      const x = c.x + Math.cos(a) * rr, z = c.z + Math.sin(a) * rr;
-      if (bi === 0 && Math.sin(a) > 0.3 && rr > r * 0.4) continue;
-      const y = c.y + Math.sqrt(Math.max(0, r * r - rr * rr)) * flat - 0.03;
-      const f = flower5(k % 2 ? red : redD, cen, 1.35, 0.6);
-      f.position.set(x, y, z);
-      f.rotation.x = -Math.PI / 2 + (rnd() - 0.5) * 0.5;
-      f.rotation.z = rnd() * 6;
-      g.add(f);
-    }
-  });
-  // 垂下的豆莢
-  hangUnder(g, blobs.slice(1), 1, rng(8), () => { const o = new THREE.Group(); const p = mesh(new THREE.CapsuleGeometry(0.05, 0.5, 6, 12), pod, 0, -0.3, 0, o); p.scale.set(1, 1, 0.45); return o; }, { face: false });
-  // 畢業帽（花開的時候剛好遇上畢業季）
-  const cap = new THREE.Group();
-  const capM = clay(0x2b2b33);
-  mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.12, 20), capM, 0, 0, 0, cap);
-  const board = mesh(new THREE.BoxGeometry(0.46, 0.04, 0.46), capM, 0, 0.08, 0, cap);
-  board.rotation.y = Math.PI / 4;
-  const tassel = clay(0xffc93c);
-  mesh(new THREE.SphereGeometry(0.03, 8, 6), tassel, 0, 0.11, 0, cap);
-  mesh(new THREE.CapsuleGeometry(0.018, 0.14, 4, 8), tassel, 0.2, 0.0, 0.05, cap);
-  cap.position.set(0.15, 2.88, 0.05);
-  cap.rotation.z = -0.15;
-  g.add(cap);
-  return g;
-}
-
-/* ---------- 5. 茄冬：大大的圓樹冠、三出複葉、土地公樹的紅布條 ---------- */
-function buildBishop() {
-  const g = new THREE.Group();
-  base(g);
-  tufts(g, [[1.0, 0.4], [-0.9, -0.6]]);
-  // 立在草地上的一組三片小葉
-  const leafM = clay(0x5c9e4a);
-  const tri = new THREE.Group();
-  [[-0.5, 0], [0, 0.12], [0.5, 0]].forEach(([rz, dy], i) => {
-    const piv = new THREE.Group(); piv.rotation.z = rz;
-    const l = mesh(new THREE.SphereGeometry(0.15, 16, 12), leafM, 0, 0.2 + dy * 0.3, 0, piv); l.scale.set(0.55, 1, 0.18);
-    tri.add(piv);
-  });
-  mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.2, 6), leafM, 0, -0.05, 0, tri);
-  tri.position.set(-0.85, TOP + 0.12, 0.55);
-  tri.rotation.set(-0.25, 0.5, 0);
-  g.add(tri);
-  const tm = trunk(g, { h: 1.4, r0: 0.36, r1: 0.22, bend: 0.05, color: 0x8a5a44 });
-  twig(g, tm, -0.15, 1.45, 0, 0.6, 1.0);
-  twig(g, tm, 0.15, 1.45, 0, 0.6, -1.0);
-  // 紅布條綁在樹幹上
-  const ribbon = clay(0xd9302c);
-  // （樹幹在這個高度約半徑 0.31、因為彎曲往 +x 偏 0.047）
-  const rib = mesh(new THREE.TorusGeometry(0.33, 0.06, 10, 32), ribbon, 0.047, 0.95, 0, g);
-  rib.rotation.x = Math.PI / 2;
-  rib.scale.set(1, 1, 1.6);                     // 布條寬一點
-  mesh(new THREE.SphereGeometry(0.07, 14, 10), ribbon, 0.047, 0.95, 0.36, g).scale.set(1.2, 1, 0.7);
-  [[-0.07, -0.35], [0.07, 0.35]].forEach(([x, rz]) => { const t = mesh(new THREE.CapsuleGeometry(0.045, 0.24, 4, 10), ribbon, 0.047 + x, 0.8, 0.37, g); t.scale.set(1.2, 1, 0.35); t.rotation.z = rz; });
-  const blobs = crown(g, [[0, 2.5, 0.15, 0.9, 0], [-0.88, 2.3, -0.1, 0.66, 1], [0.88, 2.32, -0.1, 0.66, 2],
-    [-0.35, 3.15, -0.25, 0.65, 1], [0.42, 3.1, -0.3, 0.62, 0], [0, 2.4, -0.65, 0.72, 2]], [0x4c8f4a, 0x57a052, 0x438244]);
-  clayFace(g, blobs[0].c, blobs[0].r, V(0, -0.1, 1), 1.3);
-  // 秋冬的小果實（褐色小球一串）
-  const berry = clay(0x8a5a3a), stalkMat = clay(0x6e5236);
-  hangUnder(g, blobs, 2, rng(4), () => {
-    const b = new THREE.Group();
-    [[0, 0, 0], [0.06, -0.04, 0], [-0.05, -0.05, 0.03], [0.01, -0.1, -0.02]].forEach(([x, y, z]) => mesh(new THREE.SphereGeometry(0.045, 10, 8), berry, x, y - 0.04, z, b));
-    return stalked(b, 0.08, stalkMat);
-  });
-  return g;
-}
-
-/* ---------- 6. 美人樹：綠色瓶子樹幹（臉長在樹幹上）、瘤刺、粉紅花 ---------- */
-function buildFloss() {
-  const g = new THREE.Group();
-  base(g);
-  tufts(g, [[-1.0, 0.3], [1.0, 0.2]]);
-  const petal = clay(0xef7fb0), cen = clay(0xfff1c8);
-  scatter(g, [[0.7, 0.55], [-0.6, 0.75], [0.2, -0.9]], () => { const f = flower5(petal, cen, 0.8, 0.1); f.rotation.x = -Math.PI / 2; f.position.y += 0.02; return f; });
-  // 中段膨大的瓶子樹幹
-  const prof = [[0.0, 0], [0.34, 0], [0.42, 0.25], [0.5, 0.6], [0.48, 0.95], [0.36, 1.25], [0.22, 1.55], [0.16, 1.9], [0.13, 2.1], [0, 2.1]].map(([x, y]) => new THREE.Vector2(x, y));
-  const trunkM = clay(0x7fae5c);
-  mesh(lumpy(new THREE.LatheGeometry(prof, 32), 0.015, 4, 3), trunkM, 0, TOP - 0.05, 0, g);
-  // 瘤刺：樹幹表面一顆顆小圓錐
-  const thorn = clay(0x6b8f4a);
-  const rnd = rng(13);
-  for (let i = 0; i < 26; i++) {
-    const y = 0.15 + rnd() * 1.5, a = rnd() * Math.PI * 2;
-    if (Math.sin(a) > 0.5 && y > 0.3 && y < 1.1) continue;         // 別擋到臉
-    const t = (y / 2.1);
-    const r = y < 0.6 ? 0.34 + (y / 0.6) * 0.16 : y < 0.95 ? 0.49 : Math.max(0.15, 0.49 - (y - 0.95) * 0.4);
-    const c = mesh(new THREE.ConeGeometry(0.035, 0.1, 8), thorn);
-    c.position.set(Math.cos(a) * r, TOP - 0.05 + y, Math.sin(a) * r);
-    c.lookAt(c.position.clone().add(V(Math.cos(a), 0, Math.sin(a))));
-    c.rotateX(Math.PI / 2);
-    c.scale.setScalar(0.9 + t);
-    g.add(c);
-  }
-  clayFace(g, V(0, TOP - 0.05 + 0.8, 0), 0.5, V(0, 0, 1), 1.1);
-  const tm = clay(0x7fae5c);
-  twig(g, tm, -0.08, 2.3, 0, 0.55, 1.0, 0, 0.06);
-  twig(g, tm, 0.08, 2.3, 0, 0.55, -1.0, 0, 0.06);
-  const blobs = crown(g, [[0, 2.95, -0.05, 0.6, 0], [-0.68, 2.8, -0.1, 0.46, 1], [0.68, 2.82, -0.1, 0.46, 2], [0, 3.35, -0.2, 0.44, 1]], [0x77a85a, 0x84b564, 0x6a9a50]);
-  // 粉紅花開滿樹冠
-  sprinkle(g, blobs, 6, rng(31), (r) => flower5(petal, cen, 1, 0.45), { face: false, minY: -0.1 });
-  return g;
-}
-
-/* ---------- 7. 臺灣欒樹：綠、黃、紅、褐四色同時出現（黃花＋燈籠果） ---------- */
-function buildGoldenrain() {
-  const g = new THREE.Group();
-  base(g);
-  tufts(g, [[-1.0, -0.3], [1.0, 0.3]]);
-  const lanternM = clay(0xc0573f), lanternB = clay(0x9a6a46), seed = BLACK();
-  // 掉在地上的燈籠果，旁邊幾顆黑色種子
-  scatter(g, [[0.6, 0.65], [-0.5, 0.85]], (i) => { const l = mesh(blob(0.12, 0.01, i, 20), i ? lanternB : lanternM); l.scale.set(0.9, 0.75, 0.9); l.position.y += 0.06; return l; });
-  [[0.82, 0.6], [0.78, 0.74]].forEach(([x, z]) => mesh(new THREE.SphereGeometry(0.035, 10, 8), seed, x, TOP + 0.03, z, g));
-  const tm = trunk(g, { h: 1.45, r0: 0.28, r1: 0.17, color: 0x7f6248 });
-  twig(g, tm, -0.12, 1.5, 0, 0.55, 0.95);
-  twig(g, tm, 0.12, 1.5, 0, 0.55, -0.95);
-  const blobs = crown(g, [[0, 2.5, 0.15, 0.82, 0], [-0.8, 2.3, -0.1, 0.6, 1], [0.8, 2.32, -0.1, 0.6, 2],
-    [-0.32, 3.05, -0.25, 0.6, 1], [0.4, 3.0, -0.3, 0.56, 0], [0, 2.35, -0.6, 0.66, 2]], [0x88a94e, 0x95b65a, 0x7b9b45]);
-  clayFace(g, blobs[0].c, blobs[0].r, V(0, -0.1, 1), 1.25);
-  // 黃色小花叢（樹冠上半部）
-  const yel = clay(0xf2c94c), yel2 = clay(0xf7d968);
-  sprinkle(g, blobs, 9, rng(41), (r) => {
-    const c = new THREE.Group();
-    for (let i = 0; i < 5; i++) mesh(new THREE.SphereGeometry(0.055, 10, 8), i % 2 ? yel : yel2, (r() - 0.5) * 0.16, (r() - 0.5) * 0.16, 0.03, c);
-    return c;
-  }, { minY: 0.15 });
-  // 紅褐色、像小燈籠的蒴果（三片膨起來的果皮）
-  sprinkle(g, blobs, 4, rng(43), (r) => {
-    const l = new THREE.Group();
-    const m = r() < 0.6 ? lanternM : lanternB;
-    for (let i = 0; i < 3; i++) {
-      const piv = new THREE.Group(); piv.rotation.z = (i / 3) * Math.PI * 2;
-      const p = mesh(new THREE.SphereGeometry(0.115, 14, 10), m, 0.055, 0, 0.08, piv); p.scale.set(0.6, 0.9, 0.9);
-      l.add(piv);
-    }
-    return l;
-  }, { minY: -0.4, maxY: 0.4 });
-  return g;
-}
-
-/* ---------- 8. 木棉：筆直樹幹、一層層水平的枝、大朵橙紅花、飄出來的棉絮（臉在樹幹上） ---------- */
-function buildKapok() {
-  const g = new THREE.Group();
-  base(g, 0x8fca6a);
-  tufts(g, [[1.0, 0.35], [-1.0, -0.4]]);
-  const orange = clay(0xe8642c), orangeD = clay(0xd44f22), cen = clay(0xffd36b);
-  // 掉在地上的大朵落花
-  scatter(g, [[0.6, 0.7], [-0.7, 0.5]], () => { const f = flower5(orange, cen, 1.5, 0.9); f.rotation.x = -Math.PI / 2; f.position.y += 0.05; return f; });
-  const trunkM = clay(0x9a7a5c);
-  const tg = new THREE.CylinderGeometry(0.15, 0.36, 3.0, 24, 12);
-  mesh(lumpy(tg, 0.012, 4, 6), trunkM, 0, TOP - 0.05 + 1.5, 0, g);
-  // 板根
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + 0.4;
-    const b = mesh(new THREE.SphereGeometry(0.22, 16, 10), trunkM, Math.cos(a) * 0.3, TOP + 0.08, Math.sin(a) * 0.3, g);
-    b.scale.set(1.2, 0.6, 0.4); b.rotation.y = -a;
-  }
-  clayFace(g, V(0, 1.1, 0), 0.31, V(0, 0, 1), 0.72);
-  // 三層水平的枝，枝頭開花，再點綴少少的嫩葉
-  const leafM = clay(0x8ab45e);
-  const rnd = rng(51);
-  [[1.75, 0.85, 0.2], [2.4, 0.7, 1.1], [3.0, 0.5, 0.5]].forEach(([y, len, off]) => {
-    for (let i = 0; i < 4; i++) {
-      const a = off + (i / 4) * Math.PI * 2;
-      if (y < 2 && Math.sin(a) > 0.7) continue;
-      const piv = twig(g, trunkM, 0, y, 0, len, -Math.PI / 2 + 0.2, -a, 0.055);
-      const tip = V(Math.cos(a) * (len + 0.05), y + 0.15, Math.sin(a) * (len + 0.05));
-      const f = flower5(i % 2 ? orange : orangeD, cen, 1.5, 0.9);
-      f.position.copy(tip).add(V(0, 0.04, 0));
-      f.rotation.x = -Math.PI / 2;
-      g.add(f);
-      if (rnd() < 0.7) mesh(blob(0.12, 0.01, i, 16), leafM, tip.x * 0.8, y + 0.02, tip.z * 0.8, g).scale.set(1, 0.5, 1);
-      void piv;
-    }
-  });
-  // 棉絮：白色蓬蓬球飄在旁邊
-  const cotton = clay(0xffffff, { rough: 0.95 });
-  [[0.95, 3.2, 0.35, 0.13], [-1.05, 2.75, 0.2, 0.1], [0.75, 2.05, 0.75, 0.08]].forEach(([x, y, z, r], i) => {
-    const c = new THREE.Group();
-    mesh(blob(r, r * 0.08, i), cotton, 0, 0, 0, c);
-    mesh(blob(r * 0.7, r * 0.06, i + 2), cotton, r * 0.8, -r * 0.2, 0, c);
-    mesh(blob(r * 0.65, r * 0.06, i + 4), cotton, -r * 0.7, -r * 0.25, 0.02, c);
-    c.position.set(x, y, z);
-    g.add(c);
-  });
-  return g;
-}
-
-/* ---------- 9. 樟樹：大大的圓樹冠、小黑果、揉一揉會香的葉子 ---------- */
-function buildCamphor() {
-  const g = new THREE.Group();
-  base(g);
-  tufts(g, [[1.0, -0.3], [-1.0, 0.5]]);
-  // 一片落葉＋三條香味的波浪線
-  const leaf = new THREE.Group();
-  const leafM = clay(0x6aa64f);
-  mesh(new THREE.SphereGeometry(0.2, 18, 12), leafM, 0, 0, 0, leaf).scale.set(0.55, 0.12, 1);
-  mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 6), clay(0x4f8a3c), 0, 0.025, 0, leaf).rotation.x = Math.PI / 2;
-  leaf.position.set(0.72, TOP + 0.04, 0.6);
-  leaf.rotation.y = 0.7;
-  g.add(leaf);
-  const scent = clay(0xffffff, { rough: 0.5 });
-  [-0.1, 0, 0.1].forEach((dx, i) => {
-    const w = new THREE.Group();
-    for (let k = 0; k < 2; k++) {
-      const t = mesh(new THREE.TorusGeometry(0.05, 0.013, 6, 14, Math.PI), scent, 0, k * 0.1, 0, w);
-      t.rotation.z = k ? Math.PI / 2 : -Math.PI / 2;
-    }
-    w.position.set(0.72 + dx, TOP + 0.3 + (i === 1 ? 0.06 : 0), 0.6);
-    g.add(w);
-  });
-  const tm = trunk(g, { h: 1.35, r0: 0.38, r1: 0.22, bend: 0.06, color: 0x7d5a44 });
-  twig(g, tm, -0.15, 1.4, 0, 0.6, 1.0);
-  twig(g, tm, 0.15, 1.4, 0, 0.6, -1.0);
-  const blobs = crown(g, [[0, 2.45, 0.15, 0.88, 0], [-0.88, 2.25, -0.1, 0.66, 1], [0.88, 2.27, -0.1, 0.66, 2],
-    [-0.38, 3.1, -0.25, 0.66, 2], [0.42, 3.05, -0.3, 0.62, 1], [0, 2.35, -0.65, 0.72, 0], [0, 3.35, -0.45, 0.45, 1]], [0x5f9a4c, 0x6aa756, 0x528a43]);
-  clayFace(g, blobs[0].c, blobs[0].r, V(0, -0.1, 1), 1.3);
-  // 嫩葉的淡黃綠點點＋小黑果
-  const fresh = clay(0xb8d66a), berry = BLACK();
-  sprinkle(g, blobs, 4, rng(61), () => mesh(new THREE.SphereGeometry(0.055, 10, 8), fresh), { minY: 0.2 });
-  sprinkle(g, blobs, 3, rng(63), () => { const b = new THREE.Group(); mesh(new THREE.SphereGeometry(0.04, 10, 8), berry, 0, 0, 0.02, b); mesh(new THREE.SphereGeometry(0.04, 10, 8), berry, 0.06, -0.03, 0.02, b); return b; });
-  return g;
-}
-
-/* ---------- 10. 榕樹：寬大樹冠、垂到地上的氣生根、小小的榕果 ---------- */
-function buildBanyan() {
-  const g = new THREE.Group();
-  base(g);
-  tufts(g, [[1.1, 0.2], [-1.1, -0.2]]);
-  const barkM = clay(0x8b7360);
-  // 粗壯的主幹，底部像幾根合在一起
-  const tg = new THREE.CylinderGeometry(0.26, 0.42, 1.5, 24, 12);
-  mesh(lumpy(tg, 0.04, 5, 9), barkM, 0, TOP - 0.05 + 0.75, 0, g);
-  twig(g, barkM, -0.15, 1.4, 0, 0.7, 1.15, 0, 0.08);
-  twig(g, barkM, 0.15, 1.4, 0, 0.7, -1.15, 0, 0.08);
-  const blobs = crown(g, [[0, 2.35, 0.2, 0.8, 0], [-0.9, 2.2, 0, 0.62, 1], [0.9, 2.22, 0, 0.62, 2],
-    [-0.4, 2.9, -0.3, 0.62, 1], [0.45, 2.85, -0.35, 0.58, 0], [0, 2.25, -0.6, 0.68, 2], [-1.3, 2.05, -0.35, 0.42, 0], [1.3, 2.05, -0.35, 0.42, 1]], [0x4a8a46, 0x55974f, 0x3f7a3d]);
-  clayFace(g, blobs[0].c, blobs[0].r, V(0, -0.12, 1), 1.2);
-  // 氣生根：細細的從樹冠垂下；有幾根已經碰到地面長粗成支柱根
-  const root = clay(0x9a8270);
-  const rnd = rng(71);
-  blobs.forEach(({ c, r }, bi) => {
-    const n = bi === 0 ? 3 : 3;
-    for (let k = 0; k < n; k++) {
-      const a = rnd() * Math.PI * 2;
-      if (bi === 0 && Math.sin(a) > 0.35) continue;
-      const rr = r * (0.55 + rnd() * 0.3);
-      const x = c.x + Math.cos(a) * rr, z = c.z + Math.sin(a) * rr, top = c.y - r * 0.5;
-      const pillar = Math.hypot(x, z) < 1.25 && rnd() < 0.35;
-      const len = pillar ? top - TOP : 0.4 + rnd() * 0.6;
-      const rad = pillar ? 0.05 : 0.018;
-      mesh(new THREE.CapsuleGeometry(rad, len, 4, 8), root, x, top - len / 2, z, g);
-    }
-  });
-  // 小小的榕果
-  const fig = clay(0xb8506a), fig2 = clay(0xe29a4a);
-  sprinkle(g, blobs, 3, rng(73), (r) => mesh(new THREE.SphereGeometry(0.05, 10, 8), r() < 0.5 ? fig : fig2));
-  return g;
-}
-
-const MODELS = {
-  "山櫻花": buildSakura,
-  "水柳": buildWillow,
-  "龍眼": buildLongan,
-  "鳳凰木": buildFlame,
-  "茄冬/重陽木": buildBishop,
-  "美人樹": buildFloss,
-  "臺灣欒樹": buildGoldenrain,
-  "木棉": buildKapok,
-  "樟樹": buildCamphor,
-  "榕樹": buildBanyan,
-};
-export const hasClay = (sp) => !!MODELS[sp];
-export const CLAY_SPECIES = Object.keys(MODELS);
-
-/* ---------- 舞台：攝影棚燈光 ---------- */
-function makeStage(renderer) {
-  const scene = new THREE.Scene();
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-  pm.dispose();
-  scene.add(new THREE.HemisphereLight(0xfff4ec, 0xc7b3d6, 0.9));
-  const key = new THREE.DirectionalLight(0xfff0de, 2.3);
-  key.position.set(3, 6, 4.5);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  key.shadow.camera.left = key.shadow.camera.bottom = -2.5;
-  key.shadow.camera.right = key.shadow.camera.top = 2.5;
-  key.shadow.camera.near = 1; key.shadow.camera.far = 15;
-  key.shadow.radius = 5;
-  key.shadow.bias = -0.0008; key.shadow.normalBias = 0.02;
-  scene.add(key);
-  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.7);
-  fill.position.set(-4, 2, 2);
-  scene.add(fill);
-  const rim = new THREE.DirectionalLight(0xffffff, 1.3);
-  rim.position.set(-2, 4, -5);
-  scene.add(rim);
-  const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
-  camera.position.set(0, 2.6, 9.2);
-  camera.lookAt(0, 1.82, 0);
-  return { scene, camera };
-}
 function makeRenderer(canvas, keep = false) {
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: keep });
   r.outputColorSpace = THREE.SRGBColorSpace;
@@ -622,15 +328,456 @@ function makeRenderer(canvas, keep = false) {
   r.toneMappingExposure = 1.05;
   r.shadowMap.enabled = true;
   r.shadowMap.type = THREE.PCFSoftShadowMap;
-  r.setClearColor(0x000000, 0);
   return r;
 }
-function disposeTree(root) {
-  root.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+function disposeModel(model) {
+  model.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.normalMap?.dispose(); o.material.alphaMap?.dispose(); o.material.dispose(); } });
+}
+function makeStage(r) {
+  const scene = new THREE.Scene();
+  const pm = new THREE.PMREMGenerator(r);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  pm.dispose();
+  scene.add(new THREE.HemisphereLight(0xfff4ec, 0xc7b3d6, 0.9));
+  const key = new THREE.DirectionalLight(0xfff0de, 2.4);
+  key.position.set(3.5, 5.5, 4);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  Object.assign(key.shadow.camera, { left: -2.5, bottom: -2.5, right: 2.5, top: 2.5, near: 1, far: 15 });
+  key.shadow.radius = 4; key.shadow.bias = -0.0008; key.shadow.normalBias = 0.02;
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.6); fill.position.set(-4, 2, 2); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xffffff, 1.4); rim.position.set(-2, 4, -5); scene.add(rim);
+  const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 50);
+  camera.position.set(0, 2.6, 9.2);
+  camera.lookAt(0, 1.82, 0);
+  return { scene, camera };
+}
+
+
+const SKIN = 0xffcfae;
+/* ---------- 身體輪廓（從下往上、最後收到中心，面才會朝外） ---------- */
+const TUNIC = [[0.001, 0.84], [0.33, 0.84], [0.36, 0.98], [0.33, 1.28], [0.27, 1.52], [0.16, 1.7], [0.001, 1.72]];
+const DRESS = [[0.001, 0.66], [0.56, 0.66], [0.5, 0.82], [0.38, 1.08], [0.3, 1.38], [0.26, 1.56], [0.15, 1.7], [0.001, 1.72]];
+const ROBE = [[0.001, 0.47], [0.44, 0.47], [0.42, 0.62], [0.36, 1.0], [0.31, 1.35], [0.26, 1.56], [0.15, 1.7], [0.001, 1.72]];
+const BOTTLE = [[0.001, 0.66], [0.4, 0.66], [0.48, 0.9], [0.49, 1.1], [0.38, 1.36], [0.24, 1.58], [0.14, 1.7], [0.001, 1.72]];
+function profR(prof, y) {
+  for (let i = 1; i < prof.length; i++) {
+    const [r0, y0] = prof[i - 1], [r1, y1] = prof[i];
+    if (y >= Math.min(y0, y1) && y <= Math.max(y0, y1) && y1 !== y0) return r0 + (r1 - r0) * ((y - y0) / (y1 - y0));
+  }
+  return 0.3;
+}
+
+/* ---------- 共用身體 ---------- */
+function arm(g, k, spread, fwd, sleeve, skin) {
+  const piv = new THREE.Group();
+  piv.position.set(k * 0.27, 1.6, 0);
+  piv.rotation.set(-fwd, 0, k * spread);
+  g.add(piv);
+  tubeYarn(0.07, 0.092, 0.46, sleeve, piv).position.y = -0.23;
+  ball(0.1, skin, 0, -0.5, 0, piv);
+  const a = new THREE.Object3D(); a.position.set(0, -0.56, 0); piv.add(a);
+  return a;
+}
+function figure(o) {
+  const g = new THREE.Group(), skin = o.skin ?? SKIN;
+  base(g, o.grass ?? 0x86c65f);
+  [-1, 1].forEach((k) => {
+    tubeYarn(0.1, 0.11, 0.44, o.legs, g).position.set(k * 0.15, TOP + 0.28, 0);
+    ball(0.15, o.shoes, k * 0.16, TOP + 0.09, o.feetZ ?? 0.06, g, [1, 0.62, 1.35]);
+  });
+  for (const [prof, col, sc] of o.bodies) latheYarn(prof, col, g, sc ? { scallop: 0.06, lobes: 11 } : {});
+  const R = 0.68, head = V(0, 2.3, 0);
+  ball(R, skin, head.x, head.y, head.z, g);
+  yarnFace(g, head, R, V(0, -0.1, 1), 1.3, { ...o.F, color: skin });
+  const hands = [-1, 1].map((k, i) => arm(g, k, ...(o.arms?.[i] ?? [0.3, 0.1]), o.sleeve, skin));
+  g.updateMatrixWorld(true);
+  const hp = hands.map((a) => a.getWorldPosition(V(0, 0, 0)));
+  return { g, head, R, hp };
+}
+// 頭髮：在頭的外圍排一圈圈鉤針球，避開臉
+function hairCap(g, c, R, cols, o = {}) {
+  const n = o.n ?? 84, size = o.size ?? 0.36, dist = o.dist ?? 0.8, out = [];
+  for (let i = 0; i < n; i++) {
+    const y = 1 - ((i + 0.5) / n) * 2, rad = Math.sqrt(1 - y * y), th = i * 2.39996;
+    const d = V(Math.cos(th) * rad, y, Math.sin(th) * rad);
+    if (d.y < (o.minY ?? -0.1) || d.y > (o.maxY ?? 2)) continue;
+    if (d.z > (o.faceZ ?? 0.15) && d.y < (o.bangY ?? 0.55)) continue;
+    const p = c.clone().addScaledVector(d, R * dist);
+    ball(R * size * (0.9 + 0.02 * ((i * 37) % 10)), cols[i % cols.length], p.x, p.y, p.z, g);
+    out.push({ p, d });
+  }
+  return out;
+}
+
+/* ---------- 小零件 ---------- */
+const leafGeo = new THREE.SphereGeometry(1, 18, 10);
+function leaf(parent, at, dir, len, wid, color) {
+  const m = shadowy(new THREE.Mesh(leafGeo, feltMat(color)));
+  const d = dir.clone().normalize();
+  m.scale.set(wid, len, 0.028);
+  m.quaternion.setFromUnitVectors(V(0, 1, 0), d);
+  m.position.copy(at).addScaledVector(d, len * 0.95);
+  parent.add(m);
+  return m;
+}
+function flower5(parent, pos, normal, rad, petal, center) {
+  const fg = new THREE.Group(), pm = feltMat(petal);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2, p = shadowy(new THREE.Mesh(leafGeo, pm));
+    p.scale.set(rad * 0.5, rad * 0.6, rad * 0.14);
+    p.position.set(Math.cos(a) * rad * 0.58, Math.sin(a) * rad * 0.58, 0);
+    p.rotation.z = a - Math.PI / 2;
+    fg.add(p);
+  }
+  ball(rad * 0.3, center, 0, 0, rad * 0.08, fg);
+  for (let i = 0; i < 6; i++) {   // 花蕊
+    const a = (i / 6) * Math.PI * 2;
+    strand([V(0, 0, rad * 0.05), V(Math.cos(a) * rad * 0.22, Math.sin(a) * rad * 0.22, rad * 0.3)], rad * 0.025, center, fg);
+  }
+  fg.position.copy(pos);
+  fg.lookAt(pos.clone().add(normal));
+  parent.add(fg);
+  return fg;
+}
+function bell(parent, pos, s = 1) {
+  const o = new THREE.Group();
+  strand([V(0, 0, 0), V(0.01, -0.06, 0), V(0, -0.12, 0)], 0.012, 0x7a3b2a, o);
+  const b = new THREE.Group();
+  latheYarn([[0.001, 0], [0.05, -0.005], [0.075, -0.05], [0.085, -0.13], [0.115, -0.2]], 0xd6336c, b, { side: THREE.DoubleSide, fuzz: false });
+  ball(0.03, 0xffe08a, 0, -0.2, 0, b);
+  b.position.y = -0.12; o.add(b);
+  o.position.copy(pos); o.scale.setScalar(s);
+  parent.add(o);
+  return o;
+}
+function spike(parent, at, dir, len, rad, col) {
+  const d = dir.clone().normalize(), m = ball(rad, col, 0, 0, 0, parent, [1, len / rad, 1]);
+  m.quaternion.setFromUnitVectors(V(0, 1, 0), d);
+  m.position.copy(at).addScaledVector(d, len * 0.55);
+  return m;
+}
+function thorns(g, prof, n, col, y0, y1, seed) {
+  const r = rng(seed), mat = feltMat(col), geo = new THREE.ConeGeometry(0.035, 0.1, 8);
+  for (let i = 0; i < n; i++) {
+    const y = y0 + r() * (y1 - y0), a = r() * Math.PI * 2, rr = profR(prof, y);
+    const d = V(Math.sin(a), 0.15, Math.cos(a)).normalize();
+    const t = shadowy(new THREE.Mesh(geo, mat));
+    t.quaternion.setFromUnitVectors(V(0, 1, 0), d);
+    t.position.set(Math.sin(a) * rr, y, Math.cos(a) * rr).addScaledVector(d, 0.04);
+    g.add(t);
+  }
+}
+function ringOf(g, y, rad, n, r, col, dip = 0) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    ball(r, col, Math.sin(a) * rad, y - dip * Math.max(0, Math.cos(a)), Math.cos(a) * rad, g);
+  }
+}
+function scarf(g, y, rad, col) {
+  const pts = [];
+  for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; pts.push(V(Math.sin(a) * rad, y - 0.03 * Math.cos(a), Math.cos(a) * rad)); }
+  strand(pts, 0.06, col, g, true);
+}
+function makeBird() {
+  const bird = new THREE.Group(), olive = 0x93b82a, wing = 0x5e7d1e;
+  ball(0.15, olive, 0, 0, 0, bird, [0.95, 0.85, 1.2]);
+  ball(0.12, 0xf6eed0, 0, -0.045, 0.05, bird, [0.8, 0.7, 1.0]);
+  ball(0.065, 0xf2cf2e, 0, 0.065, 0.15, bird, [1.15, 0.85, 0.6]);
+  ball(0.115, olive, 0, 0.14, 0.11, bird);
+  [-1, 1].forEach((k) => { const w = ball(0.09, wing, k * 0.125, 0.01, -0.03, bird, [0.38, 0.75, 1.25]); w.rotation.y = k * 0.25; });
+  ball(0.07, wing, 0, 0.04, -0.22, bird, [0.75, 0.3, 1.6]).rotation.x = -0.35;
+  const ringM = feltMat(0xffffff), em = eyeMat();
+  [-1, 1].forEach((k) => {
+    const t = shadowy(new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.016, 10, 20), ringM)); t.position.set(k * 0.075, 0.155, 0.15); t.rotation.y = k * 0.9; bird.add(t);
+    const e = shadowy(new THREE.Mesh(new THREE.SphereGeometry(0.023, 14, 10), em)); e.position.set(k * 0.081, 0.155, 0.156); bird.add(e);
+  });
+  const beak = shadowy(new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.08, 10), feltMat(0x3a2d28))); beak.position.set(0, 0.125, 0.24); beak.rotation.x = Math.PI / 2; bird.add(beak);
+  return bird;
+}
+// 臺灣欒樹的蒴果：三片紙質果皮像小燈籠
+function lantern(parent, pos, col, s = 1) {
+  const o = new THREE.Group();
+  strand([V(0, 0, 0), V(0, -0.06, 0)], 0.01, 0x7a5a3a, o);
+  const c = new THREE.Group();
+  latheYarn([[0.001, -0.26], [0.06, -0.22], [0.105, -0.13], [0.09, -0.05], [0.04, -0.01], [0.001, 0]], col, c, { scallop: 0.22, lobes: 3, fuzz: false });
+  c.position.y = -0.05; o.add(c);
+  o.position.copy(pos); o.scale.setScalar(s);
+  parent.add(o);
+  return o;
+}
+
+/* ================= 10 棵主角樹 ================= */
+const FIGS = [
+  {
+    key: "sakura", name: "山櫻花", age: "青", trait: "活潑、有點害羞",
+    feats: [["頭髮", "四種桃紅的鉤針球，像開滿花的樹冠，頭上別著五瓣小櫻花"], ["耳環", "朝下垂的鐘形花＋黃色花蕊（山櫻花的花是往下開的）"], ["衣服", "桃紅貝殼針花邊裙，褲襪是樹皮的紅褐色"], ["手上", "綠繡眼停在手上：春天會來吸花蜜"], ["地上", "掉了一地的花瓣"]],
+    build() {
+      const f = figure({ F: FACES.sakura, legs: 0x9a6646, shoes: 0x7a3b2a, bodies: [[DRESS, 0xf386a9, true]], sleeve: 0xf59bb7, arms: [[0.75, 0.9], [0.3, 0.05]] });
+      const { g, head, R, hp } = f;
+      const hair = hairCap(g, head, R, [0xec6f98, 0xf386a9, 0xe05e8a, 0xf59bb7], { minY: -0.3 });
+      hair.filter((h, i) => h.d.y > 0.2 && h.d.z > -0.3 && i % 2 === 0).forEach(({ p, d }) => flower5(g, p.clone().addScaledVector(d, 0.2), d, 0.11, 0xfbc6d8, 0xffe08a));
+      [-1, 1].forEach((k) => bell(g, head.clone().add(V(k * 0.6, -0.12, 0.12)), 1.2));
+      const bird = makeBird();
+      bird.position.copy(hp[0]).add(V(0, 0.2, 0)); bird.rotation.y = 0.5; bird.scale.setScalar(0.9);
+      g.add(bird);
+      const petal = feltMat(0xf07ba0);
+      [[0.75, 0.45], [-0.6, 0.75], [0.95, -0.3], [-0.9, -0.4], [0.3, 0.95], [-0.2, -0.85], [0.55, -0.8], [-0.95, 0.25]].forEach(([x, z], i) => {
+        const p = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.016, 5), petal));
+        p.position.set(x, TOP + 0.012, z); p.rotation.y = i * 1.3; p.scale.set(1, 1, 0.7); g.add(p);
+      });
+      return g;
+    },
+  },
+  {
+    key: "willow", name: "水柳", age: "青", trait: "溫柔、隨和",
+    feats: [["頭髮", "又長又軟、一條條垂下來的淡綠棉線，像水邊的柳枝"], ["衣服", "水藍色長裙"], ["手上", "捧著一顆小水滴：水柳喜歡長在水邊"], ["地上", "旁邊一小片水池"]],
+    build() {
+      const f = figure({ F: FACES.willow, legs: 0x8f7d63, shoes: 0x5f8f9a, bodies: [[DRESS, 0x9fd4d8, true]], sleeve: 0x9fd4d8, arms: [[0.2, 1.0], [0.2, 1.0]] });
+      const { g, head, R, hp } = f;
+      hairCap(g, head, R, [0x9cc46a, 0x86b45a, 0xb2d27a], { minY: 0.05 });
+      const r = rng(4);
+      for (let i = 0; i < 22; i++) {
+        const phi = Math.PI * 0.32 + (i / 21) * Math.PI * 1.36, d = V(Math.sin(phi), 0.55, Math.cos(phi)).normalize();
+        const s = head.clone().addScaledVector(d, R * 0.98), endY = 1.05 + r() * 0.45, out = 0.18 + r() * 0.1;
+        const pts = [];
+        for (let t = 0; t <= 6; t++) {
+          const u = t / 6;
+          pts.push(V(s.x + Math.sin(phi) * out * Math.sin(u * 2.2) + Math.sin(u * 6 + i) * 0.03, s.y + (endY - s.y) * u, s.z + Math.cos(phi) * out * Math.sin(u * 2.2)));
+        }
+        strand(pts, 0.026, i % 2 ? 0x9cc46a : 0x86b45a, g);
+        leaf(g, pts[6], V(0, -1, 0), 0.07, 0.025, 0xb2d27a);
+      }
+      const mid = hp[0].clone().add(hp[1]).multiplyScalar(0.5).add(V(0, 0.2, 0.12));
+      const drop = latheYarn([[0.001, -0.13], [0.09, -0.11], [0.13, -0.03], [0.11, 0.06], [0.06, 0.15], [0.001, 0.24]], 0x2f8fd8, g);
+      drop.position.copy(mid); drop.scale.setScalar(1.3);
+      const pond = shadowy(new THREE.Mesh(new THREE.CircleGeometry(0.34, 32), feltMat(0x6cb8e0)));
+      pond.rotation.x = -Math.PI / 2; pond.scale.set(1.2, 0.8, 1); pond.position.set(0.78, TOP + 0.012, 0.42); g.add(pond);
+      return g;
+    },
+  },
+  {
+    key: "longan", name: "龍眼", age: "中", trait: "勤勞、熱心",
+    feats: [["頭髮", "深綠色、短短一層，像龍眼茂密的樹冠"], ["衣服", "綠上衣＋農夫圍裙（龍眼是果樹，夏天要採收）"], ["手上", "雙手捧著一大串褐色的龍眼"]],
+    build() {
+      const f = figure({ F: FACES.longan, skin: 0xf5bf94, legs: 0x6d5038, shoes: 0x4a3424, bodies: [[TUNIC, 0x6a9a48]], sleeve: 0x6a9a48, arms: [[0.12, 0.95], [0.12, 0.95]] });
+      const { g, head, R, hp } = f;
+      hairCap(g, head, R, [0x3f6e32, 0x4d7d3a, 0x5a8a40], { minY: 0.0 });
+      const apron = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.355, 0.385, 0.55, 24, 1, true, -0.85, 1.7), feltMat(0xd9b27c)));
+      apron.material.side = THREE.DoubleSide; apron.position.y = 1.1; g.add(apron);
+      const mid = hp[0].clone().add(hp[1]).multiplyScalar(0.5).add(V(0, 0.18, 0.06));
+      strand([mid.clone().add(V(0, 0.18, 0)), mid.clone().add(V(0.03, 0.08, 0)), mid], 0.016, 0x5a4a2a, g);
+      leaf(g, mid.clone().add(V(0, 0.16, 0)), V(0.8, 0.5, 0.2), 0.14, 0.06, 0x4d7d3a);
+      leaf(g, mid.clone().add(V(0, 0.16, 0)), V(-0.7, 0.6, 0.1), 0.12, 0.05, 0x5a8a40);
+      const r = rng(8);
+      for (let i = 0; i < 16; i++) {
+        const lay = Math.floor(i / 5), a = r() * Math.PI * 2, rr = 0.13 - lay * 0.035;
+        ball(0.068, i % 3 ? 0xb8894e : 0xa77a42, mid.x + Math.cos(a) * rr, mid.y - lay * 0.08, mid.z + Math.sin(a) * rr, g);
+      }
+      return g;
+    },
+  },
+  {
+    key: "flame", name: "鳳凰木", age: "青", trait: "熱情、愛熱鬧",
+    feats: [["頭髮", "紅橘色像火燒的尖尖頭髮，旁邊翹出兩片羽毛狀的複葉"], ["帽子", "畢業帽：鳳凰花開正好是畢業季"], ["衣服", "綠上衣＋紅圍巾"], ["手上", "高高舉著一根又長又扁的褐色豆莢"]],
+    build() {
+      const f = figure({ F: FACES.flame, legs: 0x6b4a32, shoes: 0x3a2a20, bodies: [[TUNIC, 0x5aa24a]], sleeve: 0x5aa24a, arms: [[0.35, 0.1], [1.9, 0.35]] });
+      const { g, head, R, hp } = f;
+      const reds = [0xe0402a, 0xf0662f, 0xd93a24, 0xffa23a];
+      hairCap(g, head, R, reds, { minY: -0.05 });
+      [[-0.9, 0.35, -0.2], [0.9, 0.35, -0.2], [-0.75, 0.2, 0.35], [0.75, 0.2, 0.35], [-0.5, 0.1, -0.85], [0.5, 0.1, -0.85], [0, 0.1, -1]].forEach(([x, y, z], i) => {
+        const d = V(x, y, z).normalize();
+        spike(g, head.clone().addScaledVector(d, R * 0.85), d.clone().add(V(0, 1.1, 0)), 0.3, 0.1, reds[i % 4]);
+      });
+      const top = head.clone().add(V(0, R * 0.92, -0.02)), navy = feltMat(0x26305a);
+      const cap = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.42, 0.2, 28), navy)); cap.position.copy(top); g.add(cap);
+      const board = shadowy(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.05, 1.0), navy)); board.position.copy(top).add(V(0, 0.12, 0)); board.rotation.set(0.12, 0.785, 0); g.add(board);
+      const tc = top.clone().add(V(0, 0.16, 0));
+      ball(0.04, 0xffd23f, tc.x, tc.y, tc.z, g);
+      strand([tc, tc.clone().add(V(0.3, -0.02, 0.32)), tc.clone().add(V(0.42, -0.18, 0.42)), tc.clone().add(V(0.43, -0.36, 0.43))], 0.016, 0xffd23f, g);
+      spike(g, tc.clone().add(V(0.43, -0.36, 0.43)), V(0, -1, 0), 0.12, 0.045, 0xffd23f);
+      [-1, 1].forEach((k) => {
+        const s = head.clone().add(V(k * 0.6, 0.15, -0.25)), d = V(k * 0.9, 0.35, -0.3).normalize(), e = s.clone().addScaledVector(d, 0.55);
+        strand([s, s.clone().lerp(e, 0.5).add(V(0, 0.04, 0)), e], 0.012, 0x5a7a2a, g);
+        const side = new THREE.Vector3().crossVectors(d, V(0, 0, 1)).normalize();
+        for (let i = 1; i <= 9; i++) {
+          const t = i / 10, p = s.clone().lerp(e, t);
+          [-1, 1].forEach((j) => leaf(g, p, side.clone().multiplyScalar(j).addScaledVector(d, 0.6), 0.05 * (1.1 - t * 0.5), 0.02, 0x6fb552));
+        }
+      });
+      scarf(g, 1.68, 0.22, 0xe0402a);
+      const pod = tubeYarn(0.06, 0.05, 1.0, 0x5a3a24, g);
+      pod.scale.set(1.4, 1, 0.45); pod.position.copy(hp[1]).add(V(0.05, 0.38, 0)); pod.rotation.z = -0.15;
+      return g;
+    },
+  },
+  {
+    key: "bishop", name: "茄冬", age: "老", trait: "慈祥、愛照顧人",
+    feats: [["帽子", "三片大葉子的葉冠：茄冬是一個葉柄長三片小葉（三出複葉）"], ["頭髮", "白頭髮、白眉毛、白鬍子，頭頂禿禿的"], ["衣服", "紅褐色長袍，是茄冬樹皮的顏色；綠腰帶"], ["配件", "褐色小果實串成的項鍊"], ["手上", "捧著一盆小樹苗：老茄冬常是村子裡的土地公樹，照顧大家"]],
+    build() {
+      const f = figure({ F: FACES.bishop, skin: 0xffd3b4, legs: 0x6b4a32, shoes: 0x3a2a20, feetZ: 0.3, bodies: [[ROBE, 0x8e4b35]], sleeve: 0x8e4b35, arms: [[0.12, 1.0], [0.12, 1.0]] });
+      const { g, head, R, hp } = f;
+      hairCap(g, head, R, [0xf4f1e8, 0xe8e4da], { minY: -0.15, maxY: 0.55, size: 0.3 });
+      const top = head.clone().add(V(0, R * 0.96, 0));
+      strand([top.clone().add(V(0, -0.05, 0)), top.clone().add(V(0.02, 0.08, 0)), top.clone().add(V(-0.02, 0.16, 0))], 0.025, 0x5a7a2a, g);
+      [0, 2.09, 4.19].forEach((a) => leaf(g, top.clone().add(V(0, 0.12, 0)), V(Math.sin(a + 0.5), 0.75, Math.cos(a + 0.5)), 0.34, 0.17, 0x4c8f4a));
+      const sash = 1.12, sr = profR(ROBE, sash);
+      scarf(g, sash, sr + 0.01, 0x5c9a4a);
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        ball(0.04, 0x7a4a2e, Math.sin(a) * 0.23, 1.66 - 0.12 * Math.max(0, Math.cos(a)) ** 2, Math.cos(a) * 0.23 + 0.04 * Math.max(0, Math.cos(a)), g);
+      }
+      const mid = hp[0].clone().add(hp[1]).multiplyScalar(0.5).add(V(0, -0.02, 0.06));
+      const pot = latheYarn([[0.001, 0], [0.09, 0], [0.12, 0.15], [0.14, 0.17], [0.13, 0.2], [0.001, 0.19]], 0xc0703f, g, { fuzz: false });
+      pot.position.copy(mid);
+      ball(0.11, 0x5a3e2a, mid.x, mid.y + 0.18, mid.z, g, [1, 0.25, 1]);
+      const sp = mid.clone().add(V(0, 0.19, 0));
+      strand([sp, sp.clone().add(V(0.01, 0.1, 0)), sp.clone().add(V(-0.01, 0.2, 0))], 0.014, 0x5a8a3a, g);
+      [-1, 1].forEach((k) => leaf(g, sp.clone().add(V(0, 0.19, 0)), V(k, 0.6, 0.2), 0.08, 0.04, 0x6fb552));
+      return g;
+    },
+  },
+  {
+    key: "floss", name: "美人樹", age: "青", trait: "自信、愛漂亮",
+    feats: [["身體", "肚子圓鼓鼓的綠色瓶子裙：美人樹的樹幹中間會膨大，像酒瓶"], ["衣服", "裙子上一顆顆深綠色的刺（樹幹上的瘤刺）"], ["頭髮", "粉紅長髮＋包包頭，側邊一朵大大的粉紅花、淺色花心"], ["手上", "舉著小鏡子照：愛漂亮"]],
+    build() {
+      const f = figure({ F: FACES.floss, legs: 0x7a9e5e, shoes: 0xe05e8a, bodies: [[BOTTLE, 0x7fb069]], sleeve: 0xf7b3d2, arms: [[0.55, 1.25], [0.5, -0.1]] });
+      const { g, head, R, hp } = f;
+      hairCap(g, head, R, [0xf29cc4, 0xf7b3d2, 0xe882b2], { minY: -0.45 });
+      ball(0.25, 0xf29cc4, head.x, head.y + R * 0.98, head.z - 0.12, g);
+      const fp = head.clone().add(V(0.52, 0.36, 0.3));
+      flower5(g, fp, V(0.75, 0.35, 0.55), 0.26, 0xf06aa8, 0xfff0c0);
+      thorns(g, BOTTLE, 16, 0x4e7a3c, 0.75, 1.4, 6);
+      const m = new THREE.Group(), hpL = hp[0];
+      strand([V(0, -0.2, 0), V(0, -0.02, 0)], 0.025, 0xe05e8a, m);
+      const fr = shadowy(new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.025, 10, 28), feltMat(0xf06aa8))); fr.position.y = 0.11; m.add(fr);
+      const back = shadowy(new THREE.Mesh(new THREE.CircleGeometry(0.12, 28), feltMat(0xf7b3d2))); back.position.set(0, 0.11, -0.005); back.rotation.y = Math.PI; m.add(back);
+      const glass = new THREE.Mesh(new THREE.CircleGeometry(0.11, 28), new THREE.MeshPhysicalMaterial({ color: 0xdfe8ef, metalness: 1, roughness: 0.08, envMapIntensity: 1.6 }));
+      glass.position.set(0, 0.11, 0.003); m.add(glass);
+      m.position.copy(hpL).add(V(0, 0.06, 0));
+      m.scale.setScalar(1.3);
+      m.lookAt(m.position.clone().add(V(0.55, 0.1, 1)));
+      g.add(m);
+      return g;
+    },
+  },
+  {
+    key: "goldenrain", name: "臺灣欒樹", age: "中", trait: "好奇、愛變化",
+    feats: [["頭髮", "黃色頭髮上一簇簇小黃花（秋天開花）"], ["髮飾", "垂著粉紅、紅色、褐色的三瓣小燈籠：蒴果會從紅轉褐"], ["衣服", "三層蛋糕裙：黃、粉紅、褐，一棵樹有好幾種顏色，又叫「四色樹」"], ["手上", "提著一個蒴果燈籠，一邊眉毛挑高、好奇地看"]],
+    build() {
+      const T1 = [[0.001, 1.3], [0.36, 1.3], [0.33, 1.42], [0.28, 1.55], [0.16, 1.7], [0.001, 1.72]];
+      const T2 = [[0.001, 1.0], [0.47, 1.0], [0.42, 1.12], [0.36, 1.32], [0.001, 1.33]];
+      const T3 = [[0.001, 0.66], [0.57, 0.66], [0.52, 0.78], [0.45, 1.02], [0.001, 1.03]];
+      const f = figure({ F: FACES.goldenrain, legs: 0x6b4a32, shoes: 0xb8603a, bodies: [[T1, 0xe8c840], [T2, 0xe8806a, true], [T3, 0xb08458, true]], sleeve: 0xe8c840, arms: [[0.55, 0.75], [0.35, 0.1]] });
+      const { g, head, R, hp } = f;
+      const hair = hairCap(g, head, R, [0xf5d63a, 0xf0c92a, 0xffe25a], { minY: -0.12 });
+      const r = rng(12);
+      hair.filter(({ d }) => d.y > 0.35).forEach(({ p, d }) => {
+        for (let i = 0; i < 4; i++) { const q = p.clone().addScaledVector(d, 0.22).add(V((r() - 0.5) * 0.14, (r() - 0.5) * 0.06, (r() - 0.5) * 0.14)); ball(0.045, 0xffe14a, q.x, q.y, q.z, g); }
+      });
+      const cols = [0xe2606a, 0xd94f5c, 0xb08458, 0xf08a8a, 0xe2606a];
+      [[-0.62, -0.05, 0.05], [0.62, -0.05, 0.05], [-0.45, 0.0, -0.45], [0.45, 0.0, -0.45], [0, 0.05, -0.62]].forEach(([x, y, z], i) => lantern(g, head.clone().add(V(x, y, z)), cols[i], 1.1));
+      const s0 = hp[0].clone(), s1 = s0.clone().add(V(-0.18, 0.4, 0.1));
+      strand([s0, s0.clone().lerp(s1, 0.5).add(V(-0.04, 0, 0)), s1], 0.018, 0x7a5a3a, g);
+      strand([s1, s1.clone().add(V(-0.08, -0.03, 0))], 0.012, 0x7a5a3a, g);
+      lantern(g, s1.clone().add(V(-0.08, -0.03, 0)), 0xe2606a, 1.7);
+      return g;
+    },
+  },
+  {
+    key: "kapok", name: "木棉", age: "中", trait: "勇敢、急性子",
+    feats: [["頭髮", "光禿禿的褐色樹枝頭（木棉先開花、後長葉），頭頂一朵大大的橘紅五瓣花"], ["衣服", "灰褐樹皮背心，上面有一顆顆刺（木棉樹幹有瘤刺），袖子是花的橘紅色"], ["手上", "一手握拳往上舉（英雄樹），一手抓著一團白棉絮：果實裂開會飄出棉花"]],
+    build() {
+      const f = figure({ F: FACES.kapok, skin: 0xf5bf94, legs: 0x6b5a48, shoes: 0x3a2a20, bodies: [[TUNIC, 0x9b8b7a]], sleeve: 0xec7a3a, arms: [[0.4, 0.85], [2.3, 0.2]] });
+      const { g, head, R, hp } = f;
+      hairCap(g, head, R, [0x7a5a40, 0x6a4c34, 0x86664a], { minY: 0.0, size: 0.3 });
+      [[-0.35, 0.6, -0.3], [0.4, 0.55, -0.35], [-0.6, 0.35, 0.1], [0.62, 0.3, 0.05]].forEach(([x, y, z]) => {
+        const s = head.clone().add(V(x, y, z)), e = s.clone().add(V(x * 0.4, 0.3, z * 0.3));
+        strand([s, s.clone().lerp(e, 0.5).add(V(0.03, 0, 0)), e], 0.03, 0x6a4c34, g);
+        strand([s.clone().lerp(e, 0.6), s.clone().lerp(e, 0.6).add(V(x > 0 ? 0.1 : -0.1, 0.1, 0))], 0.018, 0x6a4c34, g);
+      });
+      flower5(g, head.clone().add(V(0.12, R * 0.92, 0.25)), V(0.2, 1, 1.1), 0.4, 0xe8502a, 0xffc94a);
+      thorns(g, TUNIC, 12, 0xd8cbb5, 0.95, 1.45, 3);
+      const c = hp[0].clone().add(V(0, 0.1, 0.05));
+      [[0, 0, 0, 0.13], [0.1, 0.05, 0.03, 0.1], [-0.09, 0.06, 0.02, 0.1], [0.02, 0.13, -0.02, 0.09]].forEach(([x, y, z, rr]) => ball(rr, 0xfdfbf5, c.x + x, c.y + y, c.z + z, g));
+      return g;
+    },
+  },
+  {
+    key: "camphor", name: "樟樹", age: "中老", trait: "冷靜、博學",
+    feats: [["頭髮", "亮綠色的頭髮（樟樹葉子油亮），兩鬢灰白"], ["臉", "戴眼鏡、表情平靜"], ["衣服", "綠色長袍、米白領子，像老學者"], ["手上", "捧著一本打開的書：早年臺灣的樟腦很有名，樟樹是很有學問的老師"]],
+    build() {
+      const f = figure({ F: FACES.camphor, skin: 0xffd0ae, legs: 0x4a3a2a, shoes: 0x2f2620, feetZ: 0.3, bodies: [[ROBE, 0x4f8a42]], sleeve: 0x4f8a42, arms: [[0.14, 1.05], [0.14, 1.05]] });
+      const { g, head, R, hp } = f;
+      hairCap(g, head, R, [0x5f9a4c, 0x6fae58, 0x4e8a3e], { minY: 0.05 });
+      [-1, 1].forEach((k) => { ball(0.17, 0xc9c2b6, head.x + k * 0.6, head.y + 0.02, head.z - 0.05, g); ball(0.14, 0xb9b2a6, head.x + k * 0.52, head.y - 0.15, head.z - 0.2, g); });
+      scarf(g, 1.66, 0.2, 0xf2e8d2);
+      const book = new THREE.Group(), cover = feltMat(0x8a3a2a), page = feltMat(0xf8f0dc);
+      [-1, 1].forEach((k) => {
+        const half = new THREE.Group();
+        const cv = shadowy(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.02), cover)); cv.position.x = k * 0.13; half.add(cv);
+        const pg = shadowy(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.31, 0.03), page)); pg.position.set(k * 0.125, 0, 0.022); half.add(pg);
+        half.rotation.y = -k * 0.32;
+        book.add(half);
+      });
+      book.position.copy(hp[0].clone().add(hp[1]).multiplyScalar(0.5)).add(V(0, 0.1, 0.1));
+      book.rotation.x = -0.75;
+      g.add(book);
+      return g;
+    },
+  },
+  {
+    key: "banyan", name: "榕樹", age: "老", trait: "可靠、慢條斯理",
+    feats: [["頭髮", "大大一頂蓬蓬的深綠樹冠帽，上面有橘色的小榕果"], ["鬍子", "白色八字鬍、半闔的眼睛"], ["髮尾", "帽沿垂下一條條氣生根（榕樹的鬍鬚）"], ["手上", "拄著一根氣生根長成的支柱根當拐杖"], ["衣服", "樹幹色長袍"]],
+    build() {
+      const f = figure({ F: FACES.banyan, skin: 0xf9c9a2, legs: 0x6b4a32, shoes: 0x3a2a20, feetZ: 0.3, bodies: [[ROBE, 0x8a6a4a]], sleeve: 0x8a6a4a, arms: [[0.3, 0.1], [0.42, 0.25]] });
+      const { g, head, R, hp } = f;
+      const greens = [0x4a8a46, 0x5a9a4e, 0x3f7a3f, 0x66a356];
+      const cap = hairCap(g, head, R, greens, { minY: 0.12, size: 0.42, dist: 0.86 });
+      const brim = [];
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2, front = Math.max(0, Math.cos(a));
+        const p = head.clone().add(V(Math.sin(a) * 0.8, 0.3 + 0.24 * front, Math.cos(a) * 0.8));
+        ball(0.22, greens[i % 4], p.x, p.y, p.z, g, [1, 0.75, 1]);
+        brim.push({ p, a, front });
+      }
+      const r = rng(9);
+      cap.concat(brim.map(({ p }) => ({ p, d: p.clone().sub(head).normalize() }))).forEach(({ p, d }, i) => {
+        if (i % 2) return;
+        const q = p.clone().addScaledVector(d, 0.2).add(V((r() - 0.5) * 0.1, 0, (r() - 0.5) * 0.1));
+        ball(0.04, 0xe8743a, q.x, q.y, q.z, g);
+      });
+      brim.forEach(({ p, a, front }, i) => {
+        if (front > 0.55) return;
+        const s = p.clone().add(V(0, -0.12, 0)), endY = 1.15 + r() * 0.5, sway = 0.04 + r() * 0.04, pts = [];
+        for (let t = 0; t <= 6; t++) { const u = t / 6; pts.push(V(s.x + Math.sin(u * 5 + i) * sway * u + Math.sin(a) * 0.06 * u, s.y + (endY - s.y) * u, s.z + Math.cos(u * 4 + i) * sway * u + Math.cos(a) * 0.06 * u)); }
+        strand(pts, 0.018, 0xa5835c, g);
+      });
+      const h = hp[1], top = h.clone().add(V(0, 0.2, 0)), bot = V(h.x + 0.08, TOP, h.z + 0.12), pts = [];
+      for (let t = 0; t <= 8; t++) { const u = t / 8; pts.push(top.clone().lerp(bot, u).add(V(Math.sin(u * 9) * 0.025, 0, Math.cos(u * 7) * 0.02))); }
+      strand(pts, 0.045, 0xa5835c, g);
+      [-1, 0, 1].forEach((k) => strand([bot.clone().add(V(0, 0.1, 0)), bot.clone().add(V(k * 0.1, 0.02, 0.06 - Math.abs(k) * 0.05)), bot.clone().add(V(k * 0.16, -0.01, 0.1 - Math.abs(k) * 0.08))], 0.02, 0xa5835c, g));
+      return g;
+    },
+  },
+];
+
+/* ================= 給遊戲用的介面（跟舊的黏土版一樣，app.js 不用改呼叫方式） ================= */
+const NAME_TO_SP = { "茄冬": "茄冬/重陽木" };
+const MODELS = Object.fromEntries(FIGS.map((f) => [NAME_TO_SP[f.name] ?? f.name, f.build]));
+export const hasClay = (sp) => !!MODELS[sp];
+export const CLAY_SPECIES = Object.keys(MODELS);
+// 擬人公仔比樹樣高（有帽子、樹冠帽），鏡頭往後退一點、看高一點
+function stage(r) {
+  const s = makeStage(r);
+  s.camera.position.set(0, 2.4, 7.2);
+  s.camera.lookAt(0, 2.08, 0);
+  return s;
 }
 
 /* ---------- 圖鑑小圖：預先算好的圖片檔 img/clay/<檔名>.webp ----------
-   遊戲執行時不再即時算小圖（手機省時間），圖鑑直接讀圖片檔；檔名對照在 app.js 的 CLAY_THUMB。
+   遊戲執行時不即時算小圖（手機省時間），圖鑑直接讀圖片檔；檔名對照在 app.js 的 CLAY_THUMB。
    改了公仔造型後要重新產生：在本機預覽的開發者主控台執行
      (await import("/js/clay.js")).downloadClayThumbs()
    瀏覽器會下載 10 個 .webp，放進 public/img/clay/ 覆蓋舊檔即可。 */
@@ -642,21 +789,22 @@ export const CLAY_FILES = {
 export async function renderClayThumbs(size = 288, quality = 0.86) {
   const canvas = document.createElement("canvas");
   const r = makeRenderer(canvas, true);
+  r.setClearColor(0x000000, 0);
   r.setPixelRatio(1);
   r.setSize(size, size, false);
-  const stage = makeStage(r);
+  const st = stage(r);
   const out = [];
   for (const sp of Object.keys(MODELS)) {
     const model = MODELS[sp]();
-    model.rotation.y = -0.35;                  // 斜 3/4 角度比較有立體感
-    stage.scene.add(model);
-    r.render(stage.scene, stage.camera);
+    model.rotation.y = -0.3;                  // 斜一點比較有立體感
+    st.scene.add(model);
+    r.render(st.scene, st.camera);
     const blob = await new Promise((res) => canvas.toBlob(res, "image/webp", quality));
     out.push({ sp, name: `${CLAY_FILES[sp]}.webp`, blob });
-    stage.scene.remove(model);
-    disposeTree(model);
+    st.scene.remove(model);
+    disposeModel(model);
   }
-  stage.scene.environment?.dispose();
+  st.scene.environment?.dispose();
   r.dispose();
   r.forceContextLoss();
   return out;
@@ -674,11 +822,12 @@ export async function downloadClayThumbs() {
 /* ---------- 樹種視窗：可以轉的公仔 ---------- */
 export function createClayViewer(canvas, sp, { reduced = false } = {}) {
   const r = makeRenderer(canvas);
+  r.setClearColor(0x000000, 0);
   r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-  const { scene, camera } = makeStage(r);
+  const { scene, camera } = stage(r);
   const model = MODELS[sp]();
   scene.add(model);
-  let yaw = -0.35, vel = 0, dragging = false, lastX = 0, idle = 0, raf = 0, t = 0, last = performance.now();
+  let yaw = -0.3, vel = 0, dragging = false, lastX = 0, idle = 0, raf = 0, t = 0, last = performance.now();
   const resize = () => {
     const w = canvas.clientWidth || 260, h = canvas.clientHeight || 260;
     r.setSize(w, h, false);
@@ -704,7 +853,7 @@ export function createClayViewer(canvas, sp, { reduced = false } = {}) {
       yaw += vel; vel *= Math.pow(0.04, dt);                  // 放手後慣性慢慢停
       // 一陣子沒碰：慢慢轉回正面，輕輕左右擺
       if (idle > 2.5 && !reduced) {
-        const home = Math.round(yaw / (Math.PI * 2)) * Math.PI * 2 - 0.35 + Math.sin(t * 0.7) * 0.35;
+        const home = Math.round(yaw / (Math.PI * 2)) * Math.PI * 2 - 0.3 + Math.sin(t * 0.7) * 0.35;
         yaw += (home - yaw) * (1 - Math.exp(-dt * 1.5));
       }
     }
@@ -725,7 +874,7 @@ export function createClayViewer(canvas, sp, { reduced = false } = {}) {
       canvas.removeEventListener("pointermove", move);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", up);
-      disposeTree(scene);
+      disposeModel(scene);
       scene.environment?.dispose();
       r.dispose();
       r.forceContextLoss();
