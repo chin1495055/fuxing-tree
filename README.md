@@ -31,3 +31,4 @@
 2. Worker → Settings → **Runtime** variables and secrets → Add variable，類型勾 **Secret**：
    - `QR_SECRET`：測試站和正式站用不同的值。正式站的值決定印出來的 QR 樹牌網址，設定後不要再改。
    - `ADMIN_PASSWORD`：老師管理頁的共用密碼，至少 10 個字。換密碼後所有老師要重新登入。
+   - `CWA_KEY`（可以不設）：中央氣象署開放資料平台的授權碼（到 opendata.cwa.gov.tw 註冊會員後取得）。設了地圖天氣才會跟北投當下一樣；沒設就一直是晴天。`/api/health` 的 `cwaKey` 可以確認有沒有設到。

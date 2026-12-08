@@ -250,6 +250,9 @@ export const api = {
   // 本機沒有管理頁可以改籤：直接給內建的 10 支（跟資料庫初始內容一樣）
   async getFortunes() { await delay(); return FORTUNES; },
 
+  // 本機連不到氣象署：給一個假的晴天（要看別的天氣，網址加 ?weather=rain 之類，app.js 會蓋過去）
+  async getWeather() { await delay(); return { kind: "sunny", text: "晴（本機假資料）", temp: 22, rainNow: false, station: null, at: new Date().toISOString() }; },
+
   async reportNickname(playerId, reason) {
     await delay();
     const list = store.get("reports", []);

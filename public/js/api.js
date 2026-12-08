@@ -82,6 +82,9 @@ const realApi = {
   /** 大樹靈籤：啟用中的籤（老師在管理頁編輯），照排序 */
   async getFortunes() { return (await call("GET", "/fortunes")).fortunes; },
 
+  /** 地圖天氣（北投現在的天氣；伺服器沒設定氣象署金鑰或查不到時是 null） */
+  async getWeather() { return (await call("GET", "/weather")).weather; },
+
   async reportNickname(playerId, reason) { await call("POST", "/reports", { playerId, reason }); return true; },
 
   /** 刪除伺服器上的帳號，並清掉這支手機上的資料 */

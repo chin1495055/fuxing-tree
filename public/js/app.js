@@ -28,6 +28,7 @@ import { drawFortune, GRADES, FORTUNES } from "./fortune.js";
 import { ZONES } from "./zones.js";
 import { SHIRTS, PANTS, SKINS, HATS, SHOES, HAIRS, HAIR_COLORS, BACKS, HANDS, SHOULDERS, ACC_KEYS, xpFrom, LEVELS, levelOf,
   REWARDS, rewardFor, rewardName, rewardOpen as rewardOpenIn, openRewards as openRewardsIn } from "./rewards.js";
+import { isKind as isWxKind } from "./weather.js";
 import { BADGE_SHAPES, BADGE_COLORS, BADGE_ICONS, badgeSvg } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
 let clayMod = null;
@@ -707,6 +708,42 @@ async function handleRoute() {
 }
 addEventListener("hashchange", handleRoute);
 
+/* ================= 天氣 ================= */
+// 跟北投現在的天氣一樣（伺服器向中央氣象署查，public/js/weather.js）。只改地圖畫面，不影響澆水和任何玩法。
+// 2026-12-08 使用者決定：不顯示天氣圖示、溫度，只讓學生感受到地圖在變；資料來源寫在地圖右下角的出處說明。
+// 網址加 ?weather=sunny|cloudy|overcast|rain|storm 可以直接看某種天氣（測試用，本機和測試站都可以）。
+let weather = null, weatherAt = 0;
+const WX_CACHE_MS = 3 * 3600e3;
+function wxOverride() {
+  const k = new URLSearchParams(location.search).get("weather");
+  return isWxKind(k) ? k : null;
+}
+// 用了真的氣象資料時，地圖出處多寫一句「天氣：中央氣象署」
+const showWxCredit = () => { $("#attr-wx").hidden = !(weather && !wxOverride()); };
+async function loadWeather(first = false) {
+  const force = wxOverride();
+  let shown = !first; // 畫面上已經有天氣了：之後的變化慢慢轉過去
+  if (first && !force) {
+    // 先用手機上記的（3 小時內），畫面一開就是對的天氣，不會先晴天再變
+    const c = store.get("weather");
+    if (c?.kind && isWxKind(c.kind) && Date.now() - (c.savedAt || 0) < WX_CACHE_MS) { weather = c; world.setWeather(c.kind, true); shown = true; }
+  }
+  let w = null;
+  if (force) w = { kind: force };
+  else { try { w = await api.getWeather(); } catch { /* 連不上：留著原本的 */ } }
+  weatherAt = Date.now();
+  if (w && isWxKind(w.kind)) { weather = { ...w, savedAt: Date.now() }; if (!force) store.set("weather", weather); }
+  else if (weather && Date.now() - (weather.savedAt || 0) > WX_CACHE_MS) weather = null; // 太舊了：回到晴天
+  world.setWeather(weather?.kind || "sunny", !shown);
+  showWxCredit();
+}
+function setupWeather() {
+  loadWeather(true);
+  // 每 15 分鐘更新；切回畫面時超過 15 分鐘也更新
+  setInterval(() => { if (!document.hidden) loadWeather(); }, 15 * 60e3);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - weatherAt > 15 * 60e3) loadWeather(); });
+}
+
 /* ================= HUD ================= */
 function refreshHud() {
   // 地圖上不顯示「認識幾種／共幾種」（2026-12-05 使用者決定）；進度看圖鑑與「我的」。
@@ -1282,6 +1319,7 @@ function onboard() {
   unlocks = await api.getUnlocks();
   try { water = await api.getWater(); } catch { water = null; } // 伺服器還沒建澆水資料表時，先不顯示澆水
   loadFortunes();   // 不用等：抽籤前拿到就用新的，沒拿到就用手機上存的
+  setupWeather();   // 不用等：天氣拿到才慢慢變過去
   world.setAvatar(player.avatar);
   world.setUnlocked(unlocks);
   const saved = store.get("pos");

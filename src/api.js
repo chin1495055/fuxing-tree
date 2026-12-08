@@ -19,6 +19,7 @@
 //   GET    /api/visits?id=     全校足跡：這棵樹最近 7 天、和全部有幾個人來過（只有人數，沒有名字和時間）
 //   POST   /api/reports        檢舉暱稱 {playerId, reason}
 //   GET    /api/fortunes       大樹靈籤：啟用中的籤（老師在管理頁編輯；不用登入）→ {fortunes: [...]}
+//   GET    /api/weather        地圖天氣（北投，中央氣象署資料，伺服器記 10 分鐘；不用登入）→ {weather: {kind, text, temp, rainNow, station, at} | null}
 //   GET    /api/health         檢查資料庫連線，回傳 stage
 //   GET    /api/dev/qr-links   （只有測試站）取得 QR 樹牌測試連結的驗證碼
 //
@@ -30,6 +31,7 @@ import { checkName } from "../public/js/moderation.js";
 import { dailyFeatured } from "../public/js/daily.js";
 import { puzzleOf } from "../public/js/zones.js";
 import { BADGE_DEFAULT, cleanBadge } from "../public/js/badge.js";
+import { SCHOOL, buildWeather } from "../public/js/weather.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 個字，去掉容易看錯的 0 O 1 I
 const MAX_TEAM = 5;
@@ -534,13 +536,47 @@ async function getFortunes(request, env) {
   return { fortunes: results.map(fortuneOut) };
 }
 
+/* ---------------- 地圖天氣 ---------------- */
+// 伺服器代學生向中央氣象署查（金鑰 CWA_KEY 放在 Worker 的 Secret，不進網頁），查到的結果記 10 分鐘：
+// 全校同時打開也只會查一次。查不到時用 3 小時內最後一次成功的結果；再沒有就回 null（地圖維持晴天）。
+const CWA = "https://opendata.cwa.gov.tw/api/v1/rest/datastore/";
+const WX_FRESH = 10 * 60e3, WX_STALE = 3 * 3600e3;
+let wxMemo = null; // { at, weather }
+export const resetWeatherCache = () => { wxMemo = null; }; // 測試用
+
+async function cwaJson(id, key, params = "") {
+  const res = await fetch(`${CWA}${id}?Authorization=${encodeURIComponent(key)}&format=JSON${params}`, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`CWA ${id} ${res.status}`);
+  return res.json();
+}
+
+async function getWeather(request, env) {
+  if (!env.CWA_KEY) return { weather: null, reason: "no-key" };
+  const t = Date.now();
+  if (wxMemo && t - wxMemo.at < WX_FRESH) return { weather: wxMemo.weather };
+  const [fc, rain] = await Promise.allSettled([
+    cwaJson("F-D0047-061", env.CWA_KEY, `&LocationName=${encodeURIComponent(SCHOOL.town)}`),
+    cwaJson("O-A0002-001", env.CWA_KEY),
+  ]);
+  let weather = null;
+  try { weather = buildWeather(fc.value, rain.value, t); } catch (e) { console.error("weather parse", e); }
+  if (weather) {
+    weather.at = new Date(t).toISOString();
+    wxMemo = { at: t, weather };
+    return { weather };
+  }
+  console.error("weather fetch", fc.reason || "", rain.reason || "");
+  if (wxMemo && t - wxMemo.at < WX_STALE) return { weather: wxMemo.weather };
+  return { weather: null, reason: "unavailable" };
+}
+
 /* ---------------- 其他 ---------------- */
 
 async function health(request, env) {
   const row = await env.DB.prepare("SELECT 1 AS ok").first();
   let schema = null;
   try { schema = (await env.DB.prepare("SELECT MAX(version) AS v FROM schema_version").first())?.v ?? null; } catch { /* 還沒建表 */ }
-  return { stage: env.STAGE || "production", db: row?.ok === 1, schema, qrSecret: Boolean(env.QR_SECRET), adminPassword: Boolean(env.ADMIN_PASSWORD), waterPerDay: waterLimit(env), time: now() };
+  return { stage: env.STAGE || "production", db: row?.ok === 1, schema, qrSecret: Boolean(env.QR_SECRET), adminPassword: Boolean(env.ADMIN_PASSWORD), cwaKey: Boolean(env.CWA_KEY), waterPerDay: waterLimit(env), time: now() };
 }
 
 async function devQrLinks(request, env, url) {
@@ -571,6 +607,7 @@ const ROUTES = {
   "GET /api/visits": visits,
   "POST /api/reports": report,
   "GET /api/fortunes": getFortunes,
+  "GET /api/weather": getWeather,
   "GET /api/health": health,
   "GET /api/dev/qr-links": devQrLinks,
 };

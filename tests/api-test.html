@@ -26,6 +26,8 @@ import { FEATURED_IDS, dailyFeatured } from "../public/js/daily.js";
 import { handleAdmin } from "../src/admin.js";
 import { FORTUNES } from "../public/js/fortune.js";
 import { createFakeDb, makeD1 } from "./fake-d1.js";
+import { resetWeatherCache } from "../src/api.js";
+import { decideKind, parseForecast, parseRain, buildWeather } from "../public/js/weather.js";
 
 const out = document.getElementById("out");
 let passed = 0, failed = 0;
@@ -328,6 +330,73 @@ async function main() {
   check("測試站可以取得 QR 測試連結", r.ok && r.links["500001"] === k && Object.keys(r.links).length === 2, JSON.stringify(r));
   r = await req("GET", "/dev/qr-links?ids=500001", undefined, undefined, { ...env, STAGE: undefined });
   check("正式站拿不到 QR 測試連結", r.status === 404);
+
+  // ===== 地圖天氣 =====
+  const kinds = [["晴", false, "sunny"], ["多雲時晴", false, "cloudy"], ["多雲", false, "cloudy"], ["陰", false, "overcast"], ["多雲時陰短暫陣雨", false, "overcast"],
+    ["多雲時陰短暫陣雨", true, "rain"], ["陰短暫陣雨或雷雨", true, "storm"], ["陰短暫陣雨或雷雨", false, "overcast"], ["晴午後短暫雷陣雨", false, "cloudy"],
+    ["陰時多雲短暫雨", null, "rain"], ["午後短暫雷陣雨", null, "storm"], ["晴", true, "rain"], [null, false, "cloudy"]];
+  const badKind = kinds.filter(([t, rn, k]) => decideKind(t, rn) !== k);
+  check("天氣：預報文字＋雨量站 → 5 種天氣（預報說有雨但雨量站沒量到就不畫雨）", !badKind.length, JSON.stringify(badKind.map(([t, rn]) => [t, rn, decideKind(t, rn)])));
+  const NOW = Date.parse("2026-12-08T10:00:00+08:00");
+  const fcNew = { records: { Locations: [{ LocationsName: "臺北市", Location: [
+    { LocationName: "中山區", WeatherElement: [{ ElementName: "天氣現象", Time: [{ StartTime: "2026-12-08T09:00:00+08:00", EndTime: "2026-12-08T12:00:00+08:00", ElementValue: [{ Weather: "晴", WeatherCode: "01" }] }] }] },
+    { LocationName: "北投區", WeatherElement: [
+      { ElementName: "溫度", Time: [{ DataTime: "2026-12-08T09:00:00+08:00", ElementValue: [{ Temperature: "19" }] }, { DataTime: "2026-12-08T12:00:00+08:00", ElementValue: [{ Temperature: "22" }] }] },
+      { ElementName: "天氣現象", Time: [
+        { StartTime: "2026-12-08T06:00:00+08:00", EndTime: "2026-12-08T09:00:00+08:00", ElementValue: [{ Weather: "晴", WeatherCode: "01" }] },
+        { StartTime: "2026-12-08T09:00:00+08:00", EndTime: "2026-12-08T12:00:00+08:00", ElementValue: [{ Weather: "多雲時陰短暫陣雨", WeatherCode: "10" }] }] }] }] }] } };
+  let f = parseForecast(fcNew, "北投區", NOW);
+  check("天氣：讀鄉鎮預報（新版欄位）：取北投區、包含現在的時段、最接近現在的溫度", f.text === "多雲時陰短暫陣雨" && f.temp === 19, JSON.stringify(f));
+  const fcOld = { records: { locations: [{ location: [{ locationName: "北投區", weatherElement: [
+    { elementName: "Wx", time: [{ startTime: "2026-12-08 09:00:00", endTime: "2026-12-08 12:00:00", elementValue: [{ value: "陰", measures: "自定義 Wx 文字" }] },
+      { startTime: "2026-12-08 12:00:00", endTime: "2026-12-08 15:00:00", elementValue: [{ value: "晴" }] }] },
+    { elementName: "T", time: [{ dataTime: "2026-12-08 09:00:00", elementValue: [{ value: "18" }] }] }] }] }] } };
+  f = parseForecast(fcOld, "北投區", NOW);
+  check("天氣：舊版欄位也讀得懂（沒寫時區當台灣時間）", f.text === "陰" && f.temp === 18, JSON.stringify(f));
+  check("天氣：找不到北投區、或資料長得不對時回 null，不會出錯", parseForecast({}, "北投區").text === null && parseForecast({ records: { Locations: [{ Location: [{ LocationName: "士林區" }] }] } }).text === null);
+  const st = (name, lat, lon, p10, p1h) => ({ StationName: name, GeoInfo: { Coordinates: [{ CoordinateName: "TWD67", StationLatitude: 0, StationLongitude: 0 }, { CoordinateName: "WGS84", StationLatitude: lat, StationLongitude: lon }] },
+    RainfallElement: { Past10Min: { Precipitation: p10 }, Past1hr: { Precipitation: p1h } } });
+  const rainJson = (nearP10, nearP1h) => ({ records: { Station: [st("遠站", 25.0, 121.5, 5, 9), st("壞站", 25.1432, 121.5021, -999, -999), st("近站", 25.150, 121.510, nearP10, nearP1h)] } });
+  let rn = parseRain(rainJson(0, 0));
+  check("天氣：雨量站取 5 公里內最近、有資料的那站（儀器故障的跳過）", rn.station === "近站" && rn.rainNow === false, JSON.stringify(rn));
+  check("天氣：最近 10 分鐘有雨＝在下雨；1 小時累積 0.5 毫米以上也算；-998 當沒下雨",
+    parseRain(rainJson(0.5, 0.5)).rainNow === true && parseRain(rainJson(0, 1)).rainNow === true && parseRain(rainJson(0, 0.2)).rainNow === false && parseRain(rainJson(-998, -998)).rainNow === false);
+  check("天氣：5 公里內沒有雨量站 → 不知道（只看預報）", parseRain({ records: { Station: [st("遠站", 25.0, 121.5, 5, 9)] } }).rainNow === null);
+  const bw = buildWeather(fcNew, rainJson(1, 2), NOW);
+  check("天氣：兩份資料合起來（雨量站在下雨 → 雨）", bw?.kind === "rain" && bw.temp === 19 && bw.station === "近站", JSON.stringify(bw));
+  check("天氣：兩份都讀不到回 null（不亂猜）", buildWeather({}, {}, NOW) === null);
+
+  resetWeatherCache();
+  r = await req("GET", "/weather");
+  check("天氣 API：沒設定 CWA_KEY 時回 null（地圖維持晴天），不用登入", r.ok && r.weather === null && r.reason === "no-key", JSON.stringify(r));
+  check("health：有沒有設定 CWA_KEY", (await req("GET", "/health")).cwaKey === false && (await req("GET", "/health", undefined, undefined, { ...env, CWA_KEY: "k" })).cwaKey === true);
+  const realFetch = globalThis.fetch;
+  let cwaCalls = [], cwaFail = false;
+  globalThis.fetch = async (url) => {
+    cwaCalls.push(String(url));
+    if (cwaFail) throw new Error("network down");
+    const body = String(url).includes("F-D0047-061") ? fcNew : rainJson(0, 0);
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  };
+  try {
+    const wenv = { ...env, CWA_KEY: "test-key" };
+    const realNow = Date.now;
+    Date.now = () => NOW;
+    try {
+      resetWeatherCache();
+      r = await req("GET", "/weather", undefined, undefined, wenv);
+      check("天氣 API：向氣象署查預報＋雨量（金鑰只在伺服器）", r.ok && r.weather?.kind === "overcast" && r.weather.temp === 19 && cwaCalls.length === 2
+        && cwaCalls.every((u) => u.includes("Authorization=test-key")) && cwaCalls.some((u) => u.includes("F-D0047-061")) && cwaCalls.some((u) => u.includes("O-A0002-001")), JSON.stringify(r) + cwaCalls.join(" "));
+      r = await req("GET", "/weather", undefined, undefined, wenv);
+      check("天氣 API：10 分鐘內再問不會再查一次", r.weather?.kind === "overcast" && cwaCalls.length === 2, String(cwaCalls.length));
+      Date.now = () => NOW + 11 * 60e3; cwaFail = true;
+      r = await req("GET", "/weather", undefined, undefined, wenv);
+      check("天氣 API：過了 10 分鐘查不到 → 先用上一次的結果", r.ok && r.weather?.kind === "overcast" && cwaCalls.length === 4, JSON.stringify(r));
+      Date.now = () => NOW + 4 * 3600e3;
+      r = await req("GET", "/weather", undefined, undefined, wenv);
+      check("天氣 API：太舊（3 小時）又查不到 → null", r.ok && r.weather === null && r.reason === "unavailable", JSON.stringify(r));
+    } finally { Date.now = realNow; }
+  } finally { globalThis.fetch = realFetch; resetWeatherCache(); }
 
   // ===== 老師管理頁 =====
   const adminLogin = (password, name = "測試老師", ip = "2.2.2.2", e = env) =>

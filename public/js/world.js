@@ -307,7 +307,8 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   // near 會跟著遠近調（近看 0.5 才不會切到樹幹；遠看調大，地面上的路、跑道才不會閃爍）；far 要涵蓋遠山與天空
   const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 4000);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8aa896, 1.15));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x8aa896, 1.15);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0d4, 1.8);
   sun.position.set(160, 260, 110);
   if (Q.shadow) {
@@ -442,6 +443,8 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   // 不能太藍：地面上的霧太藍會看起來像湖或海。
   const SKY_HORIZON = 0xe2edf2;
   const MIST_D0 = 6, MIST_D1 = 70;
+  const mistColor = new THREE.Color(SKY_HORIZON);
+  let wxFog = 1; // 天氣的霧距倍數（1＝晴天；陰天、下雨變小＝霧拉近），applyCam 會用到，所以放在前面
   const mistPoly = openRing(C.boundary).map(([x, z]) => new THREE.Vector2(x, z));
   const timeU = { value: 0 }; // 霧、雲共用的時間（秒），在主迴圈更新
   // 平滑雜訊（value noise ＋ 疊加），霧和雲都用它，讓形狀像真的雲霧而不是規則波紋
@@ -460,7 +463,7 @@ float fbm(vec2 p) {
   function addMist(m) {
     m.onBeforeCompile = (s) => {
       s.uniforms.uMistPoly = { value: mistPoly };
-      s.uniforms.uMistColor = { value: new THREE.Color(SKY_HORIZON) };
+      s.uniforms.uMistColor = { value: mistColor }; // 跟天氣一起變色（共用同一個顏色物件）
       s.uniforms.uTime = timeU;
       s.vertexShader = s.vertexShader
         .replace("void main() {", "varying vec3 vMistW;\nvoid main() {")
@@ -511,6 +514,7 @@ void main() {`)
     return base * (0.75 + layer * 0.12) * (1 + wig);
   };
   // 越遠越藍越淡（空氣透視），最近一層是看得出綠意的山
+  const ridges = []; // 陰天、下雨時整片調暗
   [[2700, 0x9dbdd6, 2], [2250, 0x7eaea2, 1], [1800, 0x5f9a6c, 0]].forEach(([R, hex, layer]) => {
     const g = newBuf(), N = 120;
     for (let i = 0; i < N; i++) {
@@ -522,7 +526,9 @@ void main() {`)
       g.p.push(x0, -30, z0, x1, -30, z1, x1, h1, z1, x0, -30, z0, x1, h1, z1, x0, h0, z0);
       [foot, foot, top, foot, top, top].forEach((c) => g.c.push(c.r, c.g, c.b));
     }
-    bufMesh(g, { fog: false, basic: true }).renderOrder = -1;
+    const m = bufMesh(g, { fog: false, basic: true });
+    m.renderOrder = -1;
+    ridges.push(m);
   });
 
   // 天空：上藍下淡的漸層＋會慢慢飄的雲層＋太陽光暈，全部在一個球的 shader 裡算（一次繪製、不用貼圖）
@@ -533,29 +539,34 @@ void main() {`)
       uTop: { value: new THREE.Color(0x3f97de) },   // 天頂：飽和的天空藍
       uHorizon: { value: new THREE.Color(SKY_HORIZON) },
       uSun: { value: sun.position.clone().normalize() },
+      uCover: { value: 0 },   // 天氣：0＝晴天的零散雲，1＝整片雲
+      uGray: { value: 0 },    // 天氣：雲有多灰（下雨、雷雨比較暗）
     },
     vertexShader: `varying vec3 vDir;
 void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec3 vDir;
-uniform float uTime; uniform vec3 uTop, uHorizon, uSun;
+uniform float uTime, uCover, uGray; uniform vec3 uTop, uHorizon, uSun;
 ${NOISE_GLSL}
 void main() {
   vec3 d = normalize(vDir);
   float h = max(d.y, 0.0);
   vec3 col = mix(uHorizon, uTop, pow(h, 0.4));   // 離開地平線很快就轉成天空藍
   float sd = max(dot(d, uSun), 0.0);
-  col += vec3(1.0, 0.93, 0.8) * (pow(sd, 8.0) * 0.18 + pow(sd, 200.0) * 0.6);   // 太陽周圍的暖色光暈
+  float sunVis = 1.0 - uCover * 0.85;                               // 雲越多，太陽光暈越淡
+  col += vec3(1.0, 0.93, 0.8) * (pow(sd, 8.0) * 0.18 + pow(sd, 200.0) * 0.6) * sunVis;   // 太陽周圍的暖色光暈
   if (d.y > 0.0) {
     // 把視線投影到一層高空雲上：越靠地平線雲越扁、越密，有透視感
     vec2 uv = d.xz / (d.y + 0.08) * 0.9;
-    vec2 wind = vec2(uTime * 0.006, uTime * 0.0025);
+    vec2 wind = vec2(uTime * 0.006, uTime * 0.0025) * (1.0 + uGray);  // 壞天氣雲飄快一點
     float c = fbm(uv * 1.3 + wind) * 0.65 + fbm(uv * 3.1 - wind * 1.7) * 0.35;
-    float cover = smoothstep(0.48, 0.72, c);
-    float shade = smoothstep(0.5, 0.85, c);                         // 雲厚的地方底部略暗
+    // 天氣越差，雲的門檻越低（雲越多），整片陰天時雲幾乎蓋滿、只剩濃淡
+    float cover = smoothstep(0.48 - uCover * 0.42, 0.72 - uCover * 0.3, c);
+    float shade = smoothstep(0.5 - uCover * 0.2, 0.85, c);          // 雲厚的地方底部略暗
     vec3 cloud = mix(vec3(1.0, 0.99, 0.97), vec3(0.80, 0.84, 0.88), shade * 0.7);
-    cloud += vec3(1.0, 0.9, 0.75) * pow(sd, 6.0) * 0.25;           // 靠近太陽的雲邊被照亮
+    cloud = mix(cloud, vec3(0.50, 0.55, 0.60) * (0.85 + shade * 0.15), uGray * (0.4 + shade * 0.6));   // 雨雲：灰、厚的地方更暗
+    cloud += vec3(1.0, 0.9, 0.75) * pow(sd, 6.0) * 0.25 * sunVis;  // 靠近太陽的雲邊被照亮
     float fade = smoothstep(0.0, 0.18, d.y);                       // 地平線附近融進霧裡
-    col = mix(col, cloud, cover * fade * 0.92);
+    col = mix(col, cloud, cover * fade * (0.92 + uCover * 0.06));
   }
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -1020,8 +1031,7 @@ void main() {
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     sky.position.copy(camera.position);
     // 霧跟著鏡頭遠近走：校園保持清楚，外圍街廓慢慢淡掉
-    scene.fog.near = cam.d + 140;
-    scene.fog.far = cam.d + 900;
+    setFog(); // 陰天、下雨時霧拉近（wxFog）
     // 腳下光圈：近看約 1 公尺寬，遠看跟著放大，螢幕上大小差不多
     marker.scale.setScalar(THREE.MathUtils.clamp(cam.d * 0.014, 0.4, 6));
     youTag.position.y = 2.3 + Math.max(0, cam.d - 40) * 0.03;
@@ -1243,6 +1253,115 @@ void main() {
   new ResizeObserver(resize).observe(stage);
   resize();
 
+  /* ---------- 天氣（2026-12-08）：晴、多雲、陰、雨、雷雨。天氣資料由 app.js 給（public/js/weather.js）。
+     只動天空的雲量／灰度、陽光強弱、霧的顏色與遠近、遠山明暗，再加雨絲和偶爾的閃電；切換時幾秒內慢慢變過去。 ---------- */
+  const WX = {
+    //          天頂色     地平線／霧色 雲量 雲灰  陽光  環境光 環境光色   遠山色     霧距  雨量
+    sunny:    [0x3f97de, 0xe2edf2, 0.00, 0.00, 1.80, 1.15, 0xffffff, 0xffffff, 1.00, 0],
+    cloudy:   [0x5c9bd0, 0xdfe7eb, 0.45, 0.10, 1.25, 1.18, 0xf4f7fa, 0xeef1f3, 0.92, 0],
+    overcast: [0x97a4ae, 0xd2d8dc, 1.00, 0.35, 0.55, 1.30, 0xe6eaee, 0xc9cfd4, 0.78, 0],
+    rain:     [0x7d8a95, 0xbec6cc, 1.00, 0.60, 0.38, 1.22, 0xd8dee3, 0xaeb6bd, 0.62, 1],
+    storm:    [0x5a6570, 0xa3acb4, 1.00, 0.85, 0.25, 1.08, 0xc8cfd6, 0x8f99a2, 0.52, 1.5],
+  };
+  const wxState = (k) => {
+    const p = WX[k] || WX.sunny;
+    return { top: new THREE.Color(p[0]), hor: new THREE.Color(p[1]), cover: p[2], gray: p[3], sun: p[4], hemi: p[5], hemiSky: new THREE.Color(p[6]), ridge: new THREE.Color(p[7]), fog: p[8], rain: p[9] };
+  };
+  const wxNow = wxState("sunny");
+  let wxGoal = null, wxKind = "sunny";
+  function setFog() {
+    scene.fog.near = cam.d + 140 * wxFog;
+    scene.fog.far = cam.d + 900 * wxFog;
+  }
+  function applyWx() {
+    const s = wxNow, u = sky.material.uniforms;
+    u.uTop.value.copy(s.top); u.uHorizon.value.copy(s.hor); u.uCover.value = s.cover; u.uGray.value = s.gray;
+    scene.fog.color.copy(s.hor); mistColor.copy(s.hor); puffMesh.material.uniforms.uTint.value.copy(s.hor);
+    sun.intensity = s.sun; hemi.intensity = s.hemi; hemi.color.copy(s.hemiSky);
+    ridges.forEach((m) => m.material.color.copy(s.ridge));
+    wxFog = s.fog; setFog();
+    rainMat.uniforms.uAlpha.value = Math.min(1, s.rain) * 0.5;
+    rain.geometry.setDrawRange(0, Math.round(Math.min(1, s.rain / 1.5) * RAIN_N) * 2);
+    rain.visible = s.rain > 0.02 && !reduced; // 偏好減少動態：不畫雨絲，只把天色變暗
+  }
+  function stepWx(dt) {
+    if (!wxGoal) return;
+    const k = 1 - Math.exp(-dt / 1.1), g = wxGoal, s = wxNow;
+    let left = 0;
+    for (const key of ["top", "hor", "hemiSky", "ridge"]) { s[key].lerp(g[key], k); left = Math.max(left, Math.abs(s[key].r - g[key].r) + Math.abs(s[key].g - g[key].g) + Math.abs(s[key].b - g[key].b)); }
+    for (const key of ["cover", "gray", "sun", "hemi", "fog", "rain"]) { s[key] += (g[key] - s[key]) * k; left = Math.max(left, Math.abs(g[key] - s[key])); }
+    if (left < 0.002) { Object.assign(s, { ...g, top: s.top.copy(g.top), hor: s.hor.copy(g.hor), hemiSky: s.hemiSky.copy(g.hemiSky), ridge: s.ridge.copy(g.ridge) }); wxGoal = null; }
+    applyWx();
+  }
+  function setWeather(kind, instant = false) {
+    if (!WX[kind]) kind = "sunny";
+    wxKind = kind;
+    const g = wxState(kind);
+    if (instant || reduced) {
+      Object.assign(wxNow, g);
+      wxGoal = null;
+      applyWx();
+    } else wxGoal = g;
+    nextBolt = 4 + Math.random() * 6;
+  }
+
+  // 雨絲：一條條短線，放在鏡頭前方一個箱子裡循環落下（位置在 shader 算，不用每幀改資料）。
+  // 跟著世界座標固定，鏡頭移動時雨不會黏在畫面上。畫質低的手機少畫一點。
+  const RAIN_N = [2400, 1600, 800][quality] || 1600;
+  const rainGeo = new THREE.BufferGeometry();
+  {
+    const seed = new Float32Array(RAIN_N * 6), end = new Float32Array(RAIN_N * 2);
+    let s4 = 11;
+    const r4 = () => ((s4 = (s4 * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < RAIN_N; i++) {
+      const a = r4(), b = r4(), c = r4();
+      seed.set([a, b, c, a, b, c], i * 6);
+      end[i * 2 + 1] = 1;
+    }
+    rainGeo.setAttribute("position", new THREE.BufferAttribute(seed, 3));
+    rainGeo.setAttribute("aEnd", new THREE.BufferAttribute(end, 1));
+  }
+  const rainMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false,
+    uniforms: { uTime: { value: 0 }, uOrigin: { value: new V3() }, uBox: { value: new V3(70, 46, 70) }, uAlpha: { value: 0 } },
+    vertexShader: `attribute float aEnd;
+uniform float uTime; uniform vec3 uOrigin, uBox;
+varying float vA;
+void main() {
+  vec3 s = position;   // 0～1 的亂數種子
+  float speed = 24.0 + s.z * 10.0, len = 0.9 + s.x * 0.7;
+  vec3 p;
+  p.x = uOrigin.x + mod(s.x * uBox.x - uOrigin.x, uBox.x) - uBox.x * 0.5;
+  p.z = uOrigin.z + mod(s.z * uBox.z * 7.31 - uOrigin.z, uBox.z) - uBox.z * 0.5;
+  p.y = uOrigin.y - uBox.y * 0.5 + mod(s.y * uBox.y - uTime * speed, uBox.y);
+  p += vec3(0.16, 1.0, 0.05) * len * aEnd;    // 上端稍微偏一點：有風的斜雨
+  vA = step(0.0, p.y) * mix(0.9, 0.25, aEnd);  // 掉到地面以下的不畫；尾巴淡一點
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+}`,
+    fragmentShader: `uniform float uAlpha; varying float vA;
+void main() { gl_FragColor = vec4(0.88, 0.92, 0.96, uAlpha * vA); }`,
+  });
+  const rain = new THREE.LineSegments(rainGeo, rainMat);
+  rain.frustumCulled = false;
+  rain.renderOrder = 5;
+  rain.visible = false;
+  scene.add(rain);
+  const rainAt = new V3(), camDir = new V3();
+
+  // 雷雨：偶爾閃一下（間隔 8～20 秒、很短；偏好減少動態時不閃）
+  let nextBolt = 6, bolt = 0;
+  function stepStorm(dt) {
+    if (wxKind !== "storm" || reduced) { if (bolt) { bolt = 0; hemi.intensity = wxNow.hemi; } return; }
+    nextBolt -= dt;
+    if (nextBolt <= 0) { bolt = 0.45; nextBolt = 8 + Math.random() * 12; }
+    if (bolt > 0) {
+      bolt = Math.max(0, bolt - dt);
+      // 0.45 秒內閃兩下
+      const f = bolt > 0.3 ? 1 : bolt > 0.22 ? 0.15 : bolt > 0.12 ? 0.7 : 0;
+      hemi.intensity = wxNow.hemi + f * 1.1;
+    }
+  }
+
   let active = true, raf = 0;
   const clock = new THREE.Clock();
   function frame() {
@@ -1253,6 +1372,15 @@ void main() {
     const tw = reduced ? 0 : t;
     timeU.value = tw;
     if (!reduced) updatePuffs(tw, dt);
+    stepWx(dt);
+    stepStorm(dt);
+    if (rain.visible) {
+      // 雨的箱子放在鏡頭前方（拉遠時也只在鏡頭附近下，像雨打在鏡頭前）
+      camera.getWorldDirection(camDir);
+      rainAt.copy(camera.position).addScaledVector(camDir, Math.min(cam.d * 0.5, 30));
+      rainMat.uniforms.uOrigin.value.copy(rainAt);
+      rainMat.uniforms.uTime.value = t;
+    }
 
     // 走路
     if (me.path) {
@@ -1338,7 +1466,8 @@ void main() {
   return {
     renderer,
     get me() { return { x: me.x, z: me.z }; },
-    setAvatar, setUnlocked, setDaily, featuredPos, select, walk, stop, teleport, focus, setActive,
+    setAvatar, setUnlocked, setDaily, featuredPos, select, walk, stop, teleport, focus, setActive, setWeather,
+    get weather() { return wxKind; },
     place(x, z) { me.x = x; me.z = z; placeAvatar(); },
     home() { focus(0, 10, homeDistance(), false, 0); },
     northUp() {
