@@ -685,12 +685,13 @@ function setupAttribution() {
     if (open) auto = setTimeout(() => set(false), 8000);
   });
 }
-function onView({ yaw }) {
+// 指北針：地圖轉過方向，或學生自己調過上下角度時出現；按了轉回正北、角度回到自動
+function onView({ yaw, tilted }) {
   const b = $("#btn-compass");
   if (!b) return;
   const deg = (yaw * 180) / Math.PI;
   const off = Math.abs(((deg % 360) + 540) % 360 - 180) > 2;
-  b.hidden = !off;
+  b.hidden = !off && !tilted;
   b.firstElementChild.style.transform = `rotate(${deg}deg)`;
 }
 
@@ -1359,6 +1360,12 @@ function onboard() {
   $("#btn-me").addEventListener("click", () => world.centerOnMe());
   $("#btn-home").addEventListener("click", () => world.home());
   $("#btn-compass").addEventListener("click", () => world.northUp());
+  // 第一次玩：提示可以調上下角度（只出現一次，記在 fuxing.tiltTip）
+  if (!store.get("tiltTip")) setTimeout(() => {
+    if (current !== "map" || !$("#modal").hidden) return;   // 正在看別的頁或視窗：下次開遊戲再提示
+    store.set("tiltTip", 1);
+    toast(matchMedia("(pointer: coarse)").matches ? "兩指一起上下滑，可以調整地圖的角度" : "按住 Shift 上下拖曳，可以調整地圖的角度", 4500);
+  }, 6000);
   handleRoute();
   window.__fuxing = { world, nav, treeById, walkToTree, walkToPoint }; // 測試用
   if (!store.get("seenHint")) {

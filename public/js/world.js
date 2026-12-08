@@ -990,8 +990,13 @@ void main() {
     const u = THREE.MathUtils.clamp(Math.log(d / TILT_NEAR) / Math.log(TILT_FAR / TILT_NEAR), 0, 1);
     return u * u * (3 - 2 * u);                     // 0 = 最平，1 = 俯視
   };
-  // yaw：鏡頭繞目標點水平旋轉的角度（0 = 正北朝上）
-  const cam = { tx: 0, tz: 10, d: 300, yaw: 0, goal: null, follow: false };
+  // 學生自己調角度（2026-12-08）：兩指一起上下滑（電腦 Shift／右鍵上下拖）。調過就固定在那個角度，
+  // 縮放不會再自動變；按指北針、看全校、回到小人才回到自動。範圍：拉近 5°～89°，拉遠時至少 35°
+  // （太平會跑到校園外貼地，看到地圖外的空白）。不做到 90°：正對下方時算不出畫面的「上」，會亂轉。
+  const TILT_MAX = THREE.MathUtils.degToRad(89), TILT_MIN_NEAR = THREE.MathUtils.degToRad(5), TILT_MIN_FAR = THREE.MathUtils.degToRad(35);
+  const tiltMin = (d) => TILT_MIN_NEAR + (TILT_MIN_FAR - TILT_MIN_NEAR) * tiltOf(d);
+  // yaw：鏡頭繞目標點水平旋轉的角度（0 = 正北朝上）；tilt：學生自己調的俯角（null＝自動）
+  const cam = { tx: 0, tz: 10, d: 300, yaw: 0, goal: null, follow: false, tilt: null, tilting: false };
   const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const bx = C.boundary.map((p) => p[0]), bz = C.boundary.map((p) => p[1]);
   const lim = { x0: Math.min(...bx) - 30, x1: Math.max(...bx) + 30, z0: Math.min(...bz) - 30, z1: Math.max(...bz) + 30 };
@@ -1009,15 +1014,16 @@ void main() {
     cam.yaw = wrapAngle(cam.yaw);
     const k = tiltOf(cam.d);
     let pitch = PITCH_NEAR + (PITCH_FAR - PITCH_NEAR) * k;
+    if (cam.tilt !== null) pitch = cam.tilt = THREE.MathUtils.clamp(cam.tilt, tiltMin(cam.d), TILT_MAX);
     const lookY = EYE_Y * (1 - k);
-    // 視線被校舍擋住：鏡頭往上抬，越過屋頂看下來
-    if (cam.d < 160) for (let n = 0; n < 10 && sightBlocked(pitch, lookY); n++) pitch = Math.min(1.35, pitch + 0.08);
-    // 抬高／放低要慢慢來，不要一下跳過去
+    // 視線被校舍擋住：鏡頭往上抬，越過屋頂看下來（已經比 1.35 高就不動）
+    if (cam.d < 160) for (let n = 0; n < 10 && pitch < 1.35 && sightBlocked(pitch, lookY); n++) pitch = Math.min(1.35, pitch + 0.08);
+    // 抬高／放低要慢慢來，不要一下跳過去（學生正在用手指調的時候直接跟手）
     const now = performance.now();
     const step = Math.min(0.05, (now - pitchT) / 1000);
     pitchT = now;
     pitchGoal = pitch;
-    pitchNow = pitchNow === null ? pitch : pitchNow + (pitch - pitchNow) * (1 - Math.exp(-step * 8));
+    pitchNow = pitchNow === null || cam.tilting ? pitch : pitchNow + (pitch - pitchNow) * (1 - Math.exp(-step * 8));
     pitch = pitchNow;
     // 鏡頭放低時可能鑽進校舍：沿視線往小人方向拉近，直到不在建築裡（只影響畫面，不改 cam.d）
     let de = cam.d;
@@ -1038,8 +1044,12 @@ void main() {
     const far = cam.d > 230;
     if (far !== lastFar) { lastFar = far; bldgLabels.forEach((el) => el.classList.toggle("hide", far)); }
     stage.classList.toggle("far", cam.d > 330);
-    if (cam.yaw !== lastYaw) { lastYaw = cam.yaw; onView?.({ yaw: cam.yaw }); }
+    const tilted = cam.tilt !== null;
+    if (cam.yaw !== lastYaw || tilted !== lastTilted) { lastYaw = cam.yaw; lastTilted = tilted; onView?.({ yaw: cam.yaw, tilted }); }
   }
+  let lastTilted = false;
+  // 開始調角度：從畫面上現在的角度接著調，不會跳
+  const tiltNow = () => pitchNow ?? (PITCH_NEAR + (PITCH_FAR - PITCH_NEAR) * tiltOf(cam.d));
   let lastFar = null, lastYaw = null, pitchNow = null, pitchGoal = 0, pitchT = 0;
   // 從目標點往鏡頭方向取樣，看中間有沒有校舍（最靠近小人的 15% 不算，避免小人貼牆時一直判定被擋）
   function sightBlocked(pitch, lookY) {
@@ -1063,6 +1073,8 @@ void main() {
   let gesture = null; // { kind: 'pan'|'pinch'|'turn', ... }
   let tapCandidate = null;
   const ROT_START = 0.2; // 兩指要先扭超過約 11° 才開始旋轉，避免縮放時不小心轉到
+  // 兩指上下滑調角度：兩指都要往同方向移動超過 TILT_START 像素、指距變化小於 TILT_SPREAD 才算（小學生容易誤觸，門檻放寬一點）
+  const TILT_START = 18, TILT_SPREAD = 28, TILT_SPEED = 2.2; // 滑完整個畫面高度約轉 126°
   const angleOf = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
   // 把地面上的 anchor 點拉回到螢幕上的 (cx, cy)
   function pinAnchor(anchor, cx, cy) {
@@ -1084,7 +1096,7 @@ void main() {
     if (pts.length === 1 && turn) {
       // 電腦：右鍵／Shift 拖曳，左右拖動 = 繞畫面中心旋轉
       const r = el.getBoundingClientRect();
-      gesture = { kind: "turn", x0: pts[0].x, yaw0: cam.yaw, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+      gesture = { kind: "turn", x0: pts[0].x, y0: pts[0].y, yaw0: cam.yaw, tilt0: tiltNow(), tiltOn: false, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
       gesture.anchor = groundAt(gesture.cx, gesture.cy);
     } else if (pts.length === 1) {
       gesture = { kind: "pan", anchor: groundAt(pts[0].x, pts[0].y) };
@@ -1094,6 +1106,7 @@ void main() {
       gesture = {
         kind: "pinch", dist0: Math.hypot(a.x - b.x, a.y - b.y) || 1, d0: cam.d, anchor: groundAt(mid.x, mid.y),
         ang0: angleOf(a, b), yaw0: cam.yaw, rotating: false,
+        a0: { ...a }, b0: { ...b }, tilt: false, noTilt: false, tx0: cam.tx, tz0: cam.tz,
       };
     }
   }
@@ -1121,10 +1134,34 @@ void main() {
       }
     } else if (gesture.kind === "turn" && pts.length === 1) {
       cam.yaw = gesture.yaw0 - ((pts[0].x - gesture.x0) / Math.max(el.clientWidth, 1)) * Math.PI * 1.5;
+      // 上下拖：調角度（往上拖＝放平、往下拖＝抬高）；先拖超過一點點才開始，左右轉的時候不會順便改到
+      const dyT = pts[0].y - gesture.y0;
+      if (!gesture.tiltOn && Math.abs(dyT) > 12) { gesture.tiltOn = true; gesture.y0 = pts[0].y; gesture.tilt0 = tiltNow(); }
+      if (gesture.tiltOn) { cam.tilt = gesture.tilt0 + ((pts[0].y - gesture.y0) / Math.max(el.clientHeight, 1)) * TILT_SPEED; cam.tilting = true; }
       applyCam();
-      pinAnchor(gesture.anchor, gesture.cx, gesture.cy);
+      // 調角度時繞著看的那一點轉（不用畫面中心的地面點去拉，放平時那一點會跑很遠）
+      if (!gesture.tiltOn) pinAnchor(gesture.anchor, gesture.cx, gesture.cy);
+    } else if (gesture.kind === "pinch" && pts.length >= 2 && gesture.tilt) {
+      // 兩指一起上下滑：只改角度，不縮放、不旋轉
+      const my = (pts[0].y + pts[1].y) / 2;
+      cam.tilt = gesture.tilt0 + ((my - gesture.my0) / Math.max(el.clientHeight, 1)) * TILT_SPEED;
+      cam.tilting = true;
+      applyCam();   // 繞著看的那一點轉，位置不動
     } else if (gesture.kind === "pinch" && pts.length >= 2) {
       const [a, b] = pts;
+      // 判斷是不是「兩指一起上下滑」：兩指往同一個方向上下移動、指距幾乎沒變、沒在扭
+      if (!gesture.tilt && !gesture.noTilt && !gesture.rotating) {
+        const da = a.y - gesture.a0.y, db = b.y - gesture.b0.y;
+        const spread = Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - gesture.dist0);
+        if (spread > TILT_SPREAD) gesture.noTilt = true;     // 已經在縮放了：這次就不調角度
+        else if (Math.sign(da) === Math.sign(db) && Math.min(Math.abs(da), Math.abs(db)) > TILT_START) {
+          Object.assign(gesture, { tilt: true, tilt0: tiltNow(), my0: (a.y + b.y) / 2 });
+          // 判斷前那一點點縮放、平移還原
+          cam.d = gesture.d0; cam.yaw = gesture.yaw0; cam.tx = gesture.tx0; cam.tz = gesture.tz0;
+          applyCam();
+          return;
+        }
+      }
       cam.d = gesture.d0 * (gesture.dist0 / (Math.hypot(a.x - b.x, a.y - b.y) || 1));
       const dAng = wrapAngle(angleOf(a, b) - gesture.ang0);
       if (!gesture.rotating && Math.abs(dAng) > ROT_START) {
@@ -1146,6 +1183,7 @@ void main() {
     if (e.type === "pointerup" && tapCandidate && pointers.size === 0 && performance.now() - tapCandidate.t < 500) handleTap(e.clientX, e.clientY);
     tapCandidate = null;
     gesture = null;
+    if (cam.tilting) { cam.tilting = false; applyCam(); }
     if (pointers.size) startGesture();
   }
   el.addEventListener("pointerup", endPointer);
@@ -1469,15 +1507,18 @@ void main() { gl_FragColor = vec4(0.88, 0.92, 0.96, uAlpha * vA); }`,
     setAvatar, setUnlocked, setDaily, featuredPos, select, walk, stop, teleport, focus, setActive, setWeather,
     get weather() { return wxKind; },
     place(x, z) { me.x = x; me.z = z; placeAvatar(); },
-    home() { focus(0, 10, homeDistance(), false, 0); },
+    // 看全校、指北針、回到小人：角度都回到自動
+    home() { cam.tilt = null; focus(0, 10, homeDistance(), false, 0); },
     northUp() {
-      // 以畫面中心為準轉回正北，不改位置與遠近
+      // 以畫面中心為準轉回正北、角度回到自動，不改位置與遠近
+      cam.tilt = null;
       const g = cam.goal;
       focus(g ? g.tx : cam.tx, g ? g.tz : cam.tz, g ? g.d : cam.d, reduced, 0);
     },
     get yaw() { return cam.yaw; },
-    get view() { return { tx: cam.tx, tz: cam.tz, d: cam.d, yaw: cam.yaw, cam: camera.position.toArray() }; }, // 測試用
-    centerOnMe() { cam.follow = true; focus(me.x, me.z, Math.min(cam.d, 140), false); },
+    get tilted() { return cam.tilt !== null; },
+    get view() { return { tx: cam.tx, tz: cam.tz, d: cam.d, yaw: cam.yaw, tilt: cam.tilt, pitch: pitchNow, cam: camera.position.toArray() }; }, // 測試用
+    centerOnMe() { cam.tilt = null; cam.follow = true; focus(me.x, me.z, Math.min(cam.d, 140), false); },
   };
 }
 
