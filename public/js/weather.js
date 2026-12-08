@@ -6,7 +6,9 @@
    - 現在有沒有下雨：O-A0002-001 自動雨量站，取離學校最近（5 公里內）的雨量站，最近 10 分鐘或 1 小時有雨量就算在下雨
    預報說會下雨、但雨量站沒量到雨 → 只畫陰天或多雲；雨量站量到雨 → 一定畫雨（預報有「雷」就畫雷雨）。 */
 
-export const SCHOOL = { lat: 25.1431703, lon: 121.5020904, town: "北投區" };
+// 座標＝campus-data.js 的 origin（復興高中校園）。預報最細只到行政區，所以天空和溫度用北投區預報；
+// 學校裡沒有雨量站，下雨與否用離這個點最近的雨量站（目前是北投國小站）。
+export const SCHOOL = { name: "復興高中", lat: 25.1431703, lon: 121.5020904, town: "北投區" };
 
 export const KINDS = {
   sunny: { name: "晴" },
@@ -107,10 +109,14 @@ export function parseRain(json, at = SCHOOL, maxKm = 5) {
   return best || { rainNow: null, station: null, km: null };
 }
 
-/** 兩份資料 → 前端要的樣子 */
+/** 兩份資料 → 前端要的樣子
+    place＝天氣代表的地點；area＝預報用的行政區；station／stationKm＝參考的雨量站和它離學校幾公里 */
 export function buildWeather(forecastJson, rainJson, nowMs = Date.now()) {
   const f = forecastJson ? parseForecast(forecastJson, SCHOOL.town, nowMs) : { text: null, temp: null };
-  const r = rainJson ? parseRain(rainJson) : { rainNow: null, station: null };
+  const r = rainJson ? parseRain(rainJson) : { rainNow: null, station: null, km: null };
   if (f.text === null && r.rainNow === null) return null; // 兩份都讀不到：不要亂猜
-  return { kind: decideKind(f.text, r.rainNow), text: f.text, temp: f.temp === null ? null : Math.round(f.temp), rainNow: r.rainNow, station: r.station };
+  return {
+    kind: decideKind(f.text, r.rainNow), text: f.text, temp: f.temp === null ? null : Math.round(f.temp), rainNow: r.rainNow,
+    place: SCHOOL.name, area: SCHOOL.town, station: r.station, stationKm: r.km ?? null,
+  };
 }

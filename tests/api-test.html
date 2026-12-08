@@ -364,6 +364,8 @@ async function main() {
   check("天氣：5 公里內沒有雨量站 → 不知道（只看預報）", parseRain({ records: { Station: [st("遠站", 25.0, 121.5, 5, 9)] } }).rainNow === null);
   const bw = buildWeather(fcNew, rainJson(1, 2), NOW);
   check("天氣：兩份資料合起來（雨量站在下雨 → 雨）", bw?.kind === "rain" && bw.temp === 19 && bw.station === "近站", JSON.stringify(bw));
+  check("天氣：回傳地點是復興高中、預報區是北投區、附雨量站距離", bw?.place === "復興高中" && bw.area === "北投區" && bw.stationKm > 0.5 && bw.stationKm < 2, JSON.stringify(bw));
+  check("天氣：沒有雨量資料時 stationKm 是 null", buildWeather(fcNew, {}, NOW)?.stationKm === null);
   check("天氣：兩份都讀不到回 null（不亂猜）", buildWeather({}, {}, NOW) === null);
 
   resetWeatherCache();

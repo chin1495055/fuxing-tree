@@ -19,7 +19,7 @@
 //   GET    /api/visits?id=     全校足跡：這棵樹最近 7 天、和全部有幾個人來過（只有人數，沒有名字和時間）
 //   POST   /api/reports        檢舉暱稱 {playerId, reason}
 //   GET    /api/fortunes       大樹靈籤：啟用中的籤（老師在管理頁編輯；不用登入）→ {fortunes: [...]}
-//   GET    /api/weather        地圖天氣（北投，中央氣象署資料，伺服器記 10 分鐘；不用登入）→ {weather: {kind, text, temp, rainNow, station, at} | null}
+//   GET    /api/weather        地圖天氣（北投，中央氣象署資料，伺服器記 10 分鐘；不用登入）→ {weather: {kind, text, temp, rainNow, place, area, station, stationKm, at} | null}
 //   GET    /api/health         檢查資料庫連線，回傳 stage
 //   GET    /api/dev/qr-links   （只有測試站）取得 QR 樹牌測試連結的驗證碼
 //
