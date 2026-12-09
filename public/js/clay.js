@@ -832,7 +832,8 @@ export async function downloadClayThumbs() {
 }
 
 /* ---------- 樹種視窗：可以轉的公仔 ---------- */
-export function createClayViewer(canvas, sp, { reduced = false } = {}) {
+// spin＞0：一直慢慢自己轉（每秒幾弧度，載入畫面用）；0＝樹種視窗的「轉回正面、左右擺」
+export function createClayViewer(canvas, sp, { reduced = false, spin = 0 } = {}) {
   const r = makeRenderer(canvas);
   r.setClearColor(0x000000, 0);
   r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -863,8 +864,9 @@ export function createClayViewer(canvas, sp, { reduced = false } = {}) {
     if (!dragging) {
       idle += dt;
       yaw += vel; vel *= Math.pow(0.04, dt);                  // 放手後慣性慢慢停
+      if (spin && !reduced) yaw += spin * dt;                  // 一直慢慢轉
       // 一陣子沒碰：慢慢轉回正面，輕輕左右擺
-      if (idle > 2.5 && !reduced) {
+      else if (idle > 2.5 && !reduced) {
         const home = Math.round(yaw / (Math.PI * 2)) * Math.PI * 2 - 0.3 + Math.sin(t * 0.7) * 0.35;
         yaw += (home - yaw) * (1 - Math.exp(-dt * 1.5));
       }

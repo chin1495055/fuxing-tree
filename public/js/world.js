@@ -12,7 +12,7 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
    模型單位：腳底 y=0，頭頂約 3.0；地圖上再整體縮成真人大小。
    造型設定 cfg：shirt/pants/skin/hairColor（色碼）、hair（short/long/pony）、hat（none/cap/straw/leaf/rainhat/grad/kapok/crown/cloud）、
    配件分三個位置，可以同時各戴一個：back＝背上（none/bag/tote）、acc＝手上（none/lens/can/sprout/leafbrella/cup）、shoulder＝肩膀（none/bird/globe）。
-   shoes（none＝一般鞋/boots）。哪些要等級、主角樹、澆水或減碳任務天數才能用，規則在 rewards.js 的 REWARDS。 */
+   shoes（none＝一般鞋/canvas/sneaker/boots/roots/recycle）。哪些要等級、主角樹、澆水或減碳任務天數才能用，規則在 rewards.js 的 REWARDS。 */
 export const AVATAR_DEFAULT = { shirt: "#2f7a4f", pants: "#3b4a6b", skin: "#f1c9a0", hat: "none", hair: "short", hairColor: "#3a2a20", acc: "none", back: "none", shoulder: "none", shoes: "none" };
 /** 補上預設值；舊資料的 acc＝bag／bird（以前配件只能選一個）換到背上／肩膀 */
 export function normAvatar(cfg = {}) {
@@ -190,6 +190,43 @@ export function buildAvatar(shadow = false) {
         part(new THREE.TorusGeometry(0.2, 0.03, 6, 20), dk, 0, -0.49, 0, sg).rotation.x = Math.PI / 2;
         part(S(0.21), y, 0, -0.87, 0.08, sg).scale.set(0.98, 0.6, 1.38);
         part(new THREE.CylinderGeometry(0.2, 0.21, 0.06, 16), dk, 0, -0.97, 0.07, sg).scale.set(1, 1, 1.42);
+      } else if (kind === "canvas") {
+        // 紅色帆布鞋（一開始就能穿）：紅色鞋身、白色鞋頭和厚鞋底、白鞋帶
+        const red = mat(0xd9483b, { roughness: 0.9 }), wh = mat(0xf7f4ee, { roughness: 0.6 });
+        part(S(0.2), red, 0, -0.87, 0.05, sg).scale.set(0.95, 0.62, 1.3);
+        part(S(0.11, 14, 10), wh, 0, -0.91, 0.3, sg).scale.set(1.25, 0.55, 0.6);        // 白鞋頭
+        part(new THREE.CylinderGeometry(0.2, 0.205, 0.08, 16), wh, 0, -0.97, 0.07, sg).scale.set(1, 1, 1.42);
+        [0.06, 0.13].forEach((z) => part(new THREE.BoxGeometry(0.17, 0.022, 0.03), wh, 0, -0.77, z, sg).rotation.x = -0.35); // 鞋帶
+      } else if (kind === "sneaker") {
+        // 運動鞋（Lv.6）：白色鞋身、側邊綠色弧線、亮綠色厚氣墊鞋底
+        const wh = mat(0xfafafa, { roughness: 0.5 }), gr = mat(0x3fae5a), sole = mat(0x9fe07a, { roughness: 0.5 });
+        part(S(0.205), wh, 0, -0.86, 0.06, sg).scale.set(0.97, 0.66, 1.36);
+        [-1, 1].forEach((sd) => { const s = part(new THREE.TorusGeometry(0.12, 0.022, 6, 14, Math.PI), gr, sd * 0.19, -0.86, 0.06, sg); s.rotation.set(0, sd * Math.PI / 2, Math.PI); });
+        part(new THREE.CylinderGeometry(0.205, 0.215, 0.1, 16), sole, 0, -0.97, 0.07, sg).scale.set(1, 1, 1.42);
+        part(new THREE.CylinderGeometry(0.13, 0.15, 0.08, 14), wh, 0, -0.74, -0.04, sg);  // 鞋口
+      } else if (kind === "roots") {
+        // 樹根靴（解鎖榕樹主角樹）：咖啡色短靴，靴筒繞著像氣生根的細條，鞋尖冒一片小葉
+        const bark = mat(0x9a6a42, { roughness: 0.95 }), root = mat(0x4a2c18, { roughness: 0.95 }), leaf = mat(0x5fae45);
+        part(new THREE.CylinderGeometry(0.2, 0.2, 0.3, 16), bark, 0, -0.76, 0, sg);
+        part(S(0.21), bark, 0, -0.88, 0.08, sg).scale.set(0.98, 0.6, 1.35);
+        part(new THREE.CylinderGeometry(0.2, 0.215, 0.06, 16), root, 0, -0.97, 0.07, sg).scale.set(1, 1, 1.42);
+        for (let i = 0; i < 5; i++) {   // 往下垂的根
+          const a = (i / 5) * Math.PI * 2 + 0.3;
+          part(new THREE.CapsuleGeometry(0.032, 0.28, 3, 6), root, Math.sin(a) * 0.215, -0.78, Math.cos(a) * 0.215, sg).rotation.z = Math.sin(a) * 0.15;
+        }
+        const l = part(S(0.07, 10, 8), leaf, 0.04, -0.8, 0.34, sg); l.scale.set(0.6, 0.25, 1.2); l.rotation.y = 0.4;
+      } else if (kind === "recycle") {
+        // 回收再生鞋（累積減碳任務 10 天）：淺灰鞋身撒彩色小點（回收材料的樣子），綠色鞋底，鞋舌一個小葉子標
+        const grey = mat(0xd9dcd6, { roughness: 0.9 }), sole = mat(0x4f9a3a), leaf = mat(0x6cc24a);
+        part(S(0.2), grey, 0, -0.87, 0.06, sg).scale.set(0.96, 0.64, 1.34);
+        const dots = [0xe8642c, 0x4aa8e8, 0xf2c94c, 0xef7fb0, 0x6cc24a].map((c) => mat(c));
+        for (let i = 0; i < 9; i++) {
+          const a = i * 2.4, b = 0.15 + (i % 3) * 0.25;
+          const p = new THREE.Vector3(Math.sin(a) * Math.cos(b) * 0.19, Math.sin(b) * 0.125, Math.cos(a) * Math.cos(b) * 0.265);
+          part(S(0.022, 6, 4), dots[i % 5], p.x, -0.87 + p.y, 0.06 + p.z, sg);
+        }
+        part(new THREE.CylinderGeometry(0.2, 0.21, 0.07, 16), sole, 0, -0.97, 0.07, sg).scale.set(1, 1, 1.42);
+        const tag = part(S(0.05, 10, 8), leaf, 0, -0.74, 0.14, sg); tag.scale.set(0.7, 1.1, 0.3); tag.rotation.x = -0.5;
       } else {
         part(S(0.2), M.shoe, 0, -0.88, 0.07, sg).scale.set(0.95, 0.62, 1.35);
         part(new THREE.CylinderGeometry(0.19, 0.2, 0.05, 16), M.sole, 0, -0.97, 0.07, sg).scale.set(1, 1, 1.4);

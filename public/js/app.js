@@ -47,6 +47,25 @@ function say(msg, p) {
   // 只用 setTimeout：分頁在背景時 requestAnimationFrame 不會觸發，啟動會卡住
   return new Promise((r) => setTimeout(r, 30));
 }
+// 載入畫面的公仔：3D 引擎載好後，把圖片換成會慢慢自己轉的同一隻（載入很快結束就來不及換，也沒關係）
+async function bootSpin() {
+  const logo = $(".boot-logo"), img = $("#boot-art");
+  if (!logo || !img?.src || reduced) return;
+  const file = img.src.match(/clay\/(\w+)\.webp/)?.[1];
+  try {
+    const { createClayViewer, CLAY_FILES } = await loadClay();
+    const sp = Object.keys(CLAY_FILES).find((k) => CLAY_FILES[k] === file);
+    if (!sp || !document.body.classList.contains("loading")) return;
+    const canvas = document.createElement("canvas");
+    logo.append(canvas);
+    const v = createClayViewer(canvas, sp, { spin: 0.6 });
+    requestAnimationFrame(() => requestAnimationFrame(() => logo.classList.add("spin")));
+    // 載入畫面淡出後收掉 3D（省電、還給地圖顯示晶片）
+    const stop = () => { if (document.body.classList.contains("loading")) return; v.dispose(); canvas.remove(); logo.classList.remove("spin"); mo.disconnect(); };
+    const mo = new MutationObserver(() => setTimeout(stop, 500));
+    mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  } catch { /* 轉不了就留著圖片 */ }
+}
 function bootFail(msg) {
   document.body.classList.add("loading", "failed");
   $("#boot-msg").textContent = msg;
@@ -190,11 +209,11 @@ $("#sheet-close").addEventListener("click", closeSheet);
 function treeCard(id) {
   const t = treeById[id], f = featuredById[id], u = unlocks[id];
   const status = u
-    ? `<span class="badge ok">已解鎖・${u.method === "qr" ? "掃樹牌" : "定位"}・${new Date(u.at).toLocaleDateString("zh-TW")}</span>`
+    ? `<span class="badge ok">已解鎖・${new Date(u.at).toLocaleDateString("zh-TW")}</span>`
     : `<span class="badge lock">${mi("i-lock")} 還沒解鎖</span>`;
   const how = u ? "" : `<p class="howto">站到這棵樹旁邊（5 公尺內），按地圖右下角的綠色定位按鈕（準星圖示）就能解鎖。${f ? "這是主角樹，GPS 不準時也可以用手機相機掃樹上的 QR 樹牌。" : ""}</p>`;
+  // 2026-12-09 使用者：樹卡不顯示「主角樹」和樹木編號、已解鎖不寫用什麼方式
   const head = `
-    <p class="eyebrow">${f ? "主角樹 · " : ""}樹木編號 423301-${esc(id)}</p>
     <h2>${esc(t.sp)}</h2>
     <div class="badges">${badge(t.origin)}${t.status === "正常" ? "" : `<span class="badge warn">${esc(t.status)}</span>`}${status}</div>
     <p class="visits" id="visits" aria-live="polite">${visitsText(visitCache.get(id)?.v)}</p>`;
@@ -615,7 +634,7 @@ function openCarbon(id) {
     <form class="cb-form" id="cb-form">
       <div class="cb-items">${list}</div>
       <p class="cb-err" role="alert" hidden>至少勾一項今天做到的事</p>
-      <p class="tiny muted">誠實勾就好，不比賽、不排名。每天可以送一次，累積幾天會有小禮物。</p>
+      <p class="tiny muted">誠實勾就好，不比賽、不排名。<br>每天可以送一次，累積幾天會有小禮物。</p>
       <div class="row-btns"><button class="btn" data-close type="button">等一下</button><button class="btn primary" type="submit">${again ? "更新今天的紀錄" : "送給大樹"}</button></div>
     </form>`);
   body.querySelector("#cb-form").onsubmit = (e) => {
@@ -1107,7 +1126,22 @@ function renderMe() {
       return;
     }
     const a = e.target.closest("[data-act]")?.dataset.act;
-    if (a === "showrc") { $("#rc").textContent = player.recoveryCode; e.target.remove(); }
+    if (a === "showrc") {
+      // 顯示後換成「複製」按鈕（2026-12-09 使用者要求）
+      $("#rc").textContent = player.recoveryCode;
+      e.target.outerHTML = `<button class="btn" data-act="copyrc" type="button">複製恢復碼</button>`;
+    }
+    if (a === "copyrc") {
+      try { await navigator.clipboard.writeText(player.recoveryCode); toast("已複製恢復碼，貼到安全的地方存起來"); }
+      catch {
+        // 沒有剪貼簿權限（例如不是 https）：把碼選起來，讓學生自己按複製
+        const r = document.createRange(); r.selectNodeContents($("#rc"));
+        getSelection().removeAllRanges(); getSelection().addRange(r);
+        let ok = false;
+        try { ok = document.execCommand("copy"); } catch { /* 舊方法也不行 */ }
+        toast(ok ? "已複製恢復碼，貼到安全的地方存起來" : "沒辦法自動複製，已經幫你選好，請長按或按 Ctrl+C 複製");
+      }
+    }
     if (a === "rename") renameDialog();
     if (a === "reset" && await confirmBox("清除所有資料？", "暱稱、解鎖紀錄、隊伍都會刪掉，而且不能復原。", "清除")) { await api.resetAll(); location.reload(); }
     if (a === "delete" && await confirmBox("刪除你的帳號？", "暱稱、解鎖紀錄會從伺服器上清除，也會退出隊伍。刪除後不能復原，恢復碼也會失效。", "刪除")) {
@@ -1378,9 +1412,10 @@ function onboard() {
   let mod;
   try { mod = await import("./world.js"); }
   catch (e) { console.error(e); throw new Error("3D 引擎載入失敗。請確認網路連線（校園 Wi-Fi 不穩時可以換行動網路），再重新整理。"); }
+  bootSpin();   // 不用等
   await say("整理校園地圖…", 0.45);
   nav = createNav(C.boundary, C.buildings);
-  await say(`種下 ${trees.length} 棵樹…`, 0.7);
+  await say("種下校園的樹…", 0.7);   // 2026-12-09 使用者：載入畫面不顯示樹木總數
   world = mod.createWorld($("#stage"), {
     C, trees, featured: FEATURED, quality, reduced,
     onTapTree: walkToTree,

@@ -7,7 +7,8 @@ export const SHIRTS = ["#2f7a4f", "#3a86ff", "#e4572e", "#f2c94c", "#7cc8f0", "#
 export const PANTS = ["#3b4a6b", "#2b2b2b", "#8d6e63", "#5c7a3a", "#6c757d"];
 export const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a"];
 export const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["leaf", "葉子"], ["straw", "草帽"], ["rainhat", "黃色雨帽"], ["kapok", "木棉花"], ["grad", "畢業帽"], ["crown", "古樹葉冠"], ["cloud", "小雨雲"]];
-export const SHOES = [["none", "一般鞋"], ["boots", "雨靴"]];
+// 2026-12-09 加 4 雙：帆布鞋（一開始就能穿）、運動鞋（Lv.6）、樹根靴（榕樹主角樹）、回收再生鞋（減碳 10 天）
+export const SHOES = [["none", "一般鞋"], ["canvas", "紅色帆布鞋"], ["sneaker", "運動鞋"], ["boots", "雨靴"], ["roots", "樹根靴"], ["recycle", "回收再生鞋"]];
 export const HAIRS = [["short", "短髮"], ["long", "長髮"], ["pony", "馬尾"]];
 export const HAIR_COLORS = ["#1f1a18", "#3a2a20", "#6b4430", "#a8723f", "#c9a46a"];
 // 配件分三個位置，可以同時各戴一個（world.js 的 normAvatar 會把舊資料的 acc＝bag／bird 換到背上／肩膀）
@@ -83,6 +84,7 @@ export const REWARDS = [
   { k: "hat", v: "straw", need: ["lv", 4] },
   { k: "acc", v: "lens", need: ["lv", 5] },
   { k: "shirt", v: "#9b5de5", need: ["lv", 6] },
+  { k: "shoes", v: "sneaker", need: ["lv", 6] },
   { k: "shirt", v: "#f15bb5", need: ["lv", 7] },
   { k: "shirt", v: "#ffffff", need: ["lv", 8] },
   { k: "pants", v: "#5c7a3a", need: ["lv", 9] },
@@ -90,6 +92,7 @@ export const REWARDS = [
   { k: "shoulder", v: "bird", need: ["tree", "507806"] },   // 山櫻花：綠繡眼
   { k: "hat", v: "grad", need: ["tree", "507769"] },        // 鳳凰木：畢業帽
   { k: "hat", v: "kapok", need: ["tree", "508247"] },       // 木棉：木棉花
+  { k: "shoes", v: "roots", need: ["tree", "507229"] },     // 榕樹：樹根靴（氣生根）
   // 累積澆水天數（一學期每天澆大約 60 天）：前密後疏，前兩週就有 3 個
   { k: "shirt", v: "#7cc8f0", need: ["water", 2] },
   { k: "acc", v: "can", need: ["water", 5] },
@@ -101,6 +104,7 @@ export const REWARDS = [
   // 累積送出減碳任務天數（2026-12-08 使用者定 3／7／15 天）：只送配件，不給經驗值
   { k: "acc", v: "cup", need: ["carbon", 3] },
   { k: "back", v: "tote", need: ["carbon", 7] },
+  { k: "shoes", v: "recycle", need: ["carbon", 10] },
   { k: "shoulder", v: "globe", need: ["carbon", 15] },
 ];
 export const rewardKey = (r) => r.k + r.v;

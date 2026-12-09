@@ -112,14 +112,16 @@ button, input { font: inherit; color: inherit; }
   display: flex; flex-direction: column; gap: 12px; align-items: center;
 }
 .fab {
-  position: relative; width: 48px; height: 48px; padding: 0; border-radius: 50%; cursor: pointer;
+  /* 2026-12-09 使用者：右下角的按鈕跟右上角「大樹靈籤」收合時一樣大（42px、圖示 26px） */
+  position: relative; width: 42px; height: 42px; padding: 0; border-radius: 50%; cursor: pointer;
   display: grid; place-items: center; color: var(--fg);
   background: var(--panel); border: var(--bw) solid var(--ink); box-shadow: var(--pop-s);
   transition: transform .1s ease, box-shadow .1s ease, background-color .15s;
 }
 .fab:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
-.fab.primary { width: 56px; height: 56px; background: var(--accent); color: var(--accent-fg); }
-.fab.primary .ic { width: 28px; height: 28px; stroke-width: 2.5; }
+.fab .ic { width: 26px; height: 26px; }
+.fab.primary { background: var(--accent); color: var(--accent-fg); }
+.fab.primary .ic { stroke-width: 2.5; }
 .fab .spin { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 18 40; opacity: 0; }
 .fab.busy .spin { opacity: 0.9; animation: spin 0.9s linear infinite; }
 .fab.busy .ic { opacity: 0.55; }
@@ -316,7 +318,7 @@ button, input { font: inherit; color: inherit; }
 }
 .field input:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
 button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px; }
-.stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin: 0; } /* 幾格都排成一列 */
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; } /* 2026-12-09：一排 3 格、分兩排（原本全擠一排會跑版） */
 .stats div { border: 2px solid var(--ink); border-radius: 14px; padding: 10px; background: var(--panel); }
 .stats dt { font-size: 12px; color: var(--muted); }
 .stats dd { margin: 2px 0 0; font-family: var(--font-num); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -439,6 +441,11 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
 /* 載入畫面的公仔：圖片在就藏起平面 logo；輕輕上下彈 */
 .boot-logo img { display: block; width: 200px; height: 200px; margin: -10px auto -14px; animation: boot-bob 2.4s ease-in-out infinite; }
 .boot-logo img + svg { display: none; }
+/* 3D 載好後換成會慢慢轉的公仔（canvas 疊在圖片的位置，第一格畫好才淡入） */
+.boot-logo { position: relative; }
+.boot-logo canvas { position: absolute; left: 50%; top: -10px; width: 200px; height: 200px; transform: translateX(-50%); opacity: 0; transition: opacity .4s; }
+.boot-logo.spin canvas { opacity: 1; }
+.boot-logo.spin img { visibility: hidden; }
 @keyframes boot-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .boot-logo img { animation: none; } }
 .boot-card h1 { margin: 0; font-size: 30px; letter-spacing: 0.06em; }
