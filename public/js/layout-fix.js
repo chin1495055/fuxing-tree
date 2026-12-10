@@ -1,0 +1,34 @@
+// 校園配置修正（2026-12-11）：OSM 資料跟實際不一樣的地方，在這裡改，不動 campus-data.js（那是資料管線產生的）。
+// 依據：使用者在手機截圖上的標註、115 學年度鳥瞰圖、空拍正射圖、空拍影片。座標：公尺，x 東、z 南。
+
+// 行政大樓往西（稍偏北）移，讓靠中正堂那一面跟圖書館同一側的牆面對齊，中正堂門口空出廣場
+export const ADMIN_SHIFT = [-7.3, -3.8];
+
+// 司令台：操場北端跑道邊的一層白色小平台（中正堂在它後面高一層的坡上）
+const STAGE = { c: [22.8, 10.2], u: [0.84, 0.54], len: 14, depth: 7 };
+
+export function applyLayoutFixes(C) {
+  const admin = C.buildings.find((b) => b.name === "行政大樓");
+  if (admin) admin.poly = admin.poly.map(([x, z]) => [x + ADMIN_SHIFT[0], z + ADMIN_SHIFT[1]]);
+
+  // 司令台當成一棟小建築（導航會繞過去、地圖上有名字）；細節在 landmarks.js
+  const { c, u, len, depth } = STAGE, n = [-u[1], u[0]];
+  const P = (a, b) => [+(c[0] + u[0] * a + n[0] * b).toFixed(2), +(c[1] + u[1] * a + n[1] * b).toFixed(2)];
+  C.buildings.push({
+    name: "司令台", kind: "stage", levels: 1,
+    poly: [P(-len / 2, -depth / 2), P(len / 2, -depth / 2), P(len / 2, depth / 2), P(-len / 2, depth / 2), P(-len / 2, -depth / 2)],
+    front: n, // 朝操場那一面
+  });
+
+  // 中正堂門口廣場上不能有路：把穿過廣場的那段拿掉，東門那段、廣場往下到操場西側那段留著
+  const roads = [];
+  (C.roads || []).forEach(([kind, line]) => {
+    const i = line.findIndex(([x, z]) => Math.abs(x - 38.9) < 0.2 && Math.abs(z + 49.8) < 0.2);
+    const k = line.findIndex(([x, z]) => Math.abs(x - 9.5) < 0.2 && Math.abs(z + 10.6) < 0.2);
+    if (i < 0 || k < 0) { roads.push([kind, line]); return; }
+    roads.push([kind, line.slice(0, i + 1)]);
+    roads.push([kind, [[11, -14], ...line.slice(k)]]); // 從廣場南緣開始往下
+  });
+  C.roads = roads;
+  return C;
+}

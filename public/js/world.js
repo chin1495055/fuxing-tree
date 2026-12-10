@@ -3,6 +3,7 @@
 // 畫質分級做法參考 Abyssal Garden (c) 2026 Maksymilian Dendura, MIT License
 import * as THREE from "three";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { addLandmarks, BLDG_STYLE } from "./landmarks.js";
 
 const V3 = THREE.Vector3;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -360,7 +361,7 @@ export function buildAvatar(shadow = false) {
 
 export function createWorld(stage, { C, trees, featured, quality = 1, reduced = false, terrain = null, onTapTree, onTapGround, onView }) {
   // 地形（terrain.js）：沒給就當成平地
-  const T = terrain || { h: () => 0, gridH: () => 0, slope: () => 0, stairs: [], passages: [], far: 0, grid: null, baseOf: () => 0, inPassage: () => false };
+  const T = terrain || { h: () => 0, gridH: () => 0, slope: () => 0, stairs: [], passages: [], pads: [], far: 0, grid: null, baseOf: () => 0, inPassage: () => false };
   const gh = (x, z) => T.h(x, z);
   C.buildings.forEach((b) => { b.floor ??= 0; b.top ??= b.floor + b.h; });
   /* ---------- 畫質 ---------- */
@@ -560,10 +561,55 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     slab(C.boundary, 0.3, 0xb9d98f, -0.3);
   }
   // 操場、草坪：平鋪在平台上
-  const AREA = { park: [0xa5cf7c, 0.12], track: [0xd98a6c, 0.24], pitch: [0x86bd5c, 0.36] };
+  // 12/11 照空拍圖：跑道藍色、外圍深綠，中間是三面籃球場（藍綠球場、紅色禁區與中圈、紅色底）
+  const AREA = { park: [0xa5cf7c, 0.12], track: [0x3d9ad6, 0.24], pitch: [0xc9706a, 0.36] };
+  const centerOf = (poly) => { const p = openRing(poly); return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length]; };
   C.areas.forEach((a) => {
-    const p = openRing(a.poly), cx = p.reduce((s, q) => s + q[0], 0) / p.length, cz = p.reduce((s, q) => s + q[1], 0) / p.length;
-    flat(a.poly, AREA[a.kind]?.[0] ?? 0xa5cf7c, T.gridH(cx, cz) + (AREA[a.kind]?.[1] ?? 0.1));
+    const [cx, cz] = centerOf(a.poly), y0 = T.gridH(cx, cz);
+    if (a.kind === "track") flat(openRing(a.poly).map(([x, z]) => [cx + (x - cx) * 1.07, cz + (z - cz) * 1.07]), 0x2f7d5b, y0 + 0.18);
+    flat(a.poly, AREA[a.kind]?.[0] ?? 0xa5cf7c, y0 + (AREA[a.kind]?.[1] ?? 0.1));
+    if (a.kind === "pitch") courts(a.poly, y0 + 0.36);
+  });
+  // 籃球場：沿操場長邊排三面，球場長邊橫跨操場
+  function courts(poly, y) {
+    const p = openRing(poly), [cx, cz] = centerOf(poly);
+    let sxx = 0, szz = 0, sxz = 0;
+    p.forEach(([x, z]) => { sxx += (x - cx) ** 2; szz += (z - cz) ** 2; sxz += (x - cx) * (z - cz); });
+    const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz), L = [Math.cos(ang), Math.sin(ang)], S = [-L[1], L[0]];
+    const span = (v) => { const d = p.map(([x, z]) => (x - cx) * v[0] + (z - cz) * v[1]); return Math.min(-Math.min(...d), Math.max(...d)); };
+    const len = Math.min(28, span(S) * 1.6), wid = len * 0.54, gap = wid + 1.6;
+    // 以 (a, b)＝(沿長邊, 沿短邊) 的偏移畫矩形／圓
+    const rect = (oa, ob, ha, hb) => [[-ha, -hb], [ha, -hb], [ha, hb], [-ha, hb]].map(([a, b]) => [cx + L[0] * (oa + a) + S[0] * (ob + b), cz + L[1] * (oa + a) + S[1] * (ob + b)]);
+    const disc = (oa, ob, r) => Array.from({ length: 24 }, (_, k) => { const t = (k / 24) * Math.PI * 2; return [cx + L[0] * (oa + Math.cos(t) * r) + S[0] * (ob + Math.sin(t) * r), cz + L[1] * (oa + Math.cos(t) * r) + S[1] * (ob + Math.sin(t) * r)]; });
+    const LINE = 0xf4f4ee, RED = 0xc9564f;
+    for (const k of [-1, 0, 1]) {
+      const oa = k * gap;
+      flat(rect(oa, 0, wid / 2, len / 2), 0x3fa7c4, y + 0.02);
+      flat(disc(oa, 0, 1.9), RED, y + 0.04);
+      for (const sg of [-1, 1]) flat(rect(oa, sg * (len / 2 - 2.9), 2.45, 2.9), RED, y + 0.04);
+      // 白線：外框四邊＋中線
+      flat(rect(oa, 0, wid / 2, 0.08), LINE, y + 0.06);
+      for (const sg of [-1, 1]) {
+        flat(rect(oa, sg * len / 2, wid / 2, 0.08), LINE, y + 0.06);
+        flat(rect(oa + sg * wid / 2, 0, 0.08, len / 2), LINE, y + 0.06);
+      }
+    }
+  }
+  // 鋪面平台（中正堂門口廣場）：深灰柏油＋校徽（三個交疊的白圓圈、中間藍色三角形）
+  (T.pads || []).filter((pd) => pd.paved).forEach((pd) => {
+    flat(pd.poly, pd.paved, pd.h + 0.08);
+    if (!pd.logo) return;
+    const [lx, lz] = pd.logo, y = pd.h + 0.1;
+    const ring = (x0, z0, r, w) => {
+      const g = new THREE.RingGeometry(r - w, r, 48).rotateX(-Math.PI / 2);
+      add(scene, g, 0xe9e7e0, x0, y, z0, false);
+    };
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2 + Math.PI / 6;
+      ring(lx + Math.cos(a) * 2.7, lz + Math.sin(a) * 2.7, 4.4, 0.32);
+    }
+    ring(lx, lz, 8, 0.3);
+    flat([[lx, lz - 2.4], [lx + 2.4, lz + 1.6], [lx - 2.4, lz + 1.6]], 0x2f6fc0, y + 0.02);
   });
 
   // OSM 範圍內：道路、溪流、周邊建築（都貼著地形）
@@ -910,7 +956,8 @@ void main() {
   }
   const PLINTH = 0xb3ad9f; // 坡下那一側露出來的地基：石牆色
   C.buildings.forEach((b, i) => {
-    const wall = b.kind === "dormitory" ? 0xf1e2cf : WALLS[i % WALLS.length];
+    const sty = BLDG_STYLE[b.name] || {};
+    const wall = sty.wall ?? (b.kind === "dormitory" ? 0xf1e2cf : WALLS[i % WALLS.length]);
     // 地基：從腳下最低的地面蓋到一樓地面（山坡上的房子，坡下那一側會露出一截）
     const base = T.baseOf(b.poly) - 0.3;
     const pas = T.passages.find((p) => p.bldg === b.name);
@@ -925,8 +972,9 @@ void main() {
     } else block(b.poly, b.floor, b.top, wall);
     const roof = new THREE.ShapeGeometry(shapeOf(b.poly));
     roof.rotateX(-Math.PI / 2);
-    add(scene, roof, b.kind === "dormitory" ? 0xc49a7a : ROOFS[i % ROOFS.length], 0, b.top + 0.05, 0, false);
-    if (quality < 2) addWindows(b.poly, b.floor, b.top - b.floor);
+    add(scene, roof, sty.roof ?? (b.kind === "dormitory" ? 0xc49a7a : ROOFS[i % ROOFS.length]), 0, b.top + 0.05, 0, false);
+    if (quality < 2 && sty.windows !== false) addWindows(b.poly, b.floor, b.top - b.floor);
+    if (sty.label === false) return;
     const el = document.createElement("div");
     el.className = "bldg";
     el.textContent = b.name;
@@ -939,6 +987,8 @@ void main() {
   /* ---------- 樓梯：一階一階疊起來（每階約 15 公分高），全部合成一個網格 ---------- */
   if (T.stairs.length) {
     const sg = newBuf();
+    // 行政大樓前大階梯是彩虹馬賽克：每階的立面換一個顏色
+    const RAINBOW = [0xe63946, 0xf4a261, 0xf6d55c, 0x6cc070, 0x3fa7d6, 0x7b6cd9];
     T.stairs.forEach((s) => {
       const rise = s.hb - s.ha, n = Math.max(2, Math.round(Math.abs(rise) / 0.15));
       const nx = -s.uz * (s.w / 2), nz = s.ux * (s.w / 2), bottom = Math.min(s.ha, s.hb) - 0.6;
@@ -947,12 +997,26 @@ void main() {
         const ax = s.a[0] + s.ux * t0, az = s.a[1] + s.uz * t0, bx2 = s.a[0] + s.ux * t1, bz2 = s.a[1] + s.uz * t1;
         const top = s.ha + (rise * (k + 1)) / n;
         // 樓梯往高處那一端多鋪一點點，避免最上面一階跟地面之間有縫
-        prism(sg, [[ax + nx, az + nz], [bx2 + nx, bz2 + nz], [bx2 - nx, bz2 - nz], [ax - nx, az - nz]], bottom, top, 0xd3cdc1, 0xe4dfd4, k % 2 ? 0.015 : 0);
+        const side = s.rainbow ? RAINBOW[k % RAINBOW.length] : 0xd3cdc1;
+        prism(sg, [[ax + nx, az + nz], [bx2 + nx, bz2 + nz], [bx2 - nx, bz2 - nz], [ax - nx, az - nz]], bottom, top, side, 0xe4dfd4, k % 2 ? 0.015 : 0);
+      }
+      // 雙樓梯中間的矮牆：跟著樓梯斜上去，高出階面 0.9 公尺
+      if (s.mid) {
+        const [[mx0, mz0], [mx1, mz1]] = s.mid, m = 12, w = 0.22;
+        const L = Math.hypot(mx1 - mx0, mz1 - mz0), ux = (mx1 - mx0) / L, uz = (mz1 - mz0) / L;
+        for (let k = 0; k < m; k++) {
+          const t0 = k / m, t1 = (k + 1) / m;
+          const ax = mx0 + (mx1 - mx0) * t0, az = mz0 + (mz1 - mz0) * t0, bx2 = mx0 + (mx1 - mx0) * t1, bz2 = mz0 + (mz1 - mz0) * t1;
+          const top = s.ha + rise * t1 + 0.9;
+          prism(sg, [[ax - uz * w, az + ux * w], [bx2 - uz * w, bz2 + ux * w], [bx2 + uz * w, bz2 - ux * w], [ax + uz * w, az - ux * w]], s.ha - 0.6, top, 0xc9c1b2, 0xdcd5c8);
+        }
       }
     });
     const stairMesh = bufMesh(sg, { rough: 0.9 });
     stairMesh.castShadow = stairMesh.receiveShadow = !!Q.shadow;
   }
+  // 建築特色第一批（landmarks.js）：中正堂、司令台、行政大樓雕塑、復興大樓、圖書館、藝術大樓、校門、東門
+  addLandmarks({ scene, C, T, gh, quality });
   if (winPos.length) {
     const wg = new THREE.BufferGeometry();
     wg.setAttribute("position", new THREE.Float32BufferAttribute(winPos, 3));

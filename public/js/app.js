@@ -4,6 +4,7 @@ import { api } from "./api.js";
 import { checkName } from "./moderation.js";
 import { createNav } from "./path.js";
 import { createTerrain } from "./terrain.js";
+import { applyLayoutFixes } from "./layout-fix.js";
 import { readPosition, canUnlock, MAX_ACC } from "./geo.js";
 import { treeArt } from "./tree-art.js";
 // 主角樹的棉線擬人公仔（檔名沿用 clay）：圖鑑小圖是預先算好的圖片檔（img/clay/），可以轉的 3D 公仔等點進視窗才載入 clay.js。
@@ -107,6 +108,7 @@ const centroid = (poly) => {
   const p = poly.slice(0, -1);
   return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
 };
+applyLayoutFixes(C); // 行政大樓位置、司令台、廣場上的路（layout-fix.js）
 C.buildings.forEach((b) => { b.c = centroid(b.poly); b.h = (b.levels || (b.kind === "dormitory" ? 4 : 3)) * 3.6; });
 // 山坡地形（terrain.js）：會補上每棟的 floor（一樓地面高度）、top（屋頂高度）
 const terrain = createTerrain(C);
