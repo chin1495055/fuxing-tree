@@ -358,7 +358,11 @@ export function buildAvatar(shadow = false) {
   return { root, body, legL: legs[0], legR: legs[1], armL: arms[0], armR: arms[1], set };
 }
 
-export function createWorld(stage, { C, trees, featured, quality = 1, reduced = false, onTapTree, onTapGround, onView }) {
+export function createWorld(stage, { C, trees, featured, quality = 1, reduced = false, terrain = null, onTapTree, onTapGround, onView }) {
+  // 地形（terrain.js）：沒給就當成平地
+  const T = terrain || { h: () => 0, gridH: () => 0, slope: () => 0, stairs: [], passages: [], far: 0, grid: null, baseOf: () => 0, inPassage: () => false };
+  const gh = (x, z) => T.h(x, z);
+  C.buildings.forEach((b) => { b.floor ??= 0; b.top ??= b.floor + b.h; });
   /* ---------- 畫質 ---------- */
   const Q = [
     { aa: true, ratio: 2, shadow: 2048 },
@@ -426,10 +430,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   let seed = 11;
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-  /* ---------- 校內地面 ---------- */
-  slab(C.boundary, 0.3, 0xb9d98f, -0.3);
-  const AREA = { park: [0xa5cf7c, 0.12], track: [0xd98a6c, 0.24], pitch: [0x86bd5c, 0.36] };
-  C.areas.forEach((a) => flat(a.poly, AREA[a.kind]?.[0] ?? 0xa5cf7c, AREA[a.kind]?.[1] ?? 0.1));
+  /* ---------- 校內地面：在下面「地形」那段（要用到 bufMesh）---------- */
 
   /* ---------- 校外：真實街區（OSM）＋外圍程式產生的街廓＋遠山 ----------
      校內全彩，校外一律淡灰米色、不加標籤，視線自然留在校園。
@@ -458,20 +459,29 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     THREE.ShapeUtils.triangulateShape(ring.map(([x, z]) => new THREE.Vector2(x, z)), []).forEach(([a, b, d]) =>
       tri(g, [ring[a][0], y1, ring[a][1]], [ring[b][0], y1, ring[b][1]], [ring[d][0], y1, ring[d][1]], roof, j));
   }
-  function ribbon(g, line, w, y, hex) {
+  // 道路、溪流：貼著地形走（每段切成 3 公尺以內，每個點各自取地面高度；y＝離地多高）
+  function ribbon(g, line0, w, y, hex) {
     const r = w / 2;
+    const line = [];
+    for (let i = 0; i < line0.length - 1; i++) {
+      const [x1, z1] = line0[i], [x2, z2] = line0[i + 1];
+      const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, z2 - z1) / 3));
+      for (let k = 0; k < n; k++) line.push([x1 + ((x2 - x1) * k) / n, z1 + ((z2 - z1) * k) / n]);
+    }
+    line.push(line0[line0.length - 1]);
+    const at = (x, z) => [x, gh(x, z) + y, z];
     for (let i = 0; i < line.length - 1; i++) {
       const [x1, z1] = line[i], [x2, z2] = line[i + 1];
       const L = Math.hypot(x2 - x1, z2 - z1) || 1, nx = (-(z2 - z1) / L) * r, nz = ((x2 - x1) / L) * r;
-      tri(g, [x1 + nx, y, z1 + nz], [x2 + nx, y, z2 + nz], [x2 - nx, y, z2 - nz], hex);
-      tri(g, [x1 + nx, y, z1 + nz], [x2 - nx, y, z2 - nz], [x1 - nx, y, z1 - nz], hex);
+      tri(g, at(x1 + nx, z1 + nz), at(x2 + nx, z2 + nz), at(x2 - nx, z2 - nz), hex);
+      tri(g, at(x1 + nx, z1 + nz), at(x2 - nx, z2 - nz), at(x1 - nx, z1 - nz), hex);
     }
     // 轉角補一個八角形，接縫才不會缺一角
     for (let i = 1; i < line.length - 1; i++) {
       const [x, z] = line[i];
       for (let k = 0; k < 8; k++) {
         const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2;
-        tri(g, [x, y, z], [x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], hex);
+        tri(g, at(x, z), at(x + Math.cos(a0) * r, z + Math.sin(a0) * r), at(x + Math.cos(a1) * r, z + Math.sin(a1) * r), hex);
       }
     }
   }
@@ -488,25 +498,114 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     return mesh;
   }
 
-  // 校外地面：一大片淡灰綠
+  // 遠景地面：地形範圍外的一大片淡灰綠平地（高度＝地形最外圈）
   const groundOut = new THREE.Mesh(new THREE.CircleGeometry(3200, 48).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: 0xd3d9cc, roughness: 1 }));
-  groundOut.position.y = -0.04;
+  groundOut.position.y = T.far - 0.08;
   groundOut.receiveShadow = !!Q.shadow;
   scene.add(groundOut);
 
-  // OSM 範圍內：道路、溪流、周邊建築
+  /* ---------- 地形（2026-12-10）：學校蓋在山坡上。terrain.js 算好 2 公尺一格的高度，這裡畫成網格。
+     校內草地色、校外淡灰綠；陡的地方（擋土牆、邊坡）漸漸變成石牆色。
+     校內、校外分成兩個網格：校外要加霧，校內不用。 ---------- */
+  const terrainMeshes = [];
+  const addMistLater = []; // 校外地形的材質：等 addMist 定義好再加霧
+  let groundIn = null;
+  if (T.grid) {
+    const { x0, z0, cell, nx, nz, H, inside } = T.grid;
+    const pos = new Float32Array(nx * nz * 3), colors = new Float32Array(nx * nz * 3);
+    const cIn = new THREE.Color(0xb9d98f), cOut = new THREE.Color(0xd3d9cc);
+    const rIn = new THREE.Color(0xa8a496), rOut = new THREE.Color(0xc4c2b8), c = new THREE.Color();
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      pos[k * 3] = x0 + i * cell; pos[k * 3 + 1] = H[k]; pos[k * 3 + 2] = z0 + j * cell;
+      const gx = (H[j * nx + Math.min(i + 1, nx - 1)] - H[j * nx + Math.max(i - 1, 0)]) / (2 * cell);
+      const gz = (H[Math.min(j + 1, nz - 1) * nx + i] - H[Math.max(j - 1, 0) * nx + i]) / (2 * cell);
+      const t = THREE.MathUtils.smoothstep(Math.hypot(gx, gz), 0.5, 1.0);
+      c.copy(inside[k] ? cIn : cOut).lerp(inside[k] ? rIn : rOut, t);
+      colors.set([c.r, c.g, c.b], k * 3);
+    }
+    const idxIn = [], idxOut = [];
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const a = j * nx + i, b = a + 1, d = a + nx, e = d + 1;
+      const all = inside[a] && inside[b] && inside[d] && inside[e];
+      (all ? idxIn : idxOut).push(a, d, b, b, d, e);
+    }
+    const posAttr = new THREE.BufferAttribute(pos, 3), colAttr = new THREE.BufferAttribute(colors, 3);
+    let normAttr = null;
+    [[idxIn, false], [idxOut, true]].forEach(([idx, mist]) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", posAttr);
+      geo.setAttribute("color", colAttr);
+      geo.setIndex(idx);
+      if (!normAttr) {
+        // 法線用整張地形一起算（兩個網格接縫處才不會有明暗斷層）
+        const all = new THREE.BufferGeometry();
+        all.setAttribute("position", posAttr);
+        all.setIndex([...idxIn, ...idxOut]);
+        all.computeVertexNormals();
+        normAttr = all.getAttribute("normal");
+      }
+      geo.setAttribute("normal", normAttr);
+      const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+      if (mist) addMistLater.push(m);
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.receiveShadow = !!Q.shadow;
+      mesh.castShadow = !!Q.shadow && !mist;
+      scene.add(mesh);
+      terrainMeshes.push(mesh);
+      if (!mist) groundIn = mesh;
+    });
+  } else {
+    slab(C.boundary, 0.3, 0xb9d98f, -0.3);
+  }
+  // 操場、草坪：平鋪在平台上
+  const AREA = { park: [0xa5cf7c, 0.12], track: [0xd98a6c, 0.24], pitch: [0x86bd5c, 0.36] };
+  C.areas.forEach((a) => {
+    const p = openRing(a.poly), cx = p.reduce((s, q) => s + q[0], 0) / p.length, cz = p.reduce((s, q) => s + q[1], 0) / p.length;
+    flat(a.poly, AREA[a.kind]?.[0] ?? 0xa5cf7c, T.gridH(cx, cz) + (AREA[a.kind]?.[1] ?? 0.1));
+  });
+
+  // OSM 範圍內：道路、溪流、周邊建築（都貼著地形）
   const town = newBuf();
   const ROAD_W = { primary: 12, secondary: 10, tertiary: 9, residential: 6, service: 4, pedestrian: 4 };
-  (C.roads || []).forEach(([kind, line]) => ribbon(town, line, ROAD_W[kind] || 6, 0.02, 0xb4b3ab));
-  (C.water || []).forEach(([, line]) => ribbon(town, line, 6, 0.03, 0x9dbcc0));
+  (C.roads || []).forEach(([kind, line]) => ribbon(town, line, ROAD_W[kind] || 6, 0.06, 0xb4b3ab));
+  (C.water || []).forEach(([, line]) => ribbon(town, line, 6, 0.07, 0x9dbcc0));
   (C.context || []).forEach(([levels, poly]) => {
     const h = levels > 0 ? levels * 3.2 : 9 + Math.floor(rand2() * 4) * 3.2; // 沒標樓層的當 3～6 層
     const j = (rand2() - 0.5) * 0.06;
-    prism(town, poly, 0, h, 0xe2ddd3, 0xcdc6ba, j);
+    const base = Math.min(...poly.map(([x, z]) => gh(x, z))) - 0.5;
+    prism(town, poly, base, base + 0.5 + h, 0xe2ddd3, 0xcdc6ba, j);
   });
-  // 校園圍牆：沿校界一圈 1.8 公尺高的矮牆
-  prism(town, C.boundary, 0, 1.8, 0xd8cdb9, null);
+  // 校界：下面是擋土牆（從校外地面到校內地面，石牆色），上面再加 1 公尺的矮牆
+  {
+    const ring = openRing(C.boundary);
+    ring.forEach(([x1, z1], i) => {
+      const [x2, z2] = ring[(i + 1) % ring.length];
+      const L = Math.hypot(x2 - x1, z2 - z1);
+      if (L < 0.1) return;
+      const ux = (x2 - x1) / L, uz = (z2 - z1) / L;
+      let ox = uz, oz = -ux; // 往外的方向
+      if (insidePoly((x1 + x2) / 2 + ox * 1.5, (z1 + z2) / 2 + oz * 1.5, C.boundary)) { ox = -ox; oz = -oz; }
+      const n = Math.max(1, Math.ceil(L / 2));
+      const pt = (k) => {
+        const x = x1 + (x2 - x1) * (k / n), z = z1 + (z2 - z1) * (k / n);
+        const hin = T.gridH(x - ox * 2.2, z - oz * 2.2), hout = T.gridH(x + ox * 2.2, z + oz * 2.2);
+        return { x, z, lo: Math.min(hin, hout) - 0.4, mid: hin, hi: hin + 1.0 };
+      };
+      let p = pt(0);
+      for (let k = 1; k <= n; k++) {
+        const q = pt(k);
+        if (p.mid - p.lo > 0.05 || q.mid - q.lo > 0.05) {
+          tri(town, [p.x, p.lo, p.z], [q.x, q.lo, q.z], [q.x, q.mid, q.z], 0x9d9a8f);
+          tri(town, [p.x, p.lo, p.z], [q.x, q.mid, q.z], [p.x, p.mid, p.z], 0x9d9a8f);
+        }
+        tri(town, [p.x, p.mid, p.z], [q.x, q.mid, q.z], [q.x, q.hi, q.z], 0xd8cdb9);
+        tri(town, [p.x, p.mid, p.z], [q.x, q.hi, q.z], [p.x, p.hi, p.z], 0xd8cdb9);
+        p = q;
+      }
+    });
+  }
   const townMesh = bufMesh(town);
   townMesh.receiveShadow = !!Q.shadow;
 
@@ -517,6 +616,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   // 不能太藍：地面上的霧太藍會看起來像湖或海。
   const SKY_HORIZON = 0xe2edf2;
   const MIST_D0 = 6, MIST_D1 = 70;
+  const MIST_Y0 = T.far + 6; // 霧的高度加成從這個高度開始算（校外地面大約在 0～20 公尺）
   const mistColor = new THREE.Color(SKY_HORIZON);
   let wxFog = 1; // 天氣的霧距倍數（1＝晴天；陰天、下雨變小＝霧拉近），applyCam 會用到，所以放在前面
   const mistPoly = openRing(C.boundary).map(([x, z]) => new THREE.Vector2(x, z));
@@ -565,7 +665,8 @@ void main() {`)
   float n1 = fbm(q * 0.014 + vec2(uTime * 0.012, uTime * 0.005));
   float n2 = fbm(q * 0.035 - vec2(uTime * 0.008, -uTime * 0.011));
   float wob = (n1 - 0.5) * 55.0 + (n2 - 0.5) * 18.0;
-  float m = smoothstep(${MIST_D0.toFixed(1)}, ${MIST_D1.toFixed(1)}, mistDist(q) + max(vMistW.y, 0.0) * 0.6 + wob);
+  // 高的東西（樓房）霧比較濃；地形本身有高低，所以從 MIST_Y0 以上才算
+  float m = smoothstep(${MIST_D0.toFixed(1)}, ${MIST_D1.toFixed(1)}, mistDist(q) + max(vMistW.y - ${MIST_Y0.toFixed(1)}, 0.0) * 0.6 + wob);
   // 霧本身也有明暗：厚的地方亮（被陽光照到的雲頂），薄的地方略帶藍灰
   vec3 mc = uMistColor * mix(0.93, 1.05, smoothstep(0.3, 0.75, n2 * 0.6 + n1 * 0.4));
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mc, m);
@@ -576,6 +677,7 @@ void main() {`)
   }
   addMist(groundOut.material);
   addMist(townMesh.material);
+  addMistLater.forEach(addMist);
 
   // 遠山：三層山稜剪影，從霧上方露出來。北邊（-z）是陽明山方向，山最高；南邊是盆地，只留低矮丘陵。
   // 不吃場景的霧，自己用越遠越淡、越偏藍灰的顏色做出空氣感。
@@ -741,7 +843,7 @@ void main() {
       const r = rimAt(p.a) + p.off;
       const k = 0.5 + 0.5 * Math.sin(t * 0.07 + p.ph);           // 忽濃忽淡
       const s = p.size * (0.85 + 0.3 * k);
-      puffM.makeScale(s, s, s).setPosition(Math.sin(p.a) * r, p.y + s * 0.12, -Math.cos(p.a) * r);
+      puffM.makeScale(s, s, s).setPosition(Math.sin(p.a) * r, T.far + p.y + s * 0.12, -Math.cos(p.a) * r);
       puffMesh.setMatrixAt(i, puffM);
       puffAlpha.array[i] = 0.45 + 0.5 * k;
     }
@@ -759,7 +861,7 @@ void main() {
   // 窗戶：每層一排，全部合成一個網格（一次繪製）
   const winPos = [];
   const FLOOR = 3.6;
-  function addWindows(poly, h) {
+  function addWindows(poly, base, h) {
     let area = 0;
     poly.forEach(([x1, z1], i) => { const [x2, z2] = poly[(i + 1) % poly.length]; area += x1 * z2 - x2 * z1; });
     const sgn = Math.sign(area) || 1;
@@ -773,33 +875,84 @@ void main() {
       const n = Math.max(1, Math.floor((len - 1.2) / 3));  // 每扇窗 + 間隔約 3 公尺
       const step = (len - 1.2) / n, w = Math.min(2.1, step * 0.7);
       for (let f = 0; f < floors; f++) {
-        const y0 = f * FLOOR + 1.1, y1 = y0 + 1.5;
+        const y0 = base + f * FLOOR + 1.1, y1 = y0 + 1.5;
         for (let k = 0; k < n; k++) {
           const c = 0.6 + step * (k + 0.5);
           const ax = x1 + ux * (c - w / 2) + nx, az = z1 + uz * (c - w / 2) + nz;
           const bx = x1 + ux * (c + w / 2) + nx, bz = z1 + uz * (c + w / 2) + nz;
+          // 穿堂開口那一段一樓不畫窗（兩端都要檢查，窗戶才不會一半浮在空中）
+          if (f === 0 && (T.inPassage(ax - nx * 20, az - nz * 20) || T.inPassage(bx - nx * 20, bz - nz * 20) || T.inPassage(ax, az) || T.inPassage(bx, bz))) continue;
           winPos.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az);
         }
       }
     });
   }
-  C.buildings.forEach((b, i) => {
-    const g = new THREE.ExtrudeGeometry(shapeOf(b.poly), { depth: b.h, bevelEnabled: false });
+  // 一塊從 y0 到 y1 的擠出體（含描邊）
+  function block(poly, y0, y1, color) {
+    if (y1 - y0 < 0.05 || poly.length < 3) return;
+    const g = new THREE.ExtrudeGeometry(shapeOf(poly), { depth: y1 - y0, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
-    add(scene, g, b.kind === "dormitory" ? 0xf1e2cf : WALLS[i % WALLS.length]);
+    add(scene, g, color, 0, y0, 0);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), edgeMat);
+    edges.position.y = y0;
+    scene.add(edges);
+  }
+  // 多邊形只留下 nx*x + nz*z >= c 的那一半（穿堂把一樓切成兩塊用）
+  function clipHalf(poly, nx, nz, c) {
+    const ring = openRing(poly), out = [];
+    ring.forEach((P, i) => {
+      const Q = ring[(i + 1) % ring.length];
+      const dp = nx * P[0] + nz * P[1] - c, dq = nx * Q[0] + nz * Q[1] - c;
+      if (dp >= 0) out.push(P);
+      if ((dp >= 0) !== (dq >= 0)) { const t = dp / (dp - dq); out.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]); }
+    });
+    return out;
+  }
+  const PLINTH = 0xb3ad9f; // 坡下那一側露出來的地基：石牆色
+  C.buildings.forEach((b, i) => {
+    const wall = b.kind === "dormitory" ? 0xf1e2cf : WALLS[i % WALLS.length];
+    // 地基：從腳下最低的地面蓋到一樓地面（山坡上的房子，坡下那一側會露出一截）
+    const base = T.baseOf(b.poly) - 0.3;
+    const pas = T.passages.find((p) => p.bldg === b.name);
+    // 有穿堂的一定要蓋（地基頂面＝穿堂地板，略高於草地，才不會跟地形閃爍）
+    if (pas || b.floor - base > 0.4) block(b.poly, base, b.floor + 0.04, PLINTH);
+    if (pas) {
+      // 穿堂：一樓切掉一條通道（左右兩塊），二樓以上整棟蓋在通道上面
+      const nx = -pas.uz, nz = pas.ux, c0 = nx * pas.a[0] + nz * pas.a[1];
+      block(clipHalf(b.poly, nx, nz, c0 + pas.w / 2), b.floor, b.floor + FLOOR, wall);
+      block(clipHalf(b.poly, -nx, -nz, -(c0 - pas.w / 2)), b.floor, b.floor + FLOOR, wall);
+      block(b.poly, b.floor + FLOOR, b.top, wall);
+    } else block(b.poly, b.floor, b.top, wall);
     const roof = new THREE.ShapeGeometry(shapeOf(b.poly));
     roof.rotateX(-Math.PI / 2);
-    add(scene, roof, b.kind === "dormitory" ? 0xc49a7a : ROOFS[i % ROOFS.length], 0, b.h + 0.05, 0, false);
-    scene.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), edgeMat));
-    if (quality < 2) addWindows(b.poly, b.h);
+    add(scene, roof, b.kind === "dormitory" ? 0xc49a7a : ROOFS[i % ROOFS.length], 0, b.top + 0.05, 0, false);
+    if (quality < 2) addWindows(b.poly, b.floor, b.top - b.floor);
     const el = document.createElement("div");
     el.className = "bldg";
     el.textContent = b.name;
     const lab = new CSS2DObject(el);
-    lab.position.set(b.c[0], b.h + 2, b.c[1]);
+    lab.position.set(b.c[0], b.top + 2, b.c[1]);
     scene.add(lab);
     bldgLabels.push(el);
   });
+
+  /* ---------- 樓梯：一階一階疊起來（每階約 15 公分高），全部合成一個網格 ---------- */
+  if (T.stairs.length) {
+    const sg = newBuf();
+    T.stairs.forEach((s) => {
+      const rise = s.hb - s.ha, n = Math.max(2, Math.round(Math.abs(rise) / 0.15));
+      const nx = -s.uz * (s.w / 2), nz = s.ux * (s.w / 2), bottom = Math.min(s.ha, s.hb) - 0.6;
+      for (let k = 0; k < n; k++) {
+        const t0 = (s.L * k) / n, t1 = (s.L * (k + 1)) / n;
+        const ax = s.a[0] + s.ux * t0, az = s.a[1] + s.uz * t0, bx2 = s.a[0] + s.ux * t1, bz2 = s.a[1] + s.uz * t1;
+        const top = s.ha + (rise * (k + 1)) / n;
+        // 樓梯往高處那一端多鋪一點點，避免最上面一階跟地面之間有縫
+        prism(sg, [[ax + nx, az + nz], [bx2 + nx, bz2 + nz], [bx2 - nx, bz2 - nz], [ax - nx, az - nz]], bottom, top, 0xd3cdc1, 0xe4dfd4, k % 2 ? 0.015 : 0);
+      }
+    });
+    const stairMesh = bufMesh(sg, { rough: 0.9 });
+    stairMesh.castShadow = stairMesh.receiveShadow = !!Q.shadow;
+  }
   if (winPos.length) {
     const wg = new THREE.BufferGeometry();
     wg.setAttribute("position", new THREE.Float32BufferAttribute(winPos, 3));
@@ -831,10 +984,14 @@ void main() {
     return best;
   }
   // 點 (x, y, z) 是否在某棟建築裡面（多留 0.6 公尺，鏡頭不要貼著牆）
+  // 也算「鑽進山坡裡」：鏡頭低於地面就當成被擋住
   function inBuilding(x, y, z) {
+    if (y < T.gridH(x, z) + 0.6) return true;
     for (const b of C.buildings) {
-      if (y > b.h + 0.6) continue;
-      if (insidePoly(x, z, b.poly)) return true;
+      if (y > b.top + 0.6) continue;
+      if (!insidePoly(x, z, b.poly)) continue;
+      if (y > b.floor && y < b.floor + FLOOR - 0.3 && T.inPassage(x, z)) continue; // 穿堂裡面是空的
+      return true;
     }
     return false;
   }
@@ -854,7 +1011,7 @@ void main() {
     const palm = /椰|海棗|旅人蕉/.test(t.sp), conifer = /柏|松|杉/.test(t.sp), pink = /櫻|茶梅|桃/.test(t.sp);
     let s = 0.8 + rand() * 0.5;
     s *= fitScale(t.x, t.z, 2.1 * s * (conifer ? 0.6 : 1));
-    tmp.position.set(t.x, 0, t.z);
+    tmp.position.set(t.x, gh(t.x, t.z), t.z);
     tmp.rotation.set(0, rand() * Math.PI, 0);
     tmp.scale.set(conifer ? s * 0.6 : s, conifer ? s * 1.5 : palm ? s * 1.6 : s, conifer ? s * 0.6 : s);
     tmp.updateMatrix();
@@ -985,12 +1142,12 @@ void main() {
     const r0 = new THREE.Box3().setFromObject(g).getSize(new V3());
     s *= fitScale(f.x, f.z, (Math.max(r0.x, r0.z) / 2) * s);
     g.scale.setScalar(s);
-    g.position.set(f.x, 0, f.z);
+    g.position.set(f.x, gh(f.x, f.z), f.z);
     g.rotation.y = rand() * Math.PI;
     g.traverse((o) => { if (o.isMesh) { o.userData.tid = f.id; pickables.push(o); } });
     scene.add(g);
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffc23d, transparent: true, opacity: 0.6, depthWrite: false }));
-    ring.position.set(f.x, 0.5, f.z);
+    ring.position.set(f.x, gh(f.x, f.z) + 0.5, f.z);
     ring.visible = SHOW_FEATURED;
     scene.add(ring);
     const box = new THREE.Box3().setFromObject(g);
@@ -1036,12 +1193,14 @@ void main() {
 
   const setAvatar = (cfg) => A.set(cfg);
 
-  const me = { x: 0, z: 0, heading: 0, path: null, onArrive: null, walkT: 0 };
+  const me = { x: 0, z: 0, y: 0, heading: 0, path: null, onArrive: null, walkT: 0 };
   function placeAvatar() {
-    avatar.position.set(me.x, 0, me.z);
-    marker.position.set(me.x, 0.12, me.z);
+    const y = gh(me.x, me.z);
+    me.y = y;
+    avatar.position.set(me.x, y, me.z);
+    marker.position.set(me.x, y + 0.12, me.z);
     // 「你」標籤：近看時在頭頂上方，遠看時抬高一點，避免被樹冠擋住
-    youTag.position.set(me.x, 2.3 + Math.max(0, cam.d - 40) * 0.03, me.z);
+    youTag.position.set(me.x, y + 2.3 + Math.max(0, cam.d - 40) * 0.03, me.z);
   }
 
   /* ---------- 定位光圈、瞬移特效 ---------- */
@@ -1089,7 +1248,10 @@ void main() {
     const k = tiltOf(cam.d);
     let pitch = PITCH_NEAR + (PITCH_FAR - PITCH_NEAR) * k;
     if (cam.tilt !== null) pitch = cam.tilt = THREE.MathUtils.clamp(cam.tilt, tiltMin(cam.d), TILT_MAX);
-    const lookY = EYE_Y * (1 - k);
+    // 看的那一點的地面高度：慢慢跟上（走過擋土牆、樓梯時畫面不會一下跳上跳下）
+    const gT = gh(cam.tx, cam.tz);
+    camG = camG === null || Math.abs(gT - camG) < 0.02 ? gT : camG + (gT - camG) * 0.2;
+    const lookY = camG + EYE_Y * (1 - k);
     // 視線被校舍擋住：鏡頭往上抬，越過屋頂看下來（已經比 1.35 高就不動）
     if (cam.d < 160) for (let n = 0; n < 10 && pitch < 1.35 && sightBlocked(pitch, lookY); n++) pitch = Math.min(1.35, pitch + 0.08);
     // 抬高／放低要慢慢來，不要一下跳過去（學生正在用手指調的時候直接跟手）
@@ -1105,7 +1267,7 @@ void main() {
     if (cam.d < 80) while (de > 2.5 && inBuilding(cam.tx + sx * de, lookY + sy * de, cam.tz + sz * de)) de *= 0.88;
     camera.position.set(cam.tx + sx * de, lookY + sy * de, cam.tz + sz * de);
     // 鏡頭低於樹冠高度時才需要清視線
-    clearView(camera.position.x, camera.position.z, cam.tx, cam.tz, camera.position.y < 9);
+    clearView(camera.position.x, camera.position.z, cam.tx, cam.tz, camera.position.y - camG < 9);
     camera.lookAt(cam.tx, lookY, cam.tz);
     const near = THREE.MathUtils.clamp(cam.d * 0.04, 0.5, 20);
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
@@ -1114,7 +1276,7 @@ void main() {
     setFog(); // 陰天、下雨時霧拉近（wxFog）
     // 腳下光圈：近看約 1 公尺寬，遠看跟著放大，螢幕上大小差不多
     marker.scale.setScalar(THREE.MathUtils.clamp(cam.d * 0.014, 0.4, 6));
-    youTag.position.y = 2.3 + Math.max(0, cam.d - 40) * 0.03;
+    youTag.position.y = me.y + 2.3 + Math.max(0, cam.d - 40) * 0.03;
     const far = cam.d > 230;
     if (far !== lastFar) { lastFar = far; bldgLabels.forEach((el) => el.classList.toggle("hide", far)); }
     stage.classList.toggle("far", cam.d > 330);
@@ -1124,7 +1286,7 @@ void main() {
   let lastTilted = false;
   // 開始調角度：從畫面上現在的角度接著調，不會跳
   const tiltNow = () => pitchNow ?? (PITCH_NEAR + (PITCH_FAR - PITCH_NEAR) * tiltOf(cam.d));
-  let lastFar = null, lastYaw = null, pitchNow = null, pitchGoal = 0, pitchT = 0;
+  let lastFar = null, lastYaw = null, pitchNow = null, pitchGoal = 0, pitchT = 0, camG = null;
   // 從目標點往鏡頭方向取樣，看中間有沒有校舍（最靠近小人的 15% 不算，避免小人貼牆時一直判定被擋）
   function sightBlocked(pitch, lookY) {
     const cx = Math.sin(cam.yaw) * Math.cos(pitch), cz = Math.cos(cam.yaw) * Math.cos(pitch), cy = Math.sin(pitch);
@@ -1162,6 +1324,7 @@ void main() {
     ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const p = new V3();
+    ground.constant = -(camG ?? 0); // 拖曳、縮放用「看的那一點」的地面高度當平面，手感跟平地一樣
     return ray.ray.intersectPlane(ground, p) ? p : null;
   }
   function startGesture(turn = false) {
@@ -1281,7 +1444,11 @@ void main() {
       if (hit.object === crowns || hit.object === trunks) return onTapTree?.(others[hit.instanceId].id);
       if (hit.object.userData.tid) return onTapTree?.(hit.object.userData.tid);
     }
+    // 點地面：打到真正的地形（山坡、平台）
+    const g = terrainMeshes.length && ray.intersectObjects(terrainMeshes, false)[0];
+    if (g) return onTapGround?.(g.point.x, g.point.z);
     const p = new V3();
+    ground.constant = -(camG ?? 0);
     if (ray.ray.intersectPlane(ground, p)) onTapGround?.(p.x, p.z);
   }
 
@@ -1316,7 +1483,7 @@ void main() {
       const i = otherIndex.get(id);
       if (i === undefined) return;
       const t = others[i];
-      tmp.position.set(t.x, 8.2, t.z); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(1); tmp.updateMatrix();
+      tmp.position.set(t.x, gh(t.x, t.z) + 8.2, t.z); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(1); tmp.updateMatrix();
       leafMarks.setMatrixAt(n++, tmp.matrix);
     });
     leafMarks.count = n;
@@ -1534,13 +1701,13 @@ void main() { gl_FragColor = vec4(0.88, 0.92, 0.96, uAlpha * vA); }`,
     // 瞬移光柱、定位光圈
     if (flashT > 0) {
       flashT = Math.max(0, flashT - dt * 1.4);
-      flash.position.set(me.x, 15, me.z);
+      flash.position.set(me.x, me.y + 15, me.z);
       flash.material.opacity = flashT * 0.7;
       flash.scale.set(1 + (1 - flashT) * 1.5, 1, 1 + (1 - flashT) * 1.5);
     }
     if (accT > 0) {
       accT = Math.max(0, accT - dt);
-      accRing.position.set(me.x, 0.3, me.z);
+      accRing.position.set(me.x, me.y + 0.3, me.z);
       accRing.material.opacity = Math.min(1, accT) * 0.22;
     }
 
@@ -1557,7 +1724,7 @@ void main() { gl_FragColor = vec4(0.88, 0.92, 0.96, uAlpha * vA); }`,
         cam.goal = null;
       }
       applyCam();
-    } else if (Math.abs(pitchGoal - pitchNow) > 0.002) applyCam(); // 鏡頭還在慢慢抬高／放低
+    } else if (Math.abs(pitchGoal - pitchNow) > 0.002 || Math.abs(gh(cam.tx, cam.tz) - (camG ?? 0)) > 0.02) applyCam(); // 鏡頭還在慢慢抬高／放低、地面高度還在跟上
 
     renderer.render(scene, camera);
     labelRenderer.render(scene, camera);

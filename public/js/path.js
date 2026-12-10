@@ -8,7 +8,8 @@ export function pointInPoly(x, z, poly) {
   return inside;
 }
 
-export function createNav(boundary, buildings, { cell = 1, grow = 1.03 } = {}) {
+// blocked(x, z)：地形太陡（擋土牆、邊坡）走不過去；inPassage(x, z)：建築的穿堂，雖然在建築範圍內也可以走
+export function createNav(boundary, buildings, { cell = 1, grow = 1.03, blocked = null, inPassage = null } = {}) {
   const outer = boundary.map(([x, z]) => [x * grow, z * grow]);
   const xs = outer.map((p) => p[0]), zs = outer.map((p) => p[1]);
   const minX = Math.floor(Math.min(...xs)) - 2, minZ = Math.floor(Math.min(...zs)) - 2;
@@ -22,12 +23,14 @@ export function createNav(boundary, buildings, { cell = 1, grow = 1.03 } = {}) {
     for (let i = 0; i < W; i++) {
       const x = minX + (i + 0.5) * cell, z = minZ + (j + 0.5) * cell;
       if (!pointInPoly(x, z, outer)) continue;
-      let blocked = false;
-      for (const [x0, x1, z0, z1, poly] of bboxes) {
-        if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-        if (pointInPoly(x, z, poly)) { blocked = true; break; }
+      let wall = false;
+      if (!inPassage?.(x, z)) {
+        for (const [x0, x1, z0, z1, poly] of bboxes) {
+          if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+          if (pointInPoly(x, z, poly)) { wall = true; break; }
+        }
       }
-      if (!blocked) grid[j * W + i] = 1;
+      if (!wall && !blocked?.(x, z)) grid[j * W + i] = 1;
     }
   }
 

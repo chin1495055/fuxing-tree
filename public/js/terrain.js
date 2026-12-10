@@ -1,0 +1,261 @@
+// 校園地形（2026-12-10 第一版）：復興高中蓋在山坡上，西北高、往東南的小南門一路往下。
+// 高度單位公尺，以「小南門＝0」為基準；1 層樓約 3.5 公尺、1 階約 15 公分。
+// 資料來源：使用者現場確認（12/10 對話）＋照片推估。要調高度，改下面的 PADS／BLDG／STAIRS／DROPS 即可。
+//
+// 做法：
+//   1. 平台（PADS）、建築（BLDG）、樓梯（STAIRS）的格子固定成指定高度。
+//   2. 其他格子用「拉普拉斯內插」補起來：像一塊布繃在這些固定點上，平台之間自然變成斜坡。
+//      兩塊高度不同的平台靠得很近時，中間就是陡坡＝擋土牆（地圖上畫成石牆色、不能走）。
+//   3. 校外：沿著校界外一圈比校內低 DROPS 指定的公尺數（校園四周是擋土牆），再往外慢慢接到 H_FAR。
+import { pointInPoly } from "./path.js";
+
+export const FLOOR_H = 3.6;   // 一層樓高（建築、窗戶共用）
+const CELL = 2;               // 地形格子 2 公尺
+const MARGIN = 60;            // 校界外多做 60 公尺的地形（再外面是平的遠景地面）
+const H_FAR = 8;              // 地形最外圈的高度（接遠景地面）
+const STEEP = 0.5;            // 坡度超過 0.5（約 27°）而且不是樓梯＝走不過去
+
+/* ---------- 平台：一整塊同高的地面 ---------- */
+const PADS = [
+  { name: "操場與球場", h: 10, poly: [[24, -8], [60, 20], [48, 32], [25, 67], [-13, 107], [-21, 104], [-33, 93], [-43, 77], [-43, 64], [-10, 15], [2, 8], [14, -2]] },
+  // 長樓梯上方：沿著操場西北邊那排垂榕是擋土牆，牆頂跟行政大樓同高
+  { name: "行政大樓南側高台", h: 17, poly: [[22, -16], [8, -12.5], [-5, -19], [-14, -13], [-17, 2], [-14, 13.5], [14, -9.5]] },
+  { name: "中正堂正門廣場", h: 17, poly: [[17.6, -30.5], [36, -36], [39, -29], [29.6, -10.2], [22, -12], [8.3, -12.3]] },
+  // 東邊緊貼行政大樓前大階梯的底邊
+  { name: "校門口・圖書館前廣場", h: 15.5, poly: [[-37, -38], [-36, -52], [-22, -58], [-8, -51], [-1, -45], [-5.5, -42.2], [-10.4, -33.5], [-15.3, -24.8], [-26, -26]] },
+  { name: "小南門", h: 0, poly: [[22, 122], [36, 122], [35, 128], [24, 128]] },
+];
+const PARK_H = 18.5;          // 復興大樓與敬業樓之間的中庭草坪（C.areas 的 park）
+
+/* ---------- 建築：floor＝一樓入口的地面高度；levels＝樓層數；top＝直接指定屋頂高度 ---------- */
+const BLDG = {
+  復興大樓: { floor: 18.5, levels: 4 },
+  實踐樓: { floor: 18.5, levels: 5 },
+  敬業樓: { floor: 18.5, levels: 4 },
+  樂群樓: { floor: 18.5, levels: 4 },
+  男生宿舍: { floor: 18.5, levels: 4 },
+  圖書館: { floor: 17.3, levels: 3 },
+  行政大樓: { floor: 17, levels: 3 },
+  中正堂: { floor: 10, top: 24 },      // 南端一樓接操場，正門在西北側高 2 層（接行政大樓那一層）
+  勤學樓: { floor: 17, levels: 4 },
+  篤行樓: { floor: 13.5, levels: 4 },
+  自強樓: { floor: 10, levels: 4 },
+  女生宿舍: { floor: 6.5, levels: 4 },
+  莊敬樓: { floor: 10, levels: 3 },
+  科學館: { floor: 6.5, levels: 5 },    // 比操場低一層
+  藝術大樓: { floor: 8, levels: 7 },
+};
+
+/* ---------- 樓梯：a＝低的那一端、b＝高的那一端（中心線），w＝寬度 ---------- */
+const STAIRS = [
+  { name: "行政大樓前大階梯", a: [-10.4, -33.5], b: [-7.3, -31.7], ha: 15.5, hb: 17, w: 20 },
+  { name: "操場到行政大樓的長樓梯", a: [15.1, 0], b: [6.2, -10.9], ha: 10, hb: 17, w: 3.5 },
+  { name: "圖書館入口", a: [-5.2, -44.1], b: [-3.6, -47.3], ha: 15.5, hb: 17.3, w: 8 },
+  { name: "復興大樓穿堂南口", a: [34.5, -52.3], b: [35.8, -55.6], ha: 17.3, hb: 18.5, w: 7 },
+];
+
+/* ---------- 穿堂：一樓挖空、可以走過去（a→b 橫穿整棟，w＝寬度）---------- */
+const PASSAGES = [
+  { bldg: "復興大樓", a: [36, -56], b: [43.5, -74], w: 7 },
+];
+
+/* ---------- 校界外比校內低多少（公尺）：[x, z, 落差]，中間用距離加權內插 ---------- */
+const DROPS = [
+  [-38, -48, 0.3],                   // 校門口（大門跟馬路差不多平）
+  [-12, -88, 3.5], [10, -115, 3.5],  // 西北：復興四路（實踐樓、復興大樓外面的高擋土牆）
+  [40, -136, 2.5], [100, -90, 2.5],  // 北、東北
+  [98, -30, 1.5], [83, -12, 0],      // 東門
+  [94, 40, 1.5], [80, 110, 2],       // 東側：復興二路
+  [30, 128, 0],                      // 小南門
+  [5, 125, 4], [-25, 112, 7],        // 南側：操場下面的地下停車場，從外面看約兩層樓高
+  [-80, 85, 2.5], [-120, 50, 2.5], [-90, 0, 2.5], [-60, -34, 2], // 西側
+];
+
+/* ================================================================ */
+const rectOf = (a, b, w) => {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1;
+  const ux = dx / L, uz = dz / L, nx = -uz * (w / 2), nz = ux * (w / 2);
+  return { ux, uz, L, poly: [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]] };
+};
+
+function dropAt(x, z) {
+  let s = 0, wsum = 0;
+  for (const [px, pz, d] of DROPS) {
+    const r2 = (x - px) ** 2 + (z - pz) ** 2;
+    if (r2 < 1) return d;
+    const w = 1 / r2;
+    s += w * d; wsum += w;
+  }
+  return s / wsum;
+}
+
+// 鬆弛法（SOR）：沒固定的格子一直往四周平均值靠
+function relax(nx, nz, H, fix, mask, iters, w = 1.8) {
+  for (let it = 0; it < iters; it++) {
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i;
+        if (!mask[k] || fix[k]) continue;
+        let s = 0, c = 0;
+        if (i > 0 && mask[k - 1]) { s += H[k - 1]; c++; }
+        if (i < nx - 1 && mask[k + 1]) { s += H[k + 1]; c++; }
+        if (j > 0 && mask[k - nx]) { s += H[k - nx]; c++; }
+        if (j < nz - 1 && mask[k + nx]) { s += H[k + nx]; c++; }
+        if (c) H[k] += w * (s / c - H[k]);
+      }
+    }
+  }
+}
+
+// 多層網格：先在粗格子上解（收斂快），再一層層放大、細修
+function solve(nx, nz, H, fix, mask) {
+  const levels = [{ nx, nz, H, fix, mask }];
+  while (levels.length < 4) {
+    const f = levels[levels.length - 1];
+    if (f.nx < 30 || f.nz < 30) break;
+    const cnx = Math.ceil(f.nx / 2), cnz = Math.ceil(f.nz / 2), cn = cnx * cnz;
+    const c = { nx: cnx, nz: cnz, H: new Float32Array(cn), fix: new Uint8Array(cn), mask: new Uint8Array(cn) };
+    const cnt = new Uint16Array(cn);
+    for (let j = 0; j < f.nz; j++) for (let i = 0; i < f.nx; i++) {
+      const k = j * f.nx + i, ck = (j >> 1) * cnx + (i >> 1);
+      if (!f.mask[k]) continue;
+      c.mask[ck] = 1;
+      if (f.fix[k]) { c.H[ck] += f.H[k]; cnt[ck]++; }
+    }
+    let mean = 0, mn = 0;
+    for (let k = 0; k < cn; k++) if (cnt[k]) { c.H[k] /= cnt[k]; c.fix[k] = 1; mean += c.H[k]; mn++; }
+    mean = mn ? mean / mn : 0;
+    for (let k = 0; k < cn; k++) if (!cnt[k]) c.H[k] = mean;
+    levels.push(c);
+  }
+  const ITERS = [80, 120, 200, 500];
+  for (let L = levels.length - 1; L >= 0; L--) {
+    const g = levels[L];
+    if (L < levels.length - 1) {
+      // 從粗一層雙線性放大，當作起始值
+      const c = levels[L + 1];
+      for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) {
+        const k = j * g.nx + i;
+        if (g.fix[k] || !g.mask[k]) continue;
+        const fx = Math.min(i / 2, c.nx - 1.001), fz = Math.min(j / 2, c.nz - 1.001);
+        const ci = Math.floor(fx), cj = Math.floor(fz), tx = fx - ci, tz = fz - cj;
+        const q = cj * c.nx + ci;
+        g.H[k] = (c.H[q] * (1 - tx) + c.H[q + 1] * tx) * (1 - tz) + (c.H[q + c.nx] * (1 - tx) + c.H[q + c.nx + 1] * tx) * tz;
+      }
+    }
+    relax(g.nx, g.nz, g.H, g.fix, g.mask, ITERS[L] ?? 100);
+  }
+}
+
+export function createTerrain(C) {
+  const B = C.boundary;
+  const bxs = B.map((p) => p[0]), bzs = B.map((p) => p[1]);
+  const x0 = Math.floor(Math.min(...bxs)) - MARGIN, z0 = Math.floor(Math.min(...bzs)) - MARGIN;
+  const nx = Math.ceil((Math.max(...bxs) + MARGIN - x0) / CELL) + 1;
+  const nz = Math.ceil((Math.max(...bzs) + MARGIN - z0) / CELL) + 1;
+  const N = nx * nz;
+  const H = new Float32Array(N), fix = new Uint8Array(N), inside = new Uint8Array(N);
+  const px = (i) => x0 + i * CELL, pz = (j) => z0 + j * CELL;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) inside[j * nx + i] = pointInPoly(px(i), pz(j), B) ? 1 : 0;
+
+  function raster(poly, fn) {
+    const xs = poly.map((p) => p[0]), zs = poly.map((p) => p[1]);
+    const i0 = Math.max(0, Math.floor((Math.min(...xs) - x0) / CELL)), i1 = Math.min(nx - 1, Math.ceil((Math.max(...xs) - x0) / CELL));
+    const j0 = Math.max(0, Math.floor((Math.min(...zs) - z0) / CELL)), j1 = Math.min(nz - 1, Math.ceil((Math.max(...zs) - z0) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = px(i), z = pz(j);
+      if (pointInPoly(x, z, poly)) fn(j * nx + i, x, z);
+    }
+  }
+  const setPad = (poly, h) => raster(poly, (k) => { H[k] = h; fix[k] = 1; });
+
+  // 建築的一樓高度、屋頂高度
+  C.buildings.forEach((b) => {
+    const o = BLDG[b.name] || {};
+    b.floor = o.floor ?? 10;
+    if (o.top) b.h = o.top - b.floor;
+    else if (o.levels) b.h = o.levels * FLOOR_H;
+    b.top = b.floor + b.h;
+  });
+
+  // 順序：草坪 → 平台 → 建築 → 樓梯（後面的蓋過前面的）
+  (C.areas || []).filter((a) => a.kind === "park").forEach((a) => setPad(a.poly, PARK_H));
+  PADS.forEach((p) => setPad(p.poly, p.h));
+  C.buildings.forEach((b) => setPad(b.poly, b.floor));
+  const stairs = STAIRS.map((s) => {
+    const r = rectOf(s.a, s.b, s.w);
+    const st = { ...s, ...r };
+    raster(r.poly, (k, x, z) => { H[k] = stairH(st, x, z); fix[k] = 1; });
+    return st;
+  });
+  function stairH(s, x, z) {
+    const t = Math.max(0, Math.min(1, ((x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz) / s.L));
+    return s.ha + (s.hb - s.ha) * t;
+  }
+
+  // 第一輪：只解校園裡面（校界當作不透水的邊）
+  const mask1 = new Uint8Array(N);
+  for (let k = 0; k < N; k++) mask1[k] = inside[k] || fix[k];
+  solve(nx, nz, H, fix, mask1);
+
+  // 第二輪：校界外一圈＝裡面最近的高度減去落差；最外圈＝H_FAR；中間再解一次
+  const fix2 = new Uint8Array(N);
+  for (let k = 0; k < N; k++) fix2[k] = mask1[k];
+  const R = 2;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i;
+    if (mask1[k]) continue;
+    let best = Infinity, hb = 0;
+    for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
+      const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue;
+      const q = jj * nx + ii;
+      if (!mask1[q]) continue;
+      const d = di * di + dj * dj;
+      if (d < best) { best = d; hb = H[q]; }
+    }
+    if (best <= 2) { H[k] = hb - dropAt(px(i), pz(j)); fix2[k] = 1; }
+    else if (i === 0 || j === 0 || i === nx - 1 || j === nz - 1) { H[k] = H_FAR; fix2[k] = 1; }
+    else H[k] = H_FAR;
+  }
+  solve(nx, nz, H, fix2, new Uint8Array(N).fill(1));
+
+  /* ---------- 查詢 ---------- */
+  const onStair = (x, z, pad = 0) => {
+    for (const s of stairs) {
+      const t = (x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz;
+      const n = Math.abs(-(x - s.a[0]) * s.uz + (z - s.a[1]) * s.ux);
+      if (t >= -pad && t <= s.L + pad && n <= s.w / 2 + pad) return s;
+    }
+    return null;
+  };
+  function gridH(x, z) {
+    const fx = (x - x0) / CELL, fz = (z - z0) / CELL;
+    if (fx < 0 || fz < 0 || fx >= nx - 1 || fz >= nz - 1) return H_FAR;
+    const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, k = j * nx + i;
+    return (H[k] * (1 - tx) + H[k + 1] * tx) * (1 - tz) + (H[k + nx] * (1 - tx) + H[k + nx + 1] * tx) * tz;
+  }
+  /** 地面高度（公尺）；在樓梯上用樓梯的斜面，走樓梯時腳不會陷進去 */
+  function h(x, z) {
+    const s = onStair(x, z);
+    return s ? stairH(s, x, z) : gridH(x, z);
+  }
+  function slope(x, z) {
+    const gx = (gridH(x + 1, z) - gridH(x - 1, z)) / 2, gz = (gridH(x, z + 1) - gridH(x, z - 1)) / 2;
+    return Math.hypot(gx, gz);
+  }
+  /** 太陡（擋土牆、邊坡）走不過去；樓梯上不算 */
+  const steep = (x, z) => !onStair(x, z, 0.6) && slope(x, z) > STEEP;
+  /** 多邊形範圍內地面最低點（建築的地基從這裡蓋起） */
+  function baseOf(poly) {
+    let m = Infinity;
+    poly.forEach(([x, z]) => { m = Math.min(m, gridH(x, z)); });
+    raster(poly, (k) => { m = Math.min(m, H[k]); });
+    return m;
+  }
+
+  const passages = PASSAGES.map((p) => ({ ...p, ...rectOf(p.a, p.b, p.w) }));
+  const inPassage = (x, z) => passages.some((p) => pointInPoly(x, z, p.poly));
+
+  return { h, gridH, slope, steep, onStair, baseOf, stairs, passages, inPassage, far: H_FAR, grid: { x0, z0, cell: CELL, nx, nz, H, inside } };
+}
