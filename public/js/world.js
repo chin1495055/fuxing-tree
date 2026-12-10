@@ -368,7 +368,8 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const Q = [
     { aa: true, ratio: 2, shadow: 2048 },
     { aa: true, ratio: 1.5, shadow: 1024 },
-    { aa: false, ratio: 1, shadow: 0 },
+    // 低畫質：關陰影、關反鋸齒，但解析度至少 1.5 倍（iPhone 螢幕是 3 倍，1 倍會糊到看不出窗戶）
+    { aa: false, ratio: 1.5, shadow: 0 },
   ][quality] || { aa: true, ratio: 1.5, shadow: 1024 };
 
   const renderer = new THREE.WebGLRenderer({ antialias: Q.aa, alpha: true, powerPreference: "high-performance" });
@@ -973,7 +974,8 @@ void main() {
     const roof = new THREE.ShapeGeometry(shapeOf(b.poly));
     roof.rotateX(-Math.PI / 2);
     add(scene, roof, sty.roof ?? (b.kind === "dormitory" ? 0xc49a7a : ROOFS[i % ROOFS.length]), 0, b.top + 0.05, 0, false);
-    if (quality < 2 && sty.windows !== false) addWindows(b.poly, b.floor, b.top - b.floor);
+    // 窗戶全部合成一個網格，很省；每種畫質都畫（12/11 使用者：Safari 看不到窗）
+    if (sty.windows !== false) addWindows(b.poly, b.floor, b.top - b.floor);
     if (sty.label === false) return;
     const el = document.createElement("div");
     el.className = "bldg";

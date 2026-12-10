@@ -81,7 +81,10 @@ function pickQuality() {
   const touch = matchMedia("(pointer:coarse)").matches;
   const mem = navigator.deviceMemory;
   let lv = store.get("quality");
-  if (lv === null) lv = touch ? (mem >= 8 ? 1 : 2) : (mem && mem <= 4 ? 2 : 0);
+  // 12/11 以前 iPhone 都被自動設成低畫質：重新判斷一次（只做一次，之後尊重學生自己選的）
+  if (!store.get("quality.rev2")) { if (lv === 2 && touch && mem === undefined) lv = null; store.set("quality.rev2", 1); }
+  // iPhone 的 Safari 不提供 deviceMemory：當成中畫質（有陰影、有窗戶）；真的跑不動，下面的當機自動降級會降到低
+  if (lv === null) lv = touch ? (mem === undefined || mem >= 8 ? 1 : 2) : (mem && mem <= 4 ? 2 : 0);
   if (store.get("loading") && lv < 2) lv++;
   store.set("quality", lv);
   store.set("loading", 1);

@@ -143,22 +143,57 @@ export function addLandmarks({ scene, C, T, gh, quality = 1 }) {
     put(g, C_WHITE, x, gh(x, z), z, 0.52);
   }
 
-  /* ---------- 復興大樓：白牆、黃色橫帶、藍色色塊、黃色玻璃電梯塔（穿堂旁） ---------- */
+  /* ---------- 復興大樓（12/11 照正面照片）：
+     穿堂上方是一座白色入口塔（直書金字「復興大樓」），塔的左邊（從廣場看）是黃框玻璃電梯；
+     每層樓板外緣一條黃帶，黃帶上一排藍色小方塊。 ---------- */
   const fx = B("復興大樓");
   if (fx) {
-    band(fx.poly, fx.floor + FLOOR - 0.35, fx.floor + FLOOR + 0.25, C_YELLOW);
-    band(fx.poly, fx.top - 0.7, fx.top, C_YELLOW);
-    const pas = T.passages.find((p) => p.bldg === "復興大樓");
+    const levels = Math.round((fx.top - fx.floor) / FLOOR);
+    for (let f = 1; f <= levels; f++) band(fx.poly, fx.floor + f * FLOOR - 0.55, fx.floor + f * FLOOR - 0.05, C_YELLOW);
+    // 藍色小方塊：沿每一面、每條黃帶，每 3 公尺一塊（一次畫完：InstancedMesh）
+    const p = fx.poly[0][0] === fx.poly.at(-1)[0] && fx.poly[0][1] === fx.poly.at(-1)[1] ? fx.poly.slice(0, -1) : fx.poly;
+    let area = 0;
+    p.forEach(([x1, z1], i) => { const [x2, z2] = p[(i + 1) % p.length]; area += x1 * z2 - x2 * z1; });
+    const sgn = Math.sign(area) || 1, spots = [];
+    p.forEach(([x1, z1], i) => {
+      const [x2, z2] = p[(i + 1) % p.length], len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 3) return;
+      const u = [(x2 - x1) / len, (z2 - z1) / len], n = [u[1] * sgn, -u[0] * sgn];
+      for (let s = 1.5; s < len - 1; s += 3) spots.push([x1 + u[0] * s + n[0] * 0.3, z1 + u[1] * s + n[1] * 0.3, Math.atan2(u[1], u[0])]);
+    });
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.75, 0.6, 0.35), mat(C_BLUE), spots.length * levels);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+    let k = 0;
+    for (let f = 1; f <= levels; f++) for (const [x, z, a] of spots) {
+      inst.setMatrixAt(k++, m4.compose(new THREE.Vector3(x, fx.floor + f * FLOOR - 0.25, z), q.setFromAxisAngle(up, -a), one));
+    }
+    inst.castShadow = shadow;
+    scene.add(inst);
+
+    const pas = T.passages.find((pp) => pp.bldg === "復興大樓");
     if (pas) {
-      const u = [pas.ux, pas.uz], n = [-u[1], u[0]];
-      // 電梯塔：穿堂南口旁邊
-      const x = pas.a[0] + n[0] * (pas.w / 2 + 2.2) + u[0] * 1.2, z = pas.a[1] + n[1] * (pas.w / 2 + 2.2) + u[1] * 1.2;
-      box(x, z, fx.floor, 3.2, 3.2, fx.top - fx.floor + 3, n, C_YELLOW, { metalness: 0.2, roughness: 0.35, transparent: true, opacity: 0.9 });
-      // 藍色色塊：沿南面往東排三塊、各兩層樓高
-      for (let k = 1; k <= 3; k++) {
-        const bx = pas.a[0] - n[0] * (pas.w / 2 + 5 + k * 9) - u[0] * 0.3, bz = pas.a[1] - n[1] * (pas.w / 2 + 5 + k * 9) - u[1] * 0.3;
-        box(bx, bz, fx.floor + FLOOR, 4, 0.5, FLOOR * 2 - 0.4, n, C_BLUE);
+      const u = [pas.ux, pas.uz];            // 從廣場往裡走的方向
+      const left = [u[1], -u[0]];            // 從廣場看過去的左手邊
+      const tw = pas.w + 4;                  // 入口塔寬
+      // 入口塔：二樓以上（一樓是穿堂開口），往廣場凸出 1 公尺、比屋頂高 1.5 公尺
+      const tx = pas.a[0] - u[0] * 0.2, tz = pas.a[1] - u[1] * 0.2;
+      box(tx, tz, fx.floor + FLOOR, tw, 2.4, fx.top - fx.floor - FLOOR + 1.5, left, C_WHITE);
+      // 一樓開口兩側的白柱
+      const pb = Math.min(fx.floor, gh(tx - u[0] * 1.2, tz - u[1] * 1.2)) - 0.2;
+      for (const s of [-1, 1]) box(tx + left[0] * s * (tw / 2 - 0.6), tz + left[1] * s * (tw / 2 - 0.6), pb, 1.2, 2.4, fx.floor + FLOOR - pb, left, C_WHITE);
+      // 直書金字「復興大樓」：四個金色小方塊
+      for (let c = 0; c < 4; c++) {
+        box(tx - u[0] * 1.25, tz - u[1] * 1.25, fx.top - 1.2 - c * 2.2, 0.9, 0.1, 0.9, left, C_GOLD);
       }
+      // 黃框玻璃電梯：緊貼入口塔左邊，往廣場凸出
+      const ex = tx + left[0] * (tw / 2 + 1.7) - u[0] * 0.4, ez = tz + left[1] * (tw / 2 + 1.7) - u[1] * 0.4;
+      const eb = Math.min(fx.floor, gh(ex - u[0] * 1.5, ez - u[1] * 1.5)) - 0.2; // 凸出去那一側地面比較低，底部接到地
+      const eh = fx.top + 1 - eb;
+      box(ex, ez, eb, 3.0, 3.0, eh, left, 0xbfe0e6, { transparent: true, opacity: 0.55, roughness: 0.2, metalness: 0.1 });
+      for (const s of [-1, 1]) for (const d of [-1, 1]) {   // 四根黃色框柱
+        box(ex + left[0] * s * 1.45 + u[0] * d * 1.45, ez + left[1] * s * 1.45 + u[1] * d * 1.45, eb, 0.35, 0.35, eh, left, C_YELLOW);
+      }
+      box(ex, ez, eb + eh - 0.6, 3.3, 3.3, 0.6, left, C_YELLOW); // 頂框
     }
   }
 
