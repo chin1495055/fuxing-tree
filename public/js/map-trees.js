@@ -1,119 +1,159 @@
-// 樹：圓滾滾的黏土樹。依樹種分樹形和顏色，每種樹形合成一個幾何，用 InstancedMesh 一次畫完。
-// 手機順暢的關鍵在 createForest：每種樹形準備近看（球比較圓）和遠看（面數少）兩份，鏡頭動的時候只把畫面裡看得到的樹放進去。
+// 樹：依樹種分成 13 種樹形。每種合成一個幾何，用 InstancedMesh 一次畫完。
+// 手機順暢的關鍵在 createForest：每種樹形準備近看（葉片多）和遠看（葉片少）兩份，鏡頭動的時候只把畫面裡看得到的樹放進去。
+// 葉團＝深色內核＋一圈向外的小葉片；法線沿用葉團的球面，光影才會柔和、蓬鬆。
 import * as THREE from "three";
-import { Buf, M4, rng } from "./map-kit.js";
-import { MONTH } from "./map-look.js";
+import { Buf, M4, rng, rgb } from "./map-kit.js";
 
-const BALL = new THREE.IcosahedronGeometry(1, 2), BALL1 = new THREE.IcosahedronGeometry(1, 1); // 近看／遠看的葉團
-const TRUNK = 0x8a6242;
-const step = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const ICO = new THREE.IcosahedronGeometry(1, 1), ICO0 = new THREE.IcosahedronGeometry(1, 0); // 近看／遠看的葉團內核
+ICO0.setAttribute("normal", ICO0.attributes.position.clone()); // 面數少的那顆改用球面法線，才不會一塊一塊的
+const TRUNK = 0x8d6b4c;
 
-function maker(coarse = false) {
-  const B = new Buf();
-  // 一顆葉球：下面暗、上面亮。hex 不給＝染成樹種的顏色
-  function puff(x, y, z, rx, ry = rx, rz = rx, hex = null, lo = 0.55) {
-    B.leaf = hex === null ? 1 : 0;
-    B.geo(coarse ? BALL1 : BALL, hex ?? 0xffffff, M4(x, y, z, 0, 0, 0, rx, ry, rz), (a, b) => lo + (1.04 - lo) * step(y - ry, y + ry * 0.75, b));
-    B.leaf = 0;
+function maker(seed, dens, coarse = false) {
+  const B = new Buf(), r = rng(seed);
+  const mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  // 一團葉子：中心、三軸半徑、亮色、葉片數與大小
+  function puff(x, y, z, rx, ry, rz, hex, n, size, { dark = 0.64, floor = 0.06 } = {}) {
+    const light = rgb(hex), deep = light.map((v, i) => v * [dark * 0.8, dark, dark * 1.02][i]);
+    B.geo(coarse ? ICO0 : ICO, deep, M4(x, y, z, 0, 0, 0, rx * 0.86, ry * 0.86, rz * 0.86), (a, b) => 0.75 + 0.45 * Math.min(1, Math.max(0, (b - y + ry) / (2 * ry))));
+    const N = Math.max(coarse ? 5 : 8, Math.round(n * dens * 1.3)), sz = (size * 0.84) / Math.sqrt(dens);
+    for (let i = 0; i < N; i++) {
+      const ny = 1 - (2 * (i + 0.5)) / N;
+      if (ny < -0.75) continue;
+      const a = i * 2.39996 + r() * 0.5, h = Math.sqrt(1 - ny * ny), nx = Math.cos(a) * h, nz = Math.sin(a) * h;
+      const k = 0.92 + r() * 0.16, c = [x + nx * rx * k, y + ny * ry * k, z + nz * rz * k];
+      // 葉片：以法線為軸，隨機轉向、略微翹起
+      const nn = new THREE.Vector3(nx / rx, ny / ry, nz / rz).normalize();
+      const t = new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).cross(nn).normalize(), w = nn.clone().cross(t);
+      const lift = 0.06 + r() * 0.26, L = sz * (0.75 + r() * 0.5), W = L * 0.62;
+      const p = (u, v, d) => [c[0] + t.x * u + w.x * v + nn.x * d, c[1] + t.y * u + w.y * v + nn.y * d, c[2] + t.z * u + w.z * v + nn.z * d];
+      const tone = Math.min(1, Math.max(0, 0.46 + ny * 0.42 + (r() - 0.5) * 0.3 + floor));
+      const col = mixc(deep, light.map((v) => Math.min(1, v * 1.12)), tone);
+      const m = [nn.x, nn.y * 0.8 + 0.25, nn.z];
+      const A = p(-L * 0.5, 0, 0), Bq = p(0, -W * 0.5, L * 0.05), C = p(L * 0.6, 0, L * lift), D = p(0, W * 0.5, L * 0.05);
+      B.tri(A, Bq, C, [nn.x, nn.y, nn.z], col, [0.86, 1, 1.06], [m, m, m]);
+      B.tri(A, C, D, [nn.x, nn.y, nn.z], col, [0.86, 1.06, 1], [m, m, m]);
+    }
   }
-  // 一層圓錐（龍柏、南洋杉）
-  function cone(y, h, r, lo = 0.58) {
-    B.leaf = 1; B.geo(new THREE.ConeGeometry(r, h, coarse ? 8 : 14), 0xffffff, M4(0, y + h / 2, 0), (a, b) => lo + (1.05 - lo) * step(y - h * 0.1, y + h * 0.8, b)); B.leaf = 0;
-  }
-  function limb(x0, y0, z0, x1, y1, z1, r0, r1, hex = TRUNK, seg = coarse ? 5 : 8) {
+  function limb(x0, y0, z0, x1, y1, z1, r0, r1, hex = TRUNK, seg = 6) {
     const d = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0), L = d.length();
     const g = new THREE.CylinderGeometry(r1, r0, L, seg, 1, true);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
     B.geo(g, hex, new THREE.Matrix4().compose(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), q, new THREE.Vector3(1, 1, 1)), (a, y) => Math.min(1, 0.72 + y * 0.12));
   }
-  // 椰子類的葉子：一片厚厚的扁橢圓，往外垂
-  function leaf(y, a, len, drop, w) {
-    B.leaf = 1;
-    const g = new THREE.SphereGeometry(1, coarse ? 6 : 10, coarse ? 4 : 6).scale(len / 2, 0.08, w).translate(len / 2, 0, 0), P = g.attributes.position;
-    for (let i = 0; i < P.count; i++) { const t = P.getX(i) / len; P.setY(i, P.getY(i) + Math.sin(t * 2.4) * len * 0.2 - drop * t * t); }
-    g.computeVertexNormals();
-    B.geo(g, 0xffffff, M4(0, y, 0, 0, a, 0), (px, py) => 0.62 + 0.42 * step(y - drop, y + 0.4, py)); B.leaf = 0;
+  // 椰子類的羽狀葉：一條往外彎下的折板
+  function frond(x, y, z, a, len, drop, w, hex) {
+    const c = rgb(hex), S = 5, pts = [];
+    for (let i = 0; i <= S; i++) { const t = i / S; pts.push([x + Math.cos(a) * len * t, y + Math.sin(t * 2.2) * len * 0.22 - drop * t * t, z + Math.sin(a) * len * t, w * Math.sin(0.35 + t * 2.6)]); }
+    const sx = -Math.sin(a), sz = Math.cos(a);
+    for (let i = 0; i < S; i++) for (const sd of [-1, 1]) {
+      const p = pts[i], q = pts[i + 1], n = [sx * sd * 0.35, 0.9, sz * sd * 0.35];
+      const e = (o) => [o[0] + sx * sd * o[3], o[1] - o[3] * 0.35, o[2] + sz * sd * o[3]];
+      B.quad(p.slice(0, 3), q.slice(0, 3), e(q), e(p), n, c, [0.82, 1, 1.1, 0.9]);
+    }
   }
-  return { B, puff, cone, limb, leaf };
+  return { B, puff, limb, frond, r };
 }
 
 const SHAPES = {
-  // 一般闊葉樹：高低錯落的五顆球
+  // 一般闊葉樹：高低錯落的五團
   round(m) {
-    m.limb(0, 0, 0, 0, 3.6, 0, 0.32, 0.22);
-    m.puff(0, 4.7, 0, 1.95); m.puff(1.25, 4.2, 0.55, 1.4); m.puff(-1.1, 4.3, -0.7, 1.35); m.puff(0.1, 5.8, -0.5, 1.2); m.puff(-0.4, 3.9, 1.25, 1.2);
+    m.limb(0, 0, 0, 0.1, 3, 0, 0.3, 0.2); m.limb(0, 2, 0, 1.1, 3.9, 0.4, 0.15, 0.09); m.limb(0, 2.2, 0, -1, 4, -0.5, 0.15, 0.09);
+    m.puff(0.1, 5.5, 0, 1.75, 1.6, 1.75, 0xa3c96f, 74, 0.62);
+    m.puff(1.45, 4.4, 0.5, 1.3, 1.1, 1.3, 0x98c067, 46, 0.58); m.puff(-1.3, 4.5, -0.6, 1.35, 1.15, 1.3, 0x9dc46b, 46, 0.58); m.puff(0.1, 4.2, -1.35, 1.2, 1, 1.15, 0x92bb62, 36, 0.58); m.puff(-0.3, 4.15, 1.35, 1.2, 1, 1.15, 0x98c067, 36, 0.58);
   },
-  // 榕樹類：樹冠寬而低，垂下氣生根
+  // 榕樹類：樹冠寬而低、葉色深，垂下氣生根
   banyan(m) {
-    m.limb(0, 0, 0, 0, 2.8, 0, 0.52, 0.38);
-    m.puff(0, 4.4, 0, 2.2, 1.75, 2.2); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.5, r = i % 2 ? 1.35 : 1.6; m.puff(Math.cos(a) * 1.7, 3.75 + (i % 2) * 0.35, Math.sin(a) * 1.7, r, r * 0.86, r); }
-    for (let i = 0; i < 5; i++) { const a = i * 1.257, r = 1 + (i % 3) * 0.3; m.limb(Math.cos(a) * r, 3.2, Math.sin(a) * r, Math.cos(a) * r, 1.2 + (i % 2) * 0.6, Math.sin(a) * r, 0.04, 0.05, 0xa98c6c, 4); }
+    m.limb(0, 0, 0, 0, 2.5, 0, 0.5, 0.36, 0x94775a, 7); m.limb(0, 1.6, 0, 1.6, 3.4, 0.4, 0.24, 0.14, 0x94775a); m.limb(0, 1.6, 0, -1.5, 3.4, -0.6, 0.24, 0.14, 0x94775a);
+    m.puff(0, 4.7, 0, 2.1, 1.35, 2.1, 0x8cbb75, 84, 0.52);
+    for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3; m.puff(Math.cos(a) * 1.9, 3.85, Math.sin(a) * 1.9, 1.35, 0.95, 1.35, [0x7fb06a, 0x8ab974, 0x94c17c][i % 3], 40, 0.5); }
+    for (let i = 0; i < 6; i++) { const a = i * 1.05, r = 0.9 + (i % 3) * 0.35; m.limb(Math.cos(a) * r, 3.3, Math.sin(a) * r, Math.cos(a) * r, 1.2 + (i % 2) * 0.6, Math.sin(a) * r, 0.03, 0.04, 0xa98c6c, 3); }
   },
-  // 龍柏、側柏：三層疊起來的尖塔
-  column(m) { m.limb(0, 0, 0, 0, 1, 0, 0.16, 0.14); m.cone(0.65, 2.3, 1.02); m.cone(2.0, 1.9, 0.8); m.cone(3.2, 1.8, 0.56); },
-  // 小葉南洋杉：高大、一層一層
-  tiered(m) { m.limb(0, 0, 0, 0, 4, 0, 0.36, 0.28); for (let k = 0; k < 7; k++) m.cone(2.2 + k * 1.85, 2.7 - k * 0.08, 2.95 * (1 - k / 8.6)); },
-  // 濕地松、木麻黃：瘦高的三層錐
-  pine(m) { m.limb(0, 0, 0, 0, 3, 0, 0.26, 0.2); m.cone(2.1, 3.6, 2.0); m.cone(4.1, 3.1, 1.55); m.cone(6.0, 2.8, 1.05); },
-  // 羅漢松：修成一朵一朵
-  cloud(m) { m.limb(0, 0, 0, 0.3, 1.8, 0.1, 0.22, 0.17); m.limb(0.3, 1.8, 0.1, 0, 3.6, 0, 0.17, 0.1); m.limb(0.2, 1.7, 0, 1.4, 2.5, 0.2, 0.1, 0.06); m.limb(0.2, 2.1, 0, -1.2, 2.9, -0.3, 0.1, 0.06); m.puff(0, 4.1, 0, 1.3, 0.85, 1.3); m.puff(1.45, 2.8, 0.2, 0.95, 0.6, 0.95); m.puff(-1.3, 3.1, -0.3, 1, 0.62, 1); },
+  // 龍柏、側柏：火焰狀的直立樹形
+  column(m) {
+    m.limb(0, 0, 0, 0, 1, 0, 0.18, 0.15);
+    m.puff(0, 1.7, 0, 0.85, 1.15, 0.85, 0x7aae80, 40, 0.5); m.puff(0.1, 3.0, 0.05, 0.75, 1.2, 0.75, 0x82b585, 40, 0.46); m.puff(-0.05, 4.4, 0, 0.5, 1.15, 0.5, 0x8dbe8c, 30, 0.4); m.puff(0.3, 2.5, 0.35, 0.42, 1, 0.42, 0x86b888, 16, 0.4); m.puff(-0.35, 2.3, -0.25, 0.42, 0.95, 0.42, 0x7aae80, 16, 0.4);
+  },
+  // 小葉南洋杉：高大、一層一層的輪生枝
+  tiered(m) {
+    m.limb(0, 0, 0, 0, 15.5, 0, 0.36, 0.07, 0x7d6250);
+    for (let k = 0; k < 9; k++) {
+      const y = 2.6 + k * 1.5, R = 3.1 * (1 - k / 10.2), n = 6;
+      for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + k * 0.5; m.puff(Math.cos(a) * R * 0.55, y + 0.12, Math.sin(a) * R * 0.55, R * 0.4, 0.34, R * 0.4, 0x74a987, 11, 0.6, { dark: 0.62 }); }
+    }
+    m.puff(0, 16, 0, 0.4, 0.9, 0.4, 0x86ba94, 10, 0.42);
+  },
+  // 松、羅漢松：修成一朵一朵的造型
+  cloud(m) {
+    m.limb(0, 0, 0, 0.3, 1.8, 0.1, 0.22, 0.17); m.limb(0.3, 1.8, 0.1, 0, 3.7, 0, 0.17, 0.1); m.limb(0.2, 1.7, 0, 1.4, 2.5, 0.2, 0.1, 0.06); m.limb(0.2, 2.1, 0, -1.2, 2.9, -0.3, 0.1, 0.06);
+    m.puff(0, 4.2, 0, 1.35, 0.75, 1.35, 0x93bd77, 48, 0.42); m.puff(1.5, 2.8, 0.2, 0.95, 0.5, 0.95, 0x88b36e, 28, 0.4); m.puff(-1.35, 3.2, -0.3, 1, 0.52, 1, 0x8db872, 28, 0.4);
+  },
   palm(m) {
-    m.limb(0, 0, 0, 0, 6.2, 0, 0.26, 0.17, 0xa98a68); m.puff(0, 6.3, 0, 0.34);
-    for (let i = 0; i < 9; i++) m.leaf(6.35, i * 0.698 + (i % 2) * 0.2, 2.6 + (i % 3) * 0.15, 1.3 + (i % 2) * 0.9, 0.36);
+    m.limb(0, 0, 0, 0.15, 5.6, 0, 0.24, 0.15, 0xb5a68c, 7); m.limb(0.15, 5.6, 0, 0.15, 6.5, 0, 0.17, 0.11, 0x8fb565, 7);
+    for (let i = 0; i < 11; i++) m.frond(0.15, 6.4, 0, i * 0.571 + (i % 2) * 0.2, 2.5 + (i % 3) * 0.2, 1.4 + (i % 2) * 0.9, 0.36, i % 2 ? 0x86b556 : 0x75a64d);
   },
-  // 山櫻花、桃樹、風鈴木：樹幹細、球小
-  blossom(m) { m.limb(0, 0, 0, 0, 2.7, 0, 0.2, 0.14, 0x7b5548); m.puff(0, 3.5, 0, 1.35); m.puff(0.9, 3.15, 0.35, 0.95); m.puff(-0.8, 3.2, -0.45, 0.92); m.puff(0.05, 4.3, -0.3, 0.8); m.puff(-0.2, 2.95, 0.8, 0.8); },
-  shrub(m) { m.puff(0, 0.62, 0, 0.82, 0.74, 0.82); m.puff(0.55, 0.45, 0.25, 0.52, 0.48, 0.52); },
-  // 鳳凰木、欖仁：平展的傘
-  umbrella(m) { m.limb(0, 0, 0, 0, 4.4, 0, 0.36, 0.22); m.puff(0, 5, 0, 2.6, 1.05, 2.6); m.puff(1.7, 5.15, 0.5, 1.55, 0.8, 1.55); m.puff(-1.5, 5.1, -1, 1.5, 0.78, 1.5); m.puff(-0.3, 4.75, 1.7, 1.35, 0.7, 1.35); },
-  weeping(m) { m.limb(0, 0, 0, 0.1, 3, 0, 0.28, 0.18); m.puff(0.1, 4.5, 0, 1.6, 1.15, 1.6); for (let i = 0; i < 8; i++) { const a = i * 0.785, r = 1.3 + (i % 2) * 0.3; m.puff(Math.cos(a) * r, 3.3, Math.sin(a) * r, 0.5, 1.35, 0.5); } },
-  // 木棉：層層平展的枝，枝頭一團一團
-  bare(m) { m.limb(0, 0, 0, 0, 8, 0, 0.38, 0.14, 0x9c8672); [[3.6, 2.2], [5.4, 1.8], [7, 1.1]].forEach(([y, L], k) => { for (let i = 0; i < 4; i++) { const a = i * 1.571 + k * 0.6, x = Math.cos(a) * L, z = Math.sin(a) * L; m.limb(0, y, 0, x, y + 0.5, z, 0.11, 0.05, 0x9c8672, 5); m.puff(x, y + 0.75, z, 0.8, 0.6, 0.8); } }); m.puff(0, 8.2, 0, 0.8, 0.6, 0.8); },
-  // 美人樹：中段膨大的綠色瓶幹
-  bottle(m) { const q = [[0.42, 0], [0.62, 0.9], [0.66, 1.7], [0.48, 2.7], [0.26, 4]]; for (let i = 0; i < 4; i++) m.limb(0, q[i][1], 0, 0, q[i + 1][1], 0, q[i][0], q[i + 1][0], 0x8fae74, 10); m.puff(0, 5.3, 0, 1.75); m.puff(1.15, 4.8, 0.5, 1.2); m.puff(-1.05, 4.9, -0.5, 1.2); m.puff(0, 6.1, -0.4, 1.0); },
+  blossom(m) {
+    m.limb(0, 0, 0, 0.1, 2, 0, 0.2, 0.14, 0x7b5548); m.limb(0, 1.5, 0, 1, 3, 0.3, 0.11, 0.06, 0x7b5548); m.limb(0, 1.6, 0, -0.9, 3.1, -0.4, 0.11, 0.06, 0x7b5548); m.limb(0, 1.8, 0, 0.1, 3.2, 0.9, 0.09, 0.05, 0x7b5548);
+    m.puff(0, 4, 0, 1.3, 1, 1.3, 0xf0a3b6, 56, 0.44, { dark: 0.66 }); m.puff(1.15, 3.3, 0.35, 0.9, 0.72, 0.9, 0xec93aa, 30, 0.42, { dark: 0.66 }); m.puff(-1.05, 3.4, -0.45, 0.95, 0.75, 0.95, 0xf3b0bf, 30, 0.42, { dark: 0.66 }); m.puff(0.1, 3.3, 1.05, 0.8, 0.66, 0.8, 0xee9bb0, 24, 0.42, { dark: 0.66 });
+  },
+  shrub(m) { m.puff(0, 0.7, 0, 0.85, 0.75, 0.85, 0xa0c973, 44, 0.36); m.puff(0.6, 0.5, 0.25, 0.55, 0.5, 0.55, 0xabd07c, 20, 0.34); },
+  umbrella(m) {
+    m.limb(0, 0, 0, 0, 3, 0, 0.36, 0.24); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; m.limb(0, 2.6, 0, Math.cos(a) * 2, 4.5, Math.sin(a) * 2, 0.17, 0.08); m.puff(Math.cos(a) * 2, 4.8, Math.sin(a) * 2, 1.6, 0.62, 1.6, 0xa8cc72, 44, 0.5); }
+    m.puff(0, 5.25, 0, 1.9, 0.7, 1.9, 0xb0d278, 60, 0.5); for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 0.5 + i * 0.19; m.puff(Math.cos(a) * r, 5.55 - i * 0.02, Math.sin(a) * r, 0.24, 0.18, 0.24, 0xe8694a, 8, 0.2, { dark: 0.75 }); }
+  },
+  weeping(m) {
+    m.limb(0, 0, 0, 0.2, 3, 0, 0.28, 0.18); m.puff(0.1, 4.6, 0, 1.5, 1.05, 1.5, 0xa6c76c, 56, 0.46);
+    for (let i = 0; i < 10; i++) { const a = i * 0.628, r = 1.35 + (i % 2) * 0.35; m.puff(Math.cos(a) * r, 3.3, Math.sin(a) * r, 0.36, 1.4, 0.36, i % 2 ? 0x9cc064 : 0xafce76, 16, 0.4); }
+  },
+  bare(m) { // 木棉：層層平展的枝，枝頭橙紅大花
+    m.limb(0, 0, 0, 0, 8, 0, 0.38, 0.14, 0xa08e7c, 7);
+    [[3.6, 2.2], [5.4, 1.8], [7, 1.2]].forEach(([y, L], k) => { for (let i = 0; i < 4; i++) { const a = i * 1.57 + k * 0.6, x = Math.cos(a) * L, z = Math.sin(a) * L; m.limb(0, y, 0, x, y + 0.5, z, 0.11, 0.05, 0xa08e7c, 5); m.puff(x, y + 0.75, z, 0.6, 0.4, 0.6, 0x9ab95f, 14, 0.36); m.puff(x * 0.7, y + 0.65, z * 0.7, 0.26, 0.22, 0.26, 0xee7a3c, 7, 0.22, { dark: 0.75 }); } });
+  },
+  // 美人樹：中段膨大的綠色瓶幹，樹冠開粉紅花
+  bottle(m) {
+    const prof = [[0.42, 0], [0.62, 0.9], [0.66, 1.7], [0.48, 2.7], [0.26, 3.8]]; for (let i = 0; i < 4; i++) m.limb(0, prof[i][1], 0, 0, prof[i + 1][1], 0, prof[i][0], prof[i + 1][0], 0x8fae74, 9);
+    for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; m.limb(0, 3.6, 0, Math.cos(a) * 1.3, 4.7, Math.sin(a) * 1.3, 0.14, 0.07, 0x8fae74); m.puff(Math.cos(a) * 1.35, 5, Math.sin(a) * 1.35, 1.15, 0.85, 1.15, 0xa5c877, 34, 0.5); }
+    m.puff(0, 5.7, 0, 1.4, 0.95, 1.4, 0xb0d07f, 46, 0.5); for (let i = 0; i < 13; i++) { const a = i * 2.4, r = 0.4 + i * 0.16; m.puff(Math.cos(a) * r, 6.35 - i * 0.07, Math.sin(a) * r, 0.26, 0.2, 0.26, 0xf193b7, 8, 0.22, { dark: 0.78 }); }
+  },
+  // 臺灣欒樹：黃花與紅褐色蒴果同時在樹冠上
+  golden(m) {
+    SHAPES.round(m);
+    for (let i = 0; i < 15; i++) { const a = i * 2.4, h = 0.35 + (i % 5) * 0.14, r = Math.sqrt(1 - h * h) * 2; m.puff(Math.cos(a) * r, 5 + h * 2.1, Math.sin(a) * r, 0.36, 0.3, 0.36, i % 3 === 2 ? 0xc8735c : 0xf0cf62, 8, 0.26, { dark: 0.78 }); }
+  },
 };
-// 樹種 → 樹形與顏色（會變色的樹跟著月份）
-const inMon = (...m) => m.includes(MONTH);
-const KIND = [
-  [/大王椰子|亞歷山大/, "palm", 0x6aa84f], [/孔雀椰子/, "palm", 0x5f9e4a], [/椰|海棗|旅人蕉/, "palm", 0x79b257],
-  [/南洋杉/, "tiered", 0x4a8254], [/龍柏/, "column", 0x46884e], [/側柏/, "column", 0x5a8e4c], [/羅漢松/, "cloud", 0x5a8e4c], [/松|麻黃/, "pine", 0x5d8a4c],
-  [/山櫻|桃樹/, "blossom", 0xf2a9bf], [/風鈴木/, "blossom", inMon(3, 4) ? 0xf2cf4a : 0xb7b55a],
-  [/山茶|茶梅/, "shrub", 0xe7889f], [/桂花|七里香|金露|梔子|香龍|金桔|檸檬|女貞/, "shrub", 0x69a352],
-  [/鳳凰木/, "umbrella", inMon(5, 6, 7) ? 0xe8633c : 0x93b552], [/欖仁/, "umbrella", inMon(11, 12, 1, 2) ? 0xcf6b3c : 0x5f9e48],
-  [/水柳/, "weeping", 0x86b457], [/木棉/, "bare", inMon(3, 4) ? 0xee7a3c : 0xb5ad62], [/美人樹/, "bottle", inMon(9, 10, 11, 12) ? 0xeb93b3 : 0x74ab50],
-  [/欒樹/, "round", inMon(9, 10) ? 0xe6bd48 : inMon(11, 12) ? 0xd0936c : 0x5f9e48], [/楓香/, "round", inMon(12, 1) ? 0xd98040 : 0x5f9e48],
-  [/垂榕/, "round", 0x5c9c4a, 0.62], [/榕|樟樹|大葉桉/, "banyan", 0x4f8f45], [/./, "round", 0x5a9a48],
-];
-const kindOf = (sp) => KIND.find(([re]) => re.test(sp));
-export const CROWN = { palm: 2.5, tiered: 3, column: 1.0, pine: 2, cloud: 2.2, blossom: 1.8, shrub: 1.0, umbrella: 3.2, weeping: 1.8, bare: 2.7, banyan: 3.2, round: 2.6, bottle: 2.4 };
-// 依畫質：多近才換成比較圓的那一份（公尺）
-const NEAR = [90, 60, 36];
+const shapeOf = (sp) =>
+  /椰|海棗|旅人蕉/.test(sp) ? "palm" : /南洋杉/.test(sp) ? "tiered" : /龍柏|側柏/.test(sp) ? "column" : /松|麻黃/.test(sp) ? "cloud" :
+  /山櫻|桃樹|風鈴木/.test(sp) ? "blossom" : /桂花|七里香|山茶|茶梅|金露|梔子|香龍|金桔|檸檬/.test(sp) ? "shrub" :
+  /鳳凰木|欖仁/.test(sp) ? "umbrella" : /水柳/.test(sp) ? "weeping" : /木棉/.test(sp) ? "bare" : /美人樹/.test(sp) ? "bottle" : /欒樹/.test(sp) ? "golden" : /榕/.test(sp) ? "banyan" : "round";
+export const CROWN = { palm: 2.5, tiered: 3, column: 0.95, cloud: 2.2, blossom: 1.9, shrub: 1.1, umbrella: 3.4, weeping: 1.8, bare: 2.5, banyan: 3.1, round: 2.6, golden: 2.6, bottle: 2.5 };
+
+// 依畫質：葉片密度（近／遠）、多近才換成細緻的那一份（公尺）
+const LOD = [{ hi: 1, lo: 0.32, near: 60 }, { hi: 0.72, lo: 0.24, near: 42 }, { hi: 0.5, lo: 0.2, near: 24 }];
 
 /** trees：校園的樹（有 id，點得到）；shrubs：灌木 [x, z, 大小, 顏色, 高度]；fit：離牆太近時縮小的比例 */
 export function createForest({ scene, trees, shrubs, gh, fit, quality, material, shadow }) {
-  const groups = {}, spots = [], items = [], byId = new Map(), r = rng(23);
+  const Q = LOD[quality] || LOD[1], groups = {}, spots = [], items = [], byId = new Map(), r = rng(23);
   const add = (k, o) => { (groups[k] ||= []).push(o); items.push(o); };
   trees.forEach((t) => {
-    const [, k, hex, size = 1] = kindOf(t.sp);
-    let s = size * (t.big ? 1.35 : 1) * (0.88 + r() * 0.3);
+    const k = shapeOf(t.sp);
+    let s = (t.big ? 1.35 : 1) * (0.88 + r() * 0.3);
     s *= fit(t.x, t.z, CROWN[k] * s, k);
-    const ry = r() * 6.28, col = new THREE.Color(hex).offsetHSL((r() - 0.5) * 0.025, (r() - 0.5) * 0.08, (r() - 0.5) * 0.06);
-    const o = { id: t.id, x: t.x, y: gh(t.x, t.z) - 0.05, z: t.z, s, ry, col, boost: 0 };
+    const tint = 0.92 + r() * 0.16, ry = r() * 6.28, warm = r();
+    const o = { id: t.id, x: t.x, y: gh(t.x, t.z) - 0.05, z: t.z, s, ry, col: new THREE.Color(tint * (0.96 + warm * 0.1), tint, tint * (1.02 - warm * 0.1)), boost: 0 };
     add(k, o); byId.set(t.id, o);
     spots.push({ x: t.x, z: t.z, r: CROWN[k] * s, h: s });
   });
-  shrubs.forEach(([x, z, s, hex, y], i) => add("shrub", { x, y: (y ?? gh(x, z)) - 0.1, z, s, ry: i * 1.9, col: new THREE.Color(hex).offsetHSL(0, 0, (((i * 7) % 5) - 2) * 0.012), boost: 0 }));
+  shrubs.forEach(([x, z, s, hex, y], i) => add("shrub", { x, y: (y ?? gh(x, z)) - 0.1, z, s, ry: i * 1.9, col: new THREE.Color(hex ?? 0xffffff).multiplyScalar(0.9 + ((i * 7) % 5) * 0.05), boost: 0 }));
 
   const o3 = new THREE.Object3D(), sets = [];
   const place = (o, s = o.s * (1 + o.boost)) => { o3.position.set(o.x, o.y, o.z); o3.rotation.set(0, o.ry, 0); o3.scale.setScalar(s); o3.updateMatrix(); return o3.matrix; };
-  Object.entries(groups).forEach(([k, list]) => {
-    const make = (coarse) => {
-      const m = maker(coarse); SHAPES[k](m);
+  Object.entries(groups).forEach(([k, list], i) => {
+    const make = (dens, coarse) => {
+      const m = maker(101 + i * 37, dens, coarse); SHAPES[k](m);
       const mesh = new THREE.InstancedMesh(m.B.build(), material, list.length);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.setColorAt(0, list[0].col); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false; mesh.castShadow = shadow && coarse; mesh.receiveShadow = shadow && quality === 0; scene.add(mesh); return mesh;
     };
-    const hi = make(false), lo = make(true);
+    const hi = make(Q.hi, false), lo = make(Q.lo, true);
     const bb = new THREE.Box3().setFromBufferAttribute(hi.geometry.attributes.position);
     const b = { cy: (bb.min.y + bb.max.y) / 2, ry: (bb.max.y - bb.min.y) / 2, rx: Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2 };
     list.forEach((o) => { o.b = b; o.rad = Math.hypot(b.rx, b.ry) * o.s * 1.1; });
@@ -128,7 +168,7 @@ export function createForest({ scene, trees, shrubs, gh, fit, quality, material,
   /** 全部擺上去（算影子用） */
   function all() { sets.forEach(({ list, hi, lo }) => { list.forEach((o, i) => write(lo, i, o, place(o))); done(lo, list.length); done(hi, 0); }); }
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sp = new THREE.Sphere(), eye = new THREE.Vector3();
-  let near = NEAR[quality] ?? 60;
+  let near = Q.near;
   /** 鏡頭動了就重排：畫面外的不畫、近的用細緻版、遠的用簡化版；hide＝擋住小人的 */
   function update(camera, hide = null) {
     camera.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); eye.setFromMatrixPosition(camera.matrixWorld);

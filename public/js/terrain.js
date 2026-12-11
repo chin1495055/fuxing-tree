@@ -25,27 +25,29 @@ const PADS = [
   { name: "中正堂門口廣場", h: 17, poly: [[44.5, -43.5], [49, -40], [40, -24], [27, -15.5], [21, -13.6], [4, -13.2], [9, -31], [12, -40], [13.1, -39.6], [24.1, -60.7], [30.6, -59.4], [40.2, -54.9], [47, -50]] },
   { name: "中正堂門口台階前", h: 17, poly: [[21.6, -17.2], [41.6, -50.7], [52.8, -44], [32.7, -10.5]] },
   // 12/11 照照片「校門口」「校門與圖書館」：一進校門是柏油地面，往上走彩色大階梯，上面才是石板廣場（白色拱形雕塑、行政大樓門廊、圖書館台階）
-  { name: "校門口柏油地面", h: 15.5, poly: GATE_PAD },
+  { name: "校門口柏油地面", h: 14.9, poly: GATE_PAD },
   { name: "校門石板廣場", h: 17, poly: STONE_PAD },
   // 大階梯上下兩端各留一條平地，階梯才會跟地面接平
-  { name: "大階梯底", h: 15.5, poly: [[-19.7, -50.4], [-29.7, -33.1], [-33.2, -35.1], [-23.2, -52.4]] },
+  { name: "大階梯底", h: 14.9, poly: [[-20.9, -51.1], [-30.9, -33.8], [-34.4, -35.8], [-24.4, -53.1]] },
   { name: "大階梯頂", h: 17, poly: [[-12.6, -46.3], [-22.6, -29], [-26.5, -31.2], [-16.5, -48.6]] },
+  // 12/12 照片「穿堂到敬業樓」：穿堂北口跟復興大樓一樓同高，出去要再爬一段樓梯才到中庭
+  { name: "穿堂北口", h: 18.5, poly: [[38.2, -66.5], [45.6, -63.2], [46.9, -71.3], [39.5, -74.4]] },
   { name: "小南門", h: 0, poly: [[22, 122], [36, 122], [35, 128], [24, 128]] },
 ];
-const PARK_H = 18.5;          // 復興大樓與敬業樓之間的中庭草坪（C.areas 的 park）
+const PARK_H = 20.5;          // 復興大樓與敬業樓之間的中庭草坪（C.areas 的 park），比復興大樓一樓高 13 階
 
 /* ---------- 建築：floor＝一樓入口的地面高度；levels＝樓層數；top＝直接指定屋頂高度 ---------- */
 const BLDG = {
   復興大樓: { floor: 18.5, levels: 4 },
-  實踐樓: { floor: 18.5, levels: 5 },
-  敬業樓: { floor: 18.5, levels: 4 },
-  樂群樓: { floor: 18.5, levels: 4 },
-  男生宿舍: { floor: 18.5, levels: 4 },
+  實踐樓: { floor: 20.5, top: 36.5 },
+  敬業樓: { floor: 20.5, levels: 4 },
+  樂群樓: { floor: 20.5, levels: 4 },
+  男生宿舍: { floor: 20.5, levels: 4 },
   圖書館: { floor: 18.5, levels: 3 },      // 比石板廣場高 10 階（照片「圖書館正面」）
   行政大樓: { floor: 17, levels: 3 },
   中正堂: { floor: 10, top: 24 },      // 南端一樓接操場，正門在西北側高 2 層（接行政大樓那一層）
   司令台: { floor: 10, top: 14.2 },    // 操場北端跑道邊（layout-fix.js 加進來的）
-  勤學樓: { floor: 17, levels: 4 },
+  勤學樓: { floor: 17, levels: 3 },
   篤行樓: { floor: 13.5, levels: 4 },
   自強樓: { floor: 10, levels: 4 },
   女生宿舍: { floor: 6.5, levels: 4 },
@@ -57,19 +59,36 @@ const BLDG = {
 /* ---------- 樓梯：a＝低的那一端、b＝高的那一端（中心線），w＝寬度 ---------- */
 const STAIRS = [
   // 12/11 使用者：往校門移、依照片。從校門柏油地面走上石板廣場（rainbow＝彩色馬賽克），在白色拱形雕塑下方
-  { name: "校門大階梯", a: [-25.1, -42], b: [-21.2, -39.75], ha: 15.5, hb: 17, w: 18, rainbow: true },
+  { name: "校門大階梯", a: [-26.3, -42.7], b: [-21.2, -39.75], ha: 14.9, hb: 17, w: 18, rainbow: true, n: 13, land: { k: 7, len: 1.3 } },
   // 12/11 司令台左端一路直上到中正堂門口廣場：兩道並排、中間隔矮牆（空拍影片）
   { name: "司令台旁雙樓梯（東）", a: [10.93, 0.33], b: [22.83, -15.77], ha: 10, hb: 17, w: 2.4, mid: [[9.8, -0.5], [21.7, -16.6]] },
   { name: "司令台旁雙樓梯（西）", a: [8.67, -1.33], b: [20.57, -17.43], ha: 10, hb: 17, w: 2.4 },
   // 12/11 圖書館正門朝勤學樓（西南面），靠校門口那一側
   { name: "圖書館入口", a: [-13, -49], b: [-11.3, -52.2], ha: 17, hb: 18.5, w: 6 },
   { name: "復興大樓穿堂南口", a: [34.5, -52.3], b: [35.8, -55.6], ha: 17, hb: 18.5, w: 7 },
+  // 12/12 照片「穿堂到敬業樓」：7 階＋平台＋6 階，爬上中庭草坪
+  { name: "穿堂北口往中庭", a: [42.7, -72.1], b: [44.5, -76.3], ha: 18.5, hb: 20.5, w: 7, n: 13, land: { k: 7, len: 1 } },
+  // 12/12 照片「圖書館側面」：靠行政大樓那一側的側門
+  { name: "圖書館側門", a: [19.5, -44.2], b: [16.8, -45.6], ha: 17, hb: 18.5, w: 2.6 },
 ];
 
 /* ---------- 穿堂：一樓挖空、可以走過去（a→b 橫穿整棟，w＝寬度）---------- */
 const PASSAGES = [
   { bldg: "復興大樓", a: [36, -56], b: [43.5, -74], w: 7 },
 ];
+
+/* ---------- 繞過去的東西（水塔、雕塑…）：[x, z, 半徑] ---------- */
+export const WATER_TOWER = [34.5, -92];   // 實踐樓、復興大樓、男生宿舍的夾角（12/12 使用者指定）
+export const SCULPTURE = [-13, 4.6];      // 復興坡裝置藝術：復興坡靠操場那一側
+export const GUARD = [-27.2, -55.2];      // 校門警衛亭
+const SOLID = [[...WATER_TOWER, 2.6], [...SCULPTURE, 0.9], [...GUARD, 1.8]];
+
+/** 樓梯走到 t 公尺時爬了多少（0～1）；中間有平台的樓梯，平台那段是平的 */
+export function stairFrac(s, t) {
+  if (!s.land) return Math.max(0, Math.min(1, t / s.L));
+  const run = (s.L - s.land.len) / s.n, m = s.land.k * run;
+  return Math.max(0, Math.min(1, (t < m ? t : t < m + s.land.len ? m : t - s.land.len) / run / s.n));
+}
 
 /* ---------- 校界外比校內低多少（公尺）：[x, z, 落差]，中間用距離加權內插 ---------- */
 const DROPS = [
@@ -201,8 +220,7 @@ export function createTerrain(C) {
     return st;
   });
   function stairH(s, x, z) {
-    const t = Math.max(0, Math.min(1, ((x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz) / s.L));
-    return s.ha + (s.hb - s.ha) * t;
+    return s.ha + (s.hb - s.ha) * stairFrac(s, (x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz);
   }
 
   // 第一輪：只解校園裡面（校界當作不透水的邊）
@@ -251,6 +269,17 @@ export function createTerrain(C) {
     }
   }
 
+  // 格子 2 公尺一格，樓梯上面的高格點會把旁邊的地面往上拉、從階梯腳或穿堂牆邊冒出來：把這幾格壓低（樓梯上走路用 stairH，不受影響）
+  passages.forEach((p) => {
+    const b = C.buildings.find((q) => q.name === p.bldg);
+    raster(rectOf(p.a, p.b, p.w + 7).poly, (k, x, z) => { if (pointInPoly(x, z, b.poly)) H[k] = b.floor; });
+  });
+  stairs.forEach((s) => {
+    const at = (t) => [s.a[0] + s.ux * t, s.a[1] + s.uz * t];
+    raster(rectOf(at(-2.4), at(0.8), s.w + 5).poly, (k) => { H[k] = Math.min(H[k], s.ha); });
+    raster(s.poly, (k, x, z) => { H[k] = Math.min(H[k], Math.max(s.ha - 0.05, stairH(s, x, z) - ((x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz < s.L / 2 ? 0.8 : 0.1))); });
+  });
+
   /* ---------- 查詢 ---------- */
   const onStair = (x, z, pad = 0) => {
     for (const s of stairs) {
@@ -276,7 +305,7 @@ export function createTerrain(C) {
     return Math.hypot(gx, gz);
   }
   /** 太陡（擋土牆、邊坡）走不過去；樓梯上不算 */
-  const steep = (x, z) => !onStair(x, z, 0.6) && slope(x, z) > STEEP;
+  const steep = (x, z) => SOLID.some(([a, b, r]) => Math.hypot(x - a, z - b) < r) || !onStair(x, z, 0.6) && slope(x, z) > STEEP;
   /** 多邊形範圍內地面最低點（建築的地基從這裡蓋起） */
   function baseOf(poly) {
     let m = Infinity;

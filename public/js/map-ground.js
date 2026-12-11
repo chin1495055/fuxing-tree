@@ -1,12 +1,20 @@
 // 地面：高度沿用 terrain.js，顏色「畫在貼圖上」。鋪面邊緣因此是平滑的，也能畫草地深淺、石縫、球場線和建築腳下的柔和暗部，
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
-import { ringOf, inPoly, rng, Buf } from "./map-kit.js";
-import { look, ISLE, isleK, SUN_DIR } from "./map-look.js";
-import { GATE_PAD, STONE_PAD } from "./terrain.js";
+import { ringOf, inPoly, rng } from "./map-kit.js";
+import { GATE_PAD, STONE_PAD, WATER_TOWER } from "./terrain.js";
 
 const PZ = [[44.5, -43.5], [49, -40], [40, -24], [27, -15.5], [21, -13.6], [4, -13.2], [9, -31], [12, -40], [13.1, -39.6], [24.1, -60.7], [30.6, -59.4], [40.2, -54.9], [47, -50]]; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
+// 三角校徽的圖樣（從照片「中正堂正面」換算成平面）：x＝面對中正堂時的右邊、y＝往中正堂；三個角在半徑 1 的圓上
+const EMBLEM = [
+  ["#3f78b5", [[-0.8, 0.03], [-0.48, 0.25], [-0.42, 0.18], [-0.62, 0.05], [-0.53, 0], [-0.58, -0.1], [-0.77, -0.01]], [[-0.57, -0.1], [-0.45, 0.01], [0.03, -0.32], [0.06, -0.45]], [[-0.27, 0.36], [0.34, 0.66], [0.36, 0.62], [0.24, 0.49], [-0.09, 0.34], [-0.19, 0.33]], [[-0.21, 0.15], [0.03, 0.3], [-0.02, 0.18], [-0.08, 0.11]],
+    [[0.07, 0.13], [0.06, 0.33], [0.36, 0.45], [0.38, 0.28], [0.23, 0.28], [0.22, 0.19], [0.37, 0.21], [0.38, 0.01], [0.26, 0.01], [0.26, 0.13]], [[0.07, -0.18], [0.06, 0.05], [0.24, 0.07], [0.24, -0.09], [0.38, -0.08], [0.4, -0.3], [0.24, -0.31], [0.27, -0.21], [0.25, -0.17]], [[0.08, -0.47], [0.06, -0.25], [0.21, -0.24], [0.22, -0.39], [0.39, -0.37], [0.42, -0.65], [0.34, -0.63], [0.15, -0.5], [0.28, -0.5], [0.27, -0.45]]],
+  ["#cf5f57", [[-0.44, 0.36], [-0.39, 0.41], [-0.22, 0.33], [-0.07, 0.25], [-0.04, 0.18], [-0.11, 0.16], [-0.26, 0.2], [-0.4, 0.29], [-0.34, 0.3]]],
+  ["#dd9440", [[-0.46, 0.24], [-0.41, 0.29], [-0.29, 0.22], [-0.15, 0.12], [0, 0.06], [0.03, 0.02], [0, -0.02], [-0.14, 0], [-0.23, 0.03], [-0.34, 0.04], [-0.31, 0.11]]],
+  ["#8fa04c", [[-0.51, 0.08], [-0.5, 0.15], [-0.41, 0.12], [-0.24, -0.01], [-0.09, -0.07], [-0.04, -0.14], [-0.07, -0.18], [-0.19, -0.16], [-0.34, -0.08]]],
+];
+export const SUN_DIR = [-150, 190, 95]; // 太陽方向（午後，從西南邊照過來）
 
 /** 操場中間三面籃球場：中心、長短軸、尺寸（地面畫線、籃架共用） */
 export function courtsOf(C) {
@@ -22,7 +30,7 @@ export function courtsOf(C) {
 }
 
 export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 }) {
-  const { x0, z0, cell } = T.grid, hAt = T.gridH;
+  const { x0, z0, cell, nx, nz } = T.grid, hAt = T.gridH;
   const near = (x, z, m) => T.stairs.some((s) => { const t = (x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz, n = Math.abs(-(x - s.a[0]) * s.uz + (z - s.a[1]) * s.ux); return t > 0.1 - m && t < s.L + 0.2 + m && n < s.w / 2 + 0.2 + m; });
   const campus = ringOf(C.boundary);
   // 離校界最近的點、距離、朝外的方向：圍牆兩側的地面要在牆的位置一刀切開，不能斜斜地穿過牆
@@ -42,7 +50,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
   const bx = campus.map((p) => p[0]), bz = campus.map((p) => p[1]);
   const snap = (v, o, f) => o + f((v - o) / cell) * cell;
   const IN = { x0: snap(Math.min(...bx) - 4, x0, Math.floor), x1: snap(Math.max(...bx) + 4, x0, Math.ceil), z0: snap(Math.min(...bz) - 4, z0, Math.floor), z1: snap(Math.max(...bz) + 4, z0, Math.ceil) };
-  const OUT = { x0: snap(-ISLE.rx, x0, Math.floor), x1: snap(ISLE.rx, x0, Math.ceil), z0: snap(-ISLE.rz, z0, Math.floor), z1: snap(ISLE.rz, z0, Math.ceil) };
+  const OUT = { x0, x1: x0 + (nx - 1) * cell, z0, z1: z0 + (nz - 1) * cell };
   const roadCols = { primary: 12, secondary: 10, tertiary: 9, residential: 6, service: 4, pedestrian: 4 };
   const steepAt = (x, z) => Math.hypot(hAt(x + 1, z) - hAt(x - 1, z), hAt(x, z + 1) - hAt(x, z - 1)) / 2;
 
@@ -83,54 +91,59 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     });
     outside(g, IN);
     // 草地：底色＋大片深淺＋細碎草點
-    fill(campus, "#9cc872");
-    spray(campus, 300, ["#acd185", "#8bbb62", "#a6cf7c"], 3, 8, 0.2);
-    spray(campus, 2400, ["#8bbb62", "#acd185", "#95c26b"], 0.5, 1.5, 0.45);
+    fill(campus, "#a9c978");
+    spray(campus, 420, ["#b9d487", "#9abf6c", "#c2d58b", "#93b868"], 3, 9, 0.16);
+    spray(campus, 2600, ["#bcd68a", "#98bd6a"], 0.5, 1.8, 0.2);
     clip(campus, () => {
       // 陡坡、擋土牆：越陡越像石頭色
       const st = 1.5;
       for (let z = IN.z0; z < IN.z1; z += st) for (let x = IN.x0; x < IN.x1; x += st) { const s = steepAt(x, z); if (s > 0.55 && inPoly(x, z, campus) && rimAt(x, z).d > 4) arc(x, z, 1.5, s > 1 ? "rgba(170,160,142,.6)" : `rgba(150,137,108,${Math.min(0.45, (s - 0.5) * 0.7)})`); }
-      // 校內道路：先畫深一點的路緣，再畫淺色路面
-      C.roads.forEach(([, l]) => line(l, "#cdc6b6", 5.6)); C.roads.forEach(([, l]) => line(l, "#ece7dc", 4.6));
+      // 校內道路：先畫淺色路緣，再畫柏油
+      C.roads.forEach(([, l]) => line(l, "#ddd7c9", 5.3)); C.roads.forEach(([, l]) => line(l, "#a3a3a3", 4.5));
     });
     // 操場：深綠外圍、藍色跑道、白色分道線
     C.areas.forEach((a) => {
       const p = ringOf(a.poly);
       if (a.kind === "track") {
-        line(p, "#6fb07c", 5, true); fill(p, "#4fa3dc");
+        line(p, "#5f9c7c", 5, true); fill(p, "#5ea9d6");
         // 分道線：沿著球場外緣一圈一圈往外推（畫粗線再蓋掉中間），彎道才會平行
         const q = C.areas.find((o) => o.kind === "pitch");
-        if (q) clip(p, () => { const r = ringOf(q.poly); for (let i = 5; i > 0; i--) { line(r, "#eef6fa", 2.44 * i + 0.24, true); line(r, "#4fa3dc", 2.44 * i - 0.14, true); } });
+        if (q) clip(p, () => { const r = ringOf(q.poly); for (let i = 5; i > 0; i--) { line(r, "#d8ecf5", 2.44 * i + 0.14, true); line(r, "#5ea9d6", 2.44 * i - 0.14, true); } });
         line(p, "#f4f1e8", 0.18, true);
       }
-      if (a.kind === "pitch") { line(p, "#f0c765", 1, true); fill(p, "#d8785f"); }
-      if (a.kind === "park") { fill(p, "#86bb60"); spray(p, 400, ["#95c86e", "#78ad54"], 0.6, 2.2, 0.35); }
+      if (a.kind === "pitch") { line(p, "#e6c069", 1, true); fill(p, "#cf8375"); }
+      if (a.kind === "park") { fill(p, "#b3d080"); spray(p, 500, ["#c5dc93", "#a0c372"], 0.6, 2.2, 0.25); }
     });
+    { // 水塔：一圈圈的石板和往中庭的步道（照片「水塔」）
+      const [x, z] = WATER_TOWER; line([[x + 5, z + 4], [44, -84.5], [47.5, -77.5]], "#b9b4a8", 2.6); arc(x, z, 7.2, "#b9b4a8");
+      for (const r of [4.4, 5.4, 6.4, 7.2]) arc(x, z, r, "#8f9a78", 0.12); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; line([[x + Math.cos(a) * 3.4, z + Math.sin(a) * 3.4], [x + Math.cos(a) * 7.2, z + Math.sin(a) * 7.2]], "#8f9a78", 0.1); }
+    }
     paintCourts({ g, fill, line, arc, clip });
     // 校門口：柏油地面；上面是方石板廣場，縫裡長草（照片「圖書館正面」）
-    fill(GATE_PAD, "#b9b6b1"); spray(GATE_PAD, 260, ["#c4c1bc", "#aeaba7"], 0.5, 2.4, 0.2); line(GATE_PAD, "#e6dfd0", 0.4, true);
+    fill(GATE_PAD, "#98989a"); spray(GATE_PAD, 260, ["#a5a5a6", "#8c8c8f"], 0.5, 2.4, 0.2); line(GATE_PAD, "#ddd7c9", 0.4, true);
     fill(STONE_PAD, "#93a573"); tiles(STONE_PAD, [0.889, 0.459], 1.3, 1.3, 0.06, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad", "#dad6cb", "#c5c1b4"][Math.floor(r * 5)]); line(STONE_PAD, "#e6e0d3", 0.45, true);
     fill(BRICK, "#a97f6d"); tiles(BRICK, [0.898, 0.44], 0.8, 0.4, 0.03, true, (r) => ["#c9907c", "#bd8472", "#d39f8b", "#b9a497", "#c48b78"][Math.floor(r * 5)]);
     // 中正堂門口廣場：深灰石片＋淺色圓環＋三角校徽（照片「中正堂正面」）
-    fill(PZ, "#8f8b8c"); tiles(PZ, [0.514, -0.858], 1, 0.75, 0.045, true, (r) => ["#a09c9d", "#aaa6a6", "#979395", "#b3afae"][Math.floor(r * 4)]);
+    fill(PZ, "#77767a"); tiles(PZ, [0.514, -0.858], 1, 0.75, 0.045, true, (r) => ["#85858a", "#8e8d91", "#7d7d83", "#96959a"][Math.floor(r * 4)]);
     clip(PZ, () => {
-      const [lx, lz] = [27.1, -36.2], tri = (r) => [0, 1, 2].map((i) => { const a = -1.571 + i * 2.094 - 0.54; return [lx + Math.cos(a) * r, lz + Math.sin(a) * r]; });
-      arc(lx, lz, 8.4, "#e8e1d2", 0.9); for (let i = 0; i < 3; i++) { const a = (i / 3) * 6.283 + 0.52; arc(lx + Math.cos(a) * 2.9, lz + Math.sin(a) * 2.9, 4.6, "#ece5d7", 0.7); }
-      fill(tri(3.9), "#f1ede3"); fill(tri(3.0), "#3f7fc0"); clip(tri(3.0), () => { arc(lx, lz, 0.5, "#e2604e", 0.45); arc(lx, lz, 1, "#f3c04b", 0.4); arc(lx, lz, 1.45, "#f1ede3", 0.3); arc(lx, lz, 2.2, "#f1ede3", 0.18); });
+      const [lx, lz] = [27.1, -36.2], at = ([a, b], r) => [lx + (-0.514 * a + 0.858 * b) * r, lz + (0.858 * a + 0.514 * b) * r], tri = (r) => [Math.PI, Math.PI / 3, -Math.PI / 3].map((a) => at([Math.cos(a), Math.sin(a)], r));
+      arc(lx, lz, 8.4, "#c3bdb0", 0.9); for (let i = 0; i < 3; i++) { const a = (i / 3) * 6.283 + 0.52; arc(lx + Math.cos(a) * 2.9, lz + Math.sin(a) * 2.9, 4.6, "#c9c3b6", 0.7); }
+      line(tri(3.4), "#55545a", 2.3, true); line(tri(3.4), "#f1ede3", 1.5, true); fill(tri(3.4), "#f1ede3"); // 深色磚框、白底
+      EMBLEM.forEach(([c, ...ps]) => ps.forEach((p) => { const q = p.map((v) => at(v, 4.5)); fill(q, c); line(q, c, 0.06, true); }));
     });
     line(PZ, "#cfc9bc", 0.4, true);
     // 柔和暗部：建築牆腳一圈、樹底下一圈（等於把環境光遮蔽畫死在貼圖上，手機不用即時算）
-    const aoN = quality < 2 ? 16 : 8, ao = Array.from({ length: aoN }, (_, i) => 7.2 * (1 - i / aoN) ** 1.35), aa = 0.62 / aoN; // 圈數多、每圈淡，才不會看到一圈一圈
+    const ao = quality < 2 ? [7, 5.4, 4, 2.8, 1.7, 0.8] : [6, 3.6, 1.8], aa = quality < 2 ? 0.075 : 0.12;
     const hall = [[-26.75, -18.5], [-26.75, 18.5], [26.75, 18.5], [26.75, -18.5]].map(([L, s]) => [50.9 + 0.514 * L + 0.858 * s, -13.65 - 0.858 * L + 0.514 * s]);
     const houses = C.buildings.map((b) => ({ b, p: b.name === "中正堂" ? hall : ringOf(b.poly) }));
     if (!shadow) { // 低畫質沒有即時影子：直接把影子畫在地上
       const s = canvasFor(IN, cv.width > cv.height ? cv.width / 2 : cv.height / 2), q = pen(s.g), ux = -SUN_DIR[0] / SUN_DIR[1], uz = -SUN_DIR[2] / SUN_DIR[1];
-      houses.forEach(({ b, p }) => { const h = Math.min(16, b.top - hAt(b.c[0], b.c[1])); for (let t = 0; t <= h; t += 0.8) q.fill(p.map(([x, z]) => [x + ux * t, z + uz * t]), "#2c3a2a"); });
-      spots.forEach(({ x, z, r, h }) => { for (let t = 1; t < 5; t++) q.arc(x + ux * t * h, z + uz * t * h, r * 0.75, "#2c3a2a"); });
-      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.42; g.drawImage(s.cv, 0, 0, cv.width, cv.height); g.restore(); s.cv.width = s.cv.height = 1;
+      houses.forEach(({ b, p }) => { const h = Math.min(16, b.top - hAt(b.c[0], b.c[1])); for (let t = 0; t <= h; t += 0.8) q.fill(p.map(([x, z]) => [x + ux * t, z + uz * t]), "#3a3650"); });
+      spots.forEach(({ x, z, r, h }) => { for (let t = 1; t < 5; t++) q.arc(x + ux * t * h, z + uz * t * h, r * 0.75, "#3a3650"); });
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.3; g.drawImage(s.cv, 0, 0, cv.width, cv.height); g.restore(); s.cv.width = s.cv.height = 1;
     }
-    houses.forEach(({ p }) => ao.forEach((w) => line(p, `rgba(44,50,36,${aa})`, w, true)));
-    spots.forEach(({ x, z, r }) => { const q = g.createRadialGradient(x, z, 0, x, z, r * 1.15); q.addColorStop(0, "rgba(34,52,24,.5)"); q.addColorStop(0.6, "rgba(34,52,24,.24)"); q.addColorStop(1, "rgba(34,52,24,0)"); g.fillStyle = q; g.beginPath(); g.arc(x, z, r * 1.15, 0, 6.3); g.fill(); });
+    houses.forEach(({ p }) => ao.forEach((w) => line(p, `rgba(62,58,84,${aa})`, w, true)));
+    spots.forEach(({ x, z, r }) => { const q = g.createRadialGradient(x, z, 0, x, z, r * 1.15); q.addColorStop(0, "rgba(44,62,52,.42)"); q.addColorStop(0.6, "rgba(44,62,52,.2)"); q.addColorStop(1, "rgba(44,62,52,0)"); g.fillStyle = q; g.beginPath(); g.arc(x, z, r * 1.15, 0, 6.3); g.fill(); });
     return toTex(cv);
   }
   // 三面籃球場（照空拍圖與現場照片）：藍綠球場、紅色禁區和中圈、三分線、白色邊線
@@ -141,11 +154,11 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     const r = (k, a, b, ha, hb) => [[-ha, -hb], [ha, -hb], [ha, hb], [-ha, hb]].map(([p, q]) => K.at(k, a + p, b + q));
     for (const k of [-1, 0, 1]) {
       const court = r(k, 0, 0, hw, hl), c = K.at(k, 0, 0);
-      fill(court, "#3fa79c");
-      arc(...c, 1.8, "#dd6a55"); arc(...c, 1.8, W, lw); line([K.at(k, -hw, 0), K.at(k, hw, 0)], W, lw);
+      fill(court, "#4fa39f");
+      arc(...c, 1.8, "#cf7467"); arc(...c, 1.8, W, lw); line([K.at(k, -hw, 0), K.at(k, hw, 0)], W, lw);
       for (const s of [-1, 1]) {
         const ft = s * (hl - 5.8), hoop = K.at(k, 0, s * (hl - 1.575)), f = K.at(k, 0, ft), R3 = Math.min(6.75, hw - 0.6);
-        fill(r(k, 0, s * (hl - 2.9), 2.45, 2.9), "#dd6a55"); line(r(k, 0, s * (hl - 2.9), 2.45, 2.9), W, lw, true);
+        fill(r(k, 0, s * (hl - 2.9), 2.45, 2.9), "#cf7467"); line(r(k, 0, s * (hl - 2.9), 2.45, 2.9), W, lw, true);
         arc(...f, 1.8, W, lw, base + (s > 0 ? Math.PI / 2 : -Math.PI / 2), base + (s > 0 ? Math.PI * 1.5 : Math.PI / 2)); // 罰球圈
         clip(court, () => arc(...hoop, R3, W, lw, base + (s > 0 ? Math.PI / 2 : -Math.PI / 2), base + (s > 0 ? Math.PI * 1.5 : Math.PI / 2)));                   // 三分線
         for (const q of [-1, 1]) line([K.at(k, q * R3, s * hl), K.at(k, q * R3, s * (hl - 1.575))], W, lw);
@@ -153,13 +166,12 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       line(court, W, 0.16, true);
     }
   }
-  /* ---------- 校外：島上其他地方，灰綠色的草地和淺色的路，讓鮮綠的校園跳出來 ---------- */
+  /* ---------- 校外：像白色的卡紙底座，只留淡淡的路 ---------- */
   function outside(g, R) {
-    const { line, arc } = pen(g), r = rng(19);
-    g.fillStyle = "#c3cdb1"; g.fillRect(R.x0, R.z0, R.x1 - R.x0, R.z1 - R.z0);
-    for (let i = 0; i < 2200; i++) { const x = -ISLE.rx + r() * ISLE.rx * 2, z = -ISLE.rz + r() * ISLE.rz * 2; arc(x, z, 0.8 + r() * 1.6, i % 2 ? "#b7c2a4" : "#cdd5bd"); }
-    C.roads.forEach(([kd, l]) => line(l, "#cdc6b6", (roadCols[kd] || 6) + 1.2)); C.roads.forEach(([kd, l]) => line(l, "#ece7dc", roadCols[kd] || 6));
-    (C.water || []).forEach(([, l]) => line(l, "#8ec5d6", 5));
+    const { line } = pen(g);
+    g.fillStyle = "#efe9dd"; g.fillRect(R.x0, R.z0, R.x1 - R.x0, R.z1 - R.z0);
+    C.roads.forEach(([kd, l]) => line(l, "#dcd5c8", roadCols[kd] || 6));
+    (C.water || []).forEach(([, l]) => line(l, "#cfdcdc", 6));
   }
 
   // 近看時地面的細紋：一小張重複的雜點乘上去，貼圖不用做到很大也不會糊成一片
@@ -170,21 +182,21 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = quality < 2 ? 4 : 1; return t;
   })();
   const matOf = (map, fine) => {
-    return look(new THREE.MeshLambertMaterial({ map }), { wet: true, clouds: quality < 2, extra: fine ? (s) => {
+    const m = new THREE.MeshLambertMaterial({ map });
+    if (fine) m.onBeforeCompile = (s) => {
       s.uniforms.uDetail = { value: detail }; s.uniforms.uRep = { value: new THREE.Vector2((IN.x1 - IN.x0) / 5, (IN.z1 - IN.z0) / 5) };
       s.fragmentShader = s.fragmentShader.replace("void main() {", "uniform sampler2D uDetail; uniform vec2 uRep;\nvoid main() {")
-        .replace("#include <map_fragment>", "#include <map_fragment>\n  diffuseColor.rgb *= 0.86 + 0.28 * texture2D(uDetail, vMapUv * uRep).r;");
-    } : null });
+        .replace("#include <map_fragment>", "#include <map_fragment>\n  diffuseColor.rgb *= 0.78 + 0.44 * texture2D(uDetail, vMapUv * uRep).r;");
+    };
+    return m;
   };
 
   /* ---------- 網格：2 公尺一格；樓梯、校界圍牆附近細分成半公尺，邊緣才會貼齊 ---------- */
-  const rim = []; // 島的邊緣：超出橢圓的點往內收到橢圓上，再順著這一圈做土層
   function mesh(R, skip, map, fine) {
-    const pos = [], uv = [], idx = [], at = new Map(), off = (x, z) => isleK(x, z) >= 1, key = (x, z) => Math.round(x * 4) * 100003 + Math.round(z * 4);
-    const vert = (x, z) => { const k = key(x, z); let i = at.get(k); if (i === undefined) { i = pos.length / 3; at.set(k, i); const q = isleK(x, z); if (q > 1) { x /= q; z /= q; } const y = hDraw(x, z); if (q > 1) rim.push([x, y, z]); pos.push(x, y, z); uv.push((x - R.x0) / (R.x1 - R.x0), (z - R.z0) / (R.z1 - R.z0)); } return i; };
+    const pos = [], uv = [], idx = [], at = new Map(), key = (x, z) => Math.round(x * 4) * 100003 + Math.round(z * 4);
+    const vert = (x, z) => { const k = key(x, z); let i = at.get(k); if (i === undefined) { i = pos.length / 3; at.set(k, i); pos.push(x, hDraw(x, z), z); uv.push((x - R.x0) / (R.x1 - R.x0), (z - R.z0) / (R.z1 - R.z0)); } return i; };
     for (let z = R.z0; z < R.z1 - 0.1; z += cell) for (let x = R.x0; x < R.x1 - 0.1; x += cell) {
       if (skip && x >= IN.x0 && x < IN.x1 && z >= IN.z0 && z < IN.z1) continue;
-      if (off(x, z) && off(x + cell, z) && off(x, z + cell) && off(x + cell, z + cell)) continue;
       const n = fine && (near(x + 1, z + 1, 2.2) || (steepAt(x + 1, z + 1) > 0.25 && rimAt(x + 1, z + 1).d < 1.5)) ? 4 : 1, s = cell / n;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = vert(x + i * s, z + j * s), b = vert(x + (i + 1) * s, z + j * s), c = vert(x + i * s, z + (j + 1) * s), d = vert(x + (i + 1) * s, z + (j + 1) * s); idx.push(a, c, b, b, c, d); }
     }
@@ -192,14 +204,16 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     const o = new THREE.Mesh(geo, matOf(map, fine)); o.receiveShadow = shadow; scene.add(o); return o;
   }
   const inner = mesh(IN, false, paintCampus(), true);
-  const oc = canvasFor(OUT, quality < 2 ? 1536 : 1024); outside(oc.g, OUT);
+  const oc = canvasFor(OUT, 1024); outside(oc.g, OUT);
+  { // 最外圈的路漸漸淡掉，看不出地圖的邊
+    const g = oc.g, M = 34, { x0: a, x1: b, z0: c, z1: d } = OUT;
+    [[a, c, a + M, c, a, c, M, d - c], [b, c, b - M, c, b - M, c, M, d - c], [a, c, a, c + M, a, c, b - a, M], [a, d, a, d - M, a, d - M, b - a, M]].forEach(([p, q, r, s, x, z, w, h]) => { const f = g.createLinearGradient(p, q, r, s); f.addColorStop(0, "rgba(239,233,221,1)"); f.addColorStop(1, "rgba(239,233,221,0)"); g.fillStyle = f; g.fillRect(x, z, w, h); });
+  }
   const outer = mesh(OUT, true, toTex(oc.cv), false);
-  // 島的側面：一層草皮、四層土，往下稍微內縮
-  {
-    const B = new Buf(), P = rim.sort((a, b) => Math.atan2(a[2], a[0]) - Math.atan2(b[2], b[0])).filter((p, i, l) => !i || Math.hypot(p[0] - l[i - 1][0], p[2] - l[i - 1][2]) > 0.05), n = P.length;
-    const rows = [[0, 1], [0.05, 1.004], [0.28, 0.992], [0.54, 0.974], [0.78, 0.95], [1, 0.92]], cols = [0x8fbf68, 0xa27a55, 0x8d6a4a, 0xb08a62, 0x7d5d40];
-    const at = (p, [t, f], k) => { const a = Math.atan2(p[2], p[0]), w = k ? 1 + (Math.sin(a * 23 + k * 2) * 0.004 + Math.sin(a * 9 + k * 5) * 0.006) * t : 1, dy = k && k < 5 ? Math.sin(a * 14 + k * 3) * 0.7 * Math.min(1, t * 4) : 0; return [p[0] * f * w, p[1] + (ISLE.bottom - p[1]) * t + dy, p[2] * f * w]; };
-    for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], l = Math.hypot(a[0], a[2]), N = [a[0] / l, 0.1, a[2] / l]; cols.forEach((c, k) => B.quad(at(a, rows[k + 1], k + 1), at(b, rows[k + 1], k + 1), at(b, rows[k], k), at(a, rows[k], k), N, c)); }
-    scene.add(new THREE.Mesh(B.build(), look(new THREE.MeshLambertMaterial({ vertexColors: true }), { clouds: false })));
-  }  return { meshes: [inner, outer], inner };
+  // 更遠的平地：中間挖掉地形那一塊（校園有些地方比它低，不挖會浮出一片）
+  const fs = new THREE.Shape().absarc(0, 0, 3200, 0, Math.PI * 2), hole = new THREE.Path();
+  [[OUT.x0 + 0.5, -OUT.z0 - 0.5], [OUT.x1 - 0.5, -OUT.z0 - 0.5], [OUT.x1 - 0.5, -OUT.z1 + 0.5], [OUT.x0 + 0.5, -OUT.z1 + 0.5]].forEach(([x, y], i) => (i ? hole.lineTo(x, y) : hole.moveTo(x, y)));
+  fs.holes.push(hole);
+  const far = new THREE.Mesh(new THREE.ShapeGeometry(fs, 24).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xefe9dd })); far.position.y = T.far - 0.02; scene.add(far);
+  return { meshes: [inner, outer], inner };
 }
