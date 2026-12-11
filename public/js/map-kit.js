@@ -9,7 +9,7 @@ export function rgb(hex) {
 export function rng(seed) { let s = seed; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
 
 export class Buf {
-  constructor() { this.p = []; this.n = []; this.c = []; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.f = []; this.leaf = 0; } // leaf＝1 的頂點會染上樹種的顏色
   tri(a, b, c, n, col, s = [1, 1, 1], ns = null) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const d = (uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2];
@@ -18,7 +18,7 @@ export class Buf {
     for (let i = 0; i < 3; i++) {
       const m = N ? N[i] : n;
       this.p.push(V[i][0], V[i][1], V[i][2]); this.n.push(m[0], m[1], m[2]);
-      this.c.push(k[0] * S[i], k[1] * S[i], k[2] * S[i]);
+      this.c.push(k[0] * S[i], k[1] * S[i], k[2] * S[i]); this.f.push(this.leaf);
     }
   }
   quad(a, b, c, d, n, col, s = [1, 1, 1, 1]) {
@@ -33,7 +33,7 @@ export class Buf {
     for (let i = 0; i < P.count; i++) {
       this.p.push(P.getX(i), P.getY(i), P.getZ(i)); this.n.push(N.getX(i), N.getY(i), N.getZ(i));
       const s = shade ? shade(P.getX(i), P.getY(i), P.getZ(i), N.getY(i)) : 1;
-      this.c.push(k[0] * s, k[1] * s, k[2] * s);
+      this.c.push(k[0] * s, k[1] * s, k[2] * s); this.f.push(this.leaf);
     }
     q.dispose();
   }
@@ -44,9 +44,11 @@ export class Buf {
       n[i * 4 + k] = Math.round(Math.max(-1, Math.min(1, this.n[i * 3 + k])) * 127);
       c[i * 4 + k] = Math.round(Math.max(0, Math.min(1, this.c[i * 3 + k])) * 65535);
     }
-    for (let i = 0; i < N; i++) c[i * 4 + 3] = 65535;
+    for (let i = 0; i < N; i++) { c[i * 4 + 3] = 65535; n[i * 4 + 3] = this.f[i] * 127; }
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.p), 3));
-    g.setAttribute("normal", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(n, 4), 3, 0, true));
+    const nb = new THREE.InterleavedBuffer(n, 4);
+    g.setAttribute("normal", new THREE.InterleavedBufferAttribute(nb, 3, 0, true));
+    if (this.f.includes(1)) g.setAttribute("aLeaf", new THREE.InterleavedBufferAttribute(nb, 1, 3, true)); // 放在法線空著的第四格，不多佔記憶體
     g.setAttribute("color", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(c, 4), 3, 0, true));
     g.computeBoundingSphere();
     return g;

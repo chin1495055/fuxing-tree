@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { Buf, M4, orient, inset, frame, offset, inPoly, rng } from "./map-kit.js";
 import { courtsOf } from "./map-ground.js";
+import { isleK } from "./map-look.js";
 
 const FH = 3.6, WHITE = 0xfaf6ec, STONE = 0xbcb3a0, MAUVE = 0xd3aa9b;
 
@@ -12,7 +13,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
   const flush = () => { for (const [b, m] of [[W, mats.solid], [Gs, mats.glass]]) { if (!b.p.length) continue; const o = new THREE.Mesh(b.build(), m); o.castShadow = shadow; o.receiveShadow = shadow; scene.add(o); } W = new Buf(); Gs = new Buf(); };
   const UP = [0, 1, 0], DN = [0, -1, 0];
   const N3 = (n, s = 1) => [n[0] * s, 0, n[1] * s], U3 = (f, s = 1) => [f.u[0] * s, 0, f.u[1] * s];
-  const ao = (p) => 0.74 + 0.26 * Math.min(1, Math.max(0, (p[1] - hAt(p[0], p[2])) / 2.6)); // 牆腳暗、往上變亮
+  const ao = (p) => 0.62 + 0.38 * Math.min(1, Math.max(0, (p[1] - hAt(p[0], p[2])) / 5.5)); // 牆腳暗、往上變亮
   // 牆上一塊矩形
   const rect = (f, s0, s1, y0, y1, d, col, k = 1, B = W, sh = null) => {
     if (s1 - s0 < 0.01 || y1 - y0 < 0.01) return;
@@ -120,12 +121,13 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
     實踐樓: { wall: 0xe9e3d6, kind: "corridor", o: { railTop: 0xe9a79b } }, 敬業樓: { wall: 0xf0dfae, kind: "corridor", o: { door: 0xb07a5a } }, 樂群樓: { wall: 0xece5d4 }, 男生宿舍: { wall: 0xf3e6d3 }, 女生宿舍: { wall: 0xf0ede4 },
     勤學樓: { wall: 0xcf9f94, kind: "fins" }, 篤行樓: { wall: 0xf2eadb, kind: "corridor", o: { railTop: 0x7cb9a8 } }, 自強樓: { wall: 0xf6f0e8, kind: "corridor", o: { railTop: 0x7cb9a8 } }, 科學館: { wall: 0xe6e3da, kind: "fins", o: { fin: 0xf4f1e8, bay: 2.8 } }, 莊敬樓: { wall: 0xc9ced2, kind: "fins", o: { fin: 0xe9ebea } }, 藝術大樓: { wall: 0xe6e2da },
   };
-  const ROOF = [0xd9cdb6, 0xcfd3c0, 0xdcc8b2, 0xc9d2d0];
-  C.buildings.forEach((b, i) => {
+  // 屋頂：磚紅和藍灰交錯，遠看每棟分得出來（不是實際顏色，2026-12-11 使用者選的風格）
+  const RED = 0xcf7f60, BLUE = 0x9fb4bd, ROOF = { 男生宿舍: RED, 女生宿舍: RED, 敬業樓: BLUE, 實踐樓: RED, 樂群樓: BLUE, 勤學樓: RED, 篤行樓: BLUE, 自強樓: RED, 科學館: RED, 莊敬樓: BLUE, 藝術大樓: BLUE };
+  C.buildings.forEach((b) => {
     const s = STY[b.name]; if (!s) return;
     const ring = orient(b.poly);
     edges(ring).forEach((f) => { plinth(f, b.floor); if (s.kind && f.L > 18) (s.kind === "corridor" ? corridor : fins)(f, b.floor, b.top, s.wall, s.o); else windows(f, b.floor, b.top, s.wall); });
-    roof(ring, b.top, ROOF[i % ROOF.length], { cap: s.wall, stuff: Math.min(6, 2 + Math.round(b.poly.length / 4)) });
+    roof(ring, b.top, ROOF[b.name], { cap: s.wall, stuff: Math.min(6, 2 + Math.round(b.poly.length / 4)) });
     if (b.name === "藝術大樓") artTower(b, ring);
     flush();
   });
@@ -147,7 +149,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
       // 一樓柱子＋往上張開的托座
       const m = Math.max(2, Math.round(f.L / 8)); for (let k = 0; k <= m; k++) { const s = 1.6 + ((f.L - 3.2) * k) / m; box(f, s - 0.32, s + 0.32, lo - 1.2, mid, -2.9, -2.2, 0xf0eadf); for (let q = 0; q < 4; q++) box(f, s - 0.26, s + 0.26, mid - 0.2 - q * 0.22, mid - q * 0.22, -2.3, -0.5 - q * 0.5, 0xf0eadf, 0.92); }
     });
-    roof(ring, top, 0xcfd0c4, { para: 0.75, stuff: 6 });
+    roof(ring, top, RED, { para: 0.75, stuff: 6 });
     // 正面（朝校門石板廣場）：招牌、入口、白色雨庇、毛石擋土牆與花台
     const f = edges(ring).sort((p, q) => q.n[1] - p.n[1] || 0).filter((e) => e.L > 30)[0];
     const st = T.stairs.find((s) => s.name === "圖書館入口"), sOf = (x, z) => (x - f.a[0]) * f.u[0] + (z - f.a[1]) * f.u[1], sc = sOf(st.b[0], st.b[1]);
@@ -162,7 +164,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
   {
     const b = B("行政大樓"), ring = orient(b.poly);
     edges(ring).forEach((f) => { plinth(f, b.floor); if (f.L > 5) fins(f, b.floor, b.top, 0xe3bdae, { bay: 2.5 }); else windows(f, b.floor, b.top, 0xe3bdae); rect(f, 0, f.L, b.top - 0.35, b.top, 0.02, 0xf2ddd0); });
-    roof(ring, b.top, 0xdccfba, { cap: 0xf4e6da, stuff: 5 });
+    roof(ring, b.top, BLUE, { cap: 0xf4e6da, stuff: 5 });
     const f = edges(ring).filter((e) => e.L > 12).sort((p, q) => p.n[0] - q.n[0])[0], c = f.L / 2, y = b.floor;
     box(f, c - 6, c + 6, y + 6.4, y + 7.2, 0, 2.1, 0xfaf3e8); box(f, c - 5, c + 5, y + 5.75, y + 6.4, 1.6, 1.8, 0xb2453c);
     for (let k = 0; k < 6; k++) box(f, c - 5.4 + k * 2.16 - 0.28, c - 5.4 + k * 2.16 + 0.28, y - 0.5, y + 6.4, 1.35, 1.9, WHITE);
@@ -224,7 +226,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
       if (!south && f.L > 60) { const s = S(f, pas.b), p = offset(f, 0, 0, s - 3.6), q = offset(f, 0, s + 3.6, f.L), m = offset(f, 0, s - 3.6, s + 3.6); windows(p, y0, y1, WHITE, { tint: 0x86b3bd }); windows(q, y0, y1, WHITE); windows(m, y0 + FH, y1, WHITE); return; }
       windows(f, y0, y1, WHITE);
     });
-    roof(ring, y1, 0xd6d8ce, { cap: 0xf7e2a6, stuff: 8 });
+    roof(ring, y1, RED, { cap: 0xf7e2a6, stuff: 8 });
     // 入口塔：一樓整個打開，二樓以上白牆＋直書金字
     const f = ent, yT = y1 + 1.8, mid = f.L / 2;
     for (const [p, q] of [[0, 1.2], [f.L - 1.2, f.L]]) box(f, p, q, y0 - 1.5, y0 + FH, -2.2, 0, WHITE);
@@ -240,7 +242,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
 
   flush();
   /* ================= 司令台：外伸屋簷、紅磚矮牆、國旗 ================= */
-  { const b = B("司令台"), ring = orient(b.poly); edges(ring).forEach((f) => { plinth(f, b.floor); rect(f, 0, f.L, b.floor, b.top, 0, WHITE); if (f.n[0] * b.front[0] + f.n[1] * b.front[1] > 0.9) { rect(f, 1, f.L - 1, b.floor + 0.9, b.top - 0.6, 0.03, 0x8b8f92, 0.7); box(f, -0.5, f.L + 0.5, b.top - 0.4, b.top, 0, 2.4, WHITE); box(f, -0.5, f.L + 0.5, b.floor - 0.3, b.floor + 0.9, 1.6, 2, 0xc9765f); } }); roof(ring, b.top, 0xe7e2d7, { para: 0.35, stuff: 0 });
+  { const b = B("司令台"), ring = orient(b.poly); edges(ring).forEach((f) => { plinth(f, b.floor); rect(f, 0, f.L, b.floor, b.top, 0, WHITE); if (f.n[0] * b.front[0] + f.n[1] * b.front[1] > 0.9) { rect(f, 1, f.L - 1, b.floor + 0.9, b.top - 0.6, 0.03, 0x8b8f92, 0.7); box(f, -0.5, f.L + 0.5, b.top - 0.4, b.top, 0, 2.4, WHITE); box(f, -0.5, f.L + 0.5, b.floor - 0.3, b.floor + 0.9, 1.6, 2, 0xc9765f); } }); roof(ring, b.top, 0xa9bd9b, { para: 0.35, stuff: 0 });
     const f = edges(ring).find((e) => e.n[0] * b.front[0] + e.n[1] * b.front[1] > 0.9); if (f) { const p = f.P(-1.6, 0, -0.5); W.geo(new THREE.CylinderGeometry(0.07, 0.1, 11, 7), 0xe4e6e6, M4(p[0], b.floor + 5.5, p[2])); box(f, -1.5, 0.6, b.floor + 9.3, b.floor + 10.7, -0.53, -0.47, 0xd9483b); box(f, -1.5, -0.45, b.floor + 10, b.floor + 10.7, -0.55, -0.45, 0x3a58b8); } }
   flush();
 
@@ -264,14 +266,14 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
   });
 
   flush();
-  /* ================= 校界矮牆、校外白色量體 ================= */
+  /* ================= 校界矮牆、校外素色量體（只留島上的） ================= */
   {
     const ring = orient(C.boundary);
     edges(ring).forEach((f) => { const n = Math.max(1, Math.ceil(f.L / 2)); for (let i = 0; i < n; i++) { const s0 = (f.L * i) / n, s1 = (f.L * (i + 1)) / n, a = f.P(s0, 0, -3.2), b = f.P(s1, 0, -3.2), o = f.P(s0, 0, 3.2), o2 = f.P(s1, 0, 3.2), ya = T.gridH(a[0], a[2]), yb = T.gridH(b[0], b[2]), la = Math.min(ya, T.gridH(o[0], o[2])) - 0.6, lb = Math.min(yb, T.gridH(o2[0], o2[2])) - 0.6;
       if (Math.hypot((a[0] + b[0]) / 2 + 38, (a[2] + b[2]) / 2 + 48) < 7) continue; // 校門開口
       const Q = (s, y, d) => f.P(s, y, d); W.quad(Q(s0, la, 0.45), Q(s1, lb, 0.45), Q(s1, yb + 0.9, 0.45), Q(s0, ya + 0.9, 0.45), N3(f.n), 0xd6ccb9, [0.78, 0.78, 1, 1]); W.quad(Q(s0, ya - 0.5, -0.35), Q(s1, yb - 0.5, -0.35), Q(s1, yb + 0.9, -0.35), Q(s0, ya + 0.9, -0.35), N3(f.n, -1), 0xe2d8c5, [0.8, 0.8, 1, 1]); W.quad(Q(s0, ya + 0.9, -0.35), Q(s1, yb + 0.9, -0.35), Q(s1, yb + 0.9, 0.45), Q(s0, ya + 0.9, 0.45), UP, 0xf3ecde); } });
     const r2 = rng(97);
-    C.context.forEach(([lv, poly]) => { const ring2 = orient(poly), h = lv ? lv * 3.2 : 9 + Math.floor(r2() * 4) * 3.2, y = Math.min(...ring2.map(([x, z]) => hAt(x, z))) - 0.5; edges(ring2).forEach((f) => W.quad(f.P(0, y), f.P(f.L, y), f.P(f.L, y + h), f.P(0, y + h), N3(f.n), 0xf4efe5, [0.84, 0.84, 1, 1])); flat(ring2, y + h, 0xf8f4eb); });
+    C.context.forEach(([lv, poly]) => { const ring2 = orient(poly); if (ring2.some(([x, z]) => isleK(x, z) > 0.965)) return; const h = lv ? lv * 3.2 : 9 + Math.floor(r2() * 4) * 3.2, y = Math.min(...ring2.map(([x, z]) => hAt(x, z))) - 0.5; edges(ring2).forEach((f) => W.quad(f.P(0, y), f.P(f.L, y), f.P(f.L, y + h), f.P(0, y + h), N3(f.n), 0xddd8ce, [0.66, 0.66, 1, 1])); flat(ring2, y + h, 0xc9c1b4); });
   }
 
   flush();
@@ -312,11 +314,11 @@ export function hedgeSpots({ C, T }) {
   const free = (x, z) => !nearRoad(x, z) && !T.onStair(x, z, 1.2) && !T.passages.some((p) => Math.hypot(x - p.a[0], z - p.a[1]) < 7 || Math.hypot(x - p.b[0], z - p.b[1]) < 7) && T.slope(x, z) < 0.45 && inPoly(x, z, C.boundary) && !C.buildings.some((b) => inPoly(x, z, b.poly));
   const row = (f, s0, s1, d, gap, s, hex, y, always) => { for (let t = s0; t < s1; t += gap) { const p = f.P(t, 0, d + Math.sin(t * 3.1) * 0.15); if (always || free(p[0], p[2])) list.push([p[0], p[2], s * (0.85 + ((t * 37) % 1) * 0.3), hex, y]); } };
   const { f, sc, lo } = makeBuildings.libFront;
-  for (const [a, b] of [[1.5, sc - 4.2], [sc + 4.2, f.L - 2.5]]) { row(f, Math.min(a, b), Math.max(a, b), 1.45, 1.3, 0.82, 0xffffff, lo + 0.05, true); row(f, Math.min(a, b) + 0.6, Math.max(a, b), 0.5, 1.9, 1, 0xd8ecc8, lo + 0.05, true); }
-  const TINT = { 行政大樓: 0xffffff, 復興大樓: 0xf2f3b8, 實踐樓: 0xffffff, 敬業樓: 0xeaf2c4, 樂群樓: 0xffffff, 勤學樓: 0xffffff, 篤行樓: 0xf2f3b8, 自強樓: 0xffffff, 科學館: 0xf2f3b8, 莊敬樓: 0xffffff, 藝術大樓: 0xeaf2c4, 男生宿舍: 0xffffff, 女生宿舍: 0xffffff };
+  for (const [a, b] of [[1.5, sc - 4.2], [sc + 4.2, f.L - 2.5]]) { row(f, Math.min(a, b), Math.max(a, b), 1.45, 1.3, 0.82, 0x6cab4c, lo + 0.05, true); row(f, Math.min(a, b) + 0.6, Math.max(a, b), 0.5, 1.9, 1, 0x4f8f45, lo + 0.05, true); }
+  const TINT = { 行政大樓: 0x6cab4c, 復興大樓: 0x9dbf4e, 實踐樓: 0x6cab4c, 敬業樓: 0x8dbb4f, 樂群樓: 0x6cab4c, 勤學樓: 0x6cab4c, 篤行樓: 0x9dbf4e, 自強樓: 0x6cab4c, 科學館: 0x9dbf4e, 莊敬樓: 0x6cab4c, 藝術大樓: 0x8dbb4f, 男生宿舍: 0x6cab4c, 女生宿舍: 0x6cab4c };
   C.buildings.forEach((b) => { if (!TINT[b.name]) return; const r = orient(b.poly); r.map((p, i) => frame(p, r[(i + 1) % r.length])).forEach((e, i) => { if (e.L > 16 && (b.name !== "行政大樓" || e.n[0] > -0.6)) row(e, 2, e.L - 2, 1.4, 1.7, 0.85, TINT[b.name]); }); });
-  { const b = C.buildings.find((q) => q.name === "藝術大樓"), r = orient(b.poly); r.map((p, i) => frame(p, r[(i + 1) % r.length])).forEach((e) => { if (e.L > 8) { row(e, 2, e.L - 2, -1.7, 1.7, 0.8, 0xeaf2c4, b.top + 0.1, true); row(e, 4, e.L - 4, -3.2, 2.6, 1.1, 0xffffff, b.top + 0.1, true); } }); } // 頂樓的空中花圃
+  { const b = C.buildings.find((q) => q.name === "藝術大樓"), r = orient(b.poly); r.map((p, i) => frame(p, r[(i + 1) % r.length])).forEach((e) => { if (e.L > 8) { row(e, 2, e.L - 2, -1.7, 1.7, 0.8, 0x8dbb4f, b.top + 0.1, true); row(e, 4, e.L - 4, -3.2, 2.6, 1.1, 0x5f9e48, b.top + 0.1, true); } }); } // 頂樓的空中花圃
   const s = T.stairs.find((q) => q.rainbow); // 大階梯兩側的花台
-  for (const sd of [-1, 1]) for (let t = -0.5; t < s.L + 1; t += 1.1) for (const w of [1.3, 2.5, 3.7]) { const k = sd * (s.w / 2 + w), x = s.a[0] + s.ux * t - s.uz * k, z = s.a[1] + s.uz * t + s.ux * k; if (inPoly(x, z, C.boundary) && !C.buildings.some((b) => inPoly(x, z, b.poly))) list.push([x, z, 0.95, w === 2.5 ? 0xf2b9a8 : 0xffffff, hAt(x, z)]); }
+  for (const sd of [-1, 1]) for (let t = -0.5; t < s.L + 1; t += 1.1) for (const w of [1.3, 2.5, 3.7]) { const k = sd * (s.w / 2 + w), x = s.a[0] + s.ux * t - s.uz * k, z = s.a[1] + s.uz * t + s.ux * k; if (inPoly(x, z, C.boundary) && !C.buildings.some((b) => inPoly(x, z, b.poly))) list.push([x, z, 0.95, w === 2.5 ? 0xe7889f : 0x6cab4c, hAt(x, z)]); }
   return list;
 }
