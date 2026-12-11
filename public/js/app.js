@@ -94,6 +94,7 @@ function pickQuality() {
 
 /* ================= 資料 ================= */
 const C = window.CAMPUS;
+applyLayoutFixes(C); // 行政大樓位置、司令台、廣場上的路、中正堂門口的樹（layout-fix.js）；要在讀樹木資料之前
 const trees = C.trees.map(([id, sp, origin, status, x, z]) => ({ id, sp, origin, status, x, z }));
 const treeById = Object.fromEntries(trees.map((t) => [t.id, t]));
 const spCount = trees.reduce((m, t) => ((m[t.sp] = (m[t.sp] || 0) + 1), m), {});
@@ -111,7 +112,6 @@ const centroid = (poly) => {
   const p = poly.slice(0, -1);
   return [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
 };
-applyLayoutFixes(C); // 行政大樓位置、司令台、廣場上的路（layout-fix.js）
 C.buildings.forEach((b) => { b.c = centroid(b.poly); b.h = (b.levels || (b.kind === "dormitory" ? 4 : 3)) * 3.6; });
 // 山坡地形（terrain.js）：會補上每棟的 floor（一樓地面高度）、top（屋頂高度）
 const terrain = createTerrain(C);

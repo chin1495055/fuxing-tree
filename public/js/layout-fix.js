@@ -11,7 +11,7 @@ export function applyLayoutFixes(C) {
   const admin = C.buildings.find((b) => b.name === "行政大樓");
   if (admin) admin.poly = admin.poly.map(([x, z]) => [x + ADMIN_SHIFT[0], z + ADMIN_SHIFT[1]]);
 
-  // 司令台當成一棟小建築（導航會繞過去、地圖上有名字）；細節在 landmarks.js
+  // 司令台當成一棟小建築（導航會繞過去、地圖上有名字）；細節在 map-buildings.js
   const { c, u, len, depth } = STAGE, n = [-u[1], u[0]];
   const P = (a, b) => [+(c[0] + u[0] * a + n[0] * b).toFixed(2), +(c[1] + u[1] * a + n[1] * b).toFixed(2)];
   C.buildings.push({
@@ -30,5 +30,11 @@ export function applyLayoutFixes(C) {
     roads.push([kind, [[11, -14], ...line.slice(k)]]); // 從廣場南緣開始往下
   });
   C.roads = roads;
+
+  // 清冊座標落在中正堂屋裡的 4 棵樹（3 棵小葉南洋杉、1 棵側柏）：移到正門口兩旁（12/11 使用者同意）。
+  // 這裡改的是樹的座標本身，所以地圖上的位置、走過去、定位解鎖 5 公尺的判斷都一起跟著移。
+  const door = (along, out) => [+(50.9 + 0.514 * along + 0.858 * out).toFixed(1), +(-13.65 - 0.858 * along + 0.514 * out).toFixed(1)];
+  const MOVE = { 507300: door(16.2, -24.5), 507305: door(20.5, -24), 507309: door(-9, -22.5), 507314: door(-11.5, -22) };
+  C.trees.forEach((t) => { if (MOVE[t[0]]) [t[4], t[5]] = MOVE[t[0]]; });
   return C;
 }
