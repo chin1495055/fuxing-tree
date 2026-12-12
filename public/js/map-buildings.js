@@ -100,10 +100,11 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
     for (let i = 0; i < stuff; i++) { const s = f.L * (0.12 + (0.76 * (i + rnd() * 0.5)) / stuff), d = -2.6 - rnd() * 2.2, p = f.P(s, 0, d); if (!inPoly(p[0], p[2], b)) continue; keep.push([p[0], p[2], 1.3]); if (i % 3 === 1) { W.geo(new THREE.CylinderGeometry(0.75, 0.75, 1.5, 14), 0xd9dde0, M4(p[0], y + 1.15, p[2])); box(f, s - 0.6, s + 0.6, y, y + 0.4, d - 0.6, d + 0.6, 0xb8b2a6); } else box(f, s - 0.6, s + 0.6, y, y + 0.85, d - 0.4, d + 0.4, 0xe4e2db); }
   }
   // 太陽能板（12/12 學校介紹影片）：沿最長那面牆排成一列列、往外微傾；只鋪在 inner（屋頂內圈）裡、out（例如草坪）以外
-  const solar = (ring, y, { from = 1.6, to = Infinity, pitch = 2.3, len = 2.2 } = {}) => {
+  const solar = (ring, y, { from = 1.6, to = Infinity, pitch = 2.3, len = 2.2, tilt = 0.3, ends = 0 } = {}) => {
     const f = ring.map((p, i) => frame(p, ring[(i + 1) % ring.length])).sort((p, q) => q.L - p.L)[0], inner = inset(ring, from), out = to < Infinity ? inset(ring, to) : null;
-    const g = new THREE.BoxGeometry(len - 0.15, 0.07, 1.25).rotateX(-0.3), ry = -Math.atan2(f.b[1] - f.a[1], f.b[0] - f.a[0]), D = Math.max(...ring.map((p) => -((p[0] - f.a[0]) * f.n[0] + (p[1] - f.a[1]) * f.n[1])));
-    for (let d = -from - 0.8; d > -D; d -= pitch) for (let s = 0; s < f.L; s += len) { const p = f.P(s + len / 2, 0, d); if (!inPoly(p[0], p[2], inner) || (out && inPoly(p[0], p[2], out))) continue; W.geo(g, 0x2c4166, M4(p[0], y + 0.55, p[2], 0, ry, 0)); box(f, s + len / 2 - 0.05, s + len / 2 + 0.05, y, y + 0.5, d - 0.4, d + 0.4, 0x9aa0a6); }
+    const g = new THREE.BoxGeometry(len - 0.15, 0.07, Math.min(1.25, pitch - 0.08)).rotateX(-tilt), ry = -Math.atan2(f.b[1] - f.a[1], f.b[0] - f.a[0]), D = Math.max(...ring.map((p) => -((p[0] - f.a[0]) * f.n[0] + (p[1] - f.a[1]) * f.n[1])));
+    const ux = (f.b[0] - f.a[0]) / f.L, uz = (f.b[1] - f.a[1]) / f.L, pr = ring.map((p) => (p[0] - f.a[0]) * ux + (p[1] - f.a[1]) * uz), S0 = Math.min(...pr), S1 = Math.max(...pr); // 整棟在牆方向上的範圍（L 形、T 形的翼也鋪得到）
+    for (let d = -from - 0.8; d > -D; d -= pitch) for (let s = S0 + ends; s + len <= S1 - ends + 0.01; s += len) { const p = f.P(s + len / 2, 0, d); if (!inPoly(p[0], p[2], inner) || (out && inPoly(p[0], p[2], out))) continue; W.geo(g, 0x2c4166, M4(p[0], y + 0.55, p[2], 0, ry, 0)); box(f, s + len / 2 - 0.05, s + len / 2 + 0.05, y, y + 0.5, d - 0.4, d + 0.4, 0x9aa0a6); }
   };
   const plinth = (f, floor, col = STONE) => { const n = Math.max(1, Math.ceil(f.L / 6)); for (let i = 0; i < n; i++) { const s0 = (f.L * i) / n, s1 = (f.L * (i + 1)) / n, lo = Math.min(...[s0, s1].map((s) => { const p = f.P(s, 0, 0.6); return hAt(p[0], p[2]); })) - 0.8; if (lo < floor) rect(f, s0, s1, lo, floor, 0, col); } };
   const edges = (ring) => ring.map((p, i) => frame(p, ring[(i + 1) % ring.length])).filter((f) => f.L > 0.1);
@@ -139,6 +140,11 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
       rect(t, at(6.6), at(3), y0, y0 + 2.9, 0.07, 0x57636a, 0.8); for (const s of [3, 6.4]) box(t, at(s + 0.2), at(s), y0, y0 + 3, 0, 0.35, GY);
       box(t, at(7.6), at(1.6), y0 + 3, y0 + 3.45, 0, 2.6, 0x6f6c69);
       sign("勤學樓", t, at(1.6), yT - 3.4, 1.15, { vertical: true, color: "#5a4a44", d: 0.1 });
+      { // 12/12 學校介紹影片：屋頂中間鋪一整片連續的太陽能板，兩端各一間白色樓梯間不鋪
+        const g = edges(ring).sort((p, q) => q.L - p.L)[0];
+        for (const [s0, s1] of [[0.4, 3.8], [g.L - 3.8, g.L - 0.4]]) { box(g, s0, s1, b.top, b.top + 2.3, -1.4, -6.2, 0xf1efe9); keepOff(g, s0, s1, -6.2, -1.4); }
+        solar(ring, b.top + 0.02, { from: 1.4, pitch: 1.3, len: 1.9, tilt: 0.06, ends: 4.2 });
+      }
       // 塔的側面（面對大門的右手邊）：兩排直長窗，兩旁夾混凝土直柱
       const p = e.P(0, 0, -4), q = e.P(0, 0, 1.08), g0 = frame([p[0], p[2]], [q[0], q[2]]), g1 = g0.n[0] * e.u[0] + g0.n[1] * e.u[1] < 0 ? g0 : frame([q[0], q[2]], [p[0], p[2]]);
       const w2 = nearest(ring, -41.6, -23.4); // 後面那一排在樓身原本的側牆上（跟塔差一點角度）
@@ -147,8 +153,6 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
         for (const s of [-0.6, 0.6]) box(g, c + s - 0.13, c + s + 0.13, y0 + 0.2, b.top + 0.6, 0, 0.36, 0xd5d1c8);
       }
     },
-    // 實踐樓：屋頂鋪滿太陽能板（12/12 使用者：太陽能板只放實踐樓）
-    實踐樓(b, ring) { solar(ring, b.top + 0.02); },
     // 女生宿舍：屋頂一大片綠色遮陽網架，旁邊一個圓形水塔（12/12 學校介紹影片）
     女生宿舍(b, ring) {
       const f = edges(ring).sort((p, q) => q.L - p.L)[0], y = b.top, D = Math.max(...ring.map((p) => -((p[0] - f.a[0]) * f.n[0] + (p[1] - f.a[1]) * f.n[1]))), s0 = f.L * 0.18, s1 = f.L * 0.82, d0 = -2.2, H = 3.2, NET = 0x4f9c5c, inn = inset(ring, 1.5); let d1 = -(D - 2.2); const ok = (d) => [s0, (s0 + s1) / 2, s1].every((s) => { const p = f.P(s, 0, d); return inPoly(p[0], p[2], inn); }); while (d1 < d0 - 3 && !ok(d1)) d1 += 0.5; // 網架不能超出屋頂
@@ -180,7 +184,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
     const s = STY[b.name]; if (!s) return;
     const ring = orient(b.poly);
     edges(ring).forEach((f) => { plinth(f, b.floor); if (b.name === "勤學樓" && Math.hypot((f.a[0] + f.b[0]) / 2 + 41.6, (f.a[1] + f.b[1]) / 2 + 23.4) < 0.5) rect(f, 0, f.L, b.floor, b.top, 0, s.wall); else if (s.kind && f.L > ({ 敬業樓: 14, 勤學樓: 6 }[b.name] || 18)) (s.kind === "corridor" ? corridor : fins)(f, b.floor, b.top, s.wall, s.o); else windows(f, b.floor, b.top, s.wall); });
-    roof(ring, b.top, ROOF[i % ROOF.length], { cap: s.wall, stuff: b.name === "實踐樓" || b.name === "女生宿舍" ? 0 : Math.min(6, 2 + Math.round(b.poly.length / 4)) });
+    roof(ring, b.top, ROOF[i % ROOF.length], { cap: s.wall, stuff: b.name === "勤學樓" || b.name === "女生宿舍" ? 0 : Math.min(6, 2 + Math.round(b.poly.length / 4)) });
     if (EXTRA[b.name]) EXTRA[b.name](b, ring);
     flush();
   });
