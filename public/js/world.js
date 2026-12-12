@@ -10,6 +10,7 @@ import { createAnimals } from "./map-animals.js";
 import { createForest } from "./map-trees.js";
 import { makeGround, SUN_DIR } from "./map-ground.js";
 import { makeBuildings, makeProps, hedgeSpots } from "./map-buildings.js";
+import { SCULPTURE } from "./terrain.js";
 
 const V3 = THREE.Vector3;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -89,7 +90,8 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     return best;
   }
   // 樹冠不要穿進建築：離牆太近就把整棵縮小（灌木、柏樹本來就瘦，縮少一點）
-  const fit = (x, z, r, k) => Math.max(k === "shrub" || k === "column" ? 0.75 : 0.5, Math.min(1, (wallDistance(x, z) + 0.6) / r));
+  // 鐵樹旁邊的樹冠也縮小，雕塑上方留出空隙（12/12 使用者）
+  const fit = (x, z, r, k) => Math.max(k === "shrub" || k === "column" ? 0.75 : 0.5, Math.min(1, (Math.min(wallDistance(x, z), Math.hypot(x - SCULPTURE[0], z - SCULPTURE[1]) - 1.7) + 0.6) / r));
 
   const featuredIds = new Set(featured.map((f) => f.id));
   // 清冊座標有幾公尺誤差：落在樓梯上的樹，畫的時候移到樓梯旁（不改樹的資料，定位解鎖照清冊座標）
@@ -306,11 +308,22 @@ void main() {
   }
 
   // 已解鎖的一般樹：頭上一片小葉子標記
-  const leafGeo = new THREE.OctahedronGeometry(0.9, 0).scale(1, 0.45, 1);
-  const leafMarks = new THREE.InstancedMesh(leafGeo, new THREE.MeshBasicMaterial({ color: 0x3fbf6a }), others.length);
+  // 12/12：原本是一片扁平的綠色菱形，遠看像奇怪的綠色方塊；改成立起來的葉子（葉柄＋淺色葉脈），永遠正面朝鏡頭
+  const leafGeo = (() => {
+    const s = new THREE.Shape(); s.moveTo(0, 0); s.bezierCurveTo(0.62, 0.22, 0.66, 0.95, 0, 1.45); s.bezierCurveTo(-0.66, 0.95, -0.62, 0.22, 0, 0);
+    const blade = new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.05, bevelSegments: 1, curveSegments: 8 }).translate(0, 0.3, -0.05);
+    const rib = new THREE.BoxGeometry(0.07, 1.2, 0.04).translate(0, 0.95, 0.11), rib2 = rib.clone().translate(0, 0, -0.22), stem = new THREE.BoxGeometry(0.08, 0.38, 0.08).translate(0, 0.15, 0);
+    const parts = [[blade, 0x43b45d], [rib, 0xbfe8a8], [rib2, 0xbfe8a8], [stem, 0x5f8f3a]].map(([g, c]) => { if (g.index) g = g.toNonIndexed(); const col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.toArray(a, i * 3); g.setAttribute("color", new THREE.BufferAttribute(a, 3)); g.deleteAttribute("uv"); return g; });
+    const out = new THREE.BufferGeometry(), keys = ["position", "normal", "color"];
+    keys.forEach((k) => { const arrs = parts.map((g) => g.attributes[k].array), len = arrs.reduce((t, x) => t + x.length, 0), m = new Float32Array(len); let o = 0; arrs.forEach((x) => { m.set(x, o); o += x.length; }); out.setAttribute(k, new THREE.BufferAttribute(m, 3)); });
+    return out.translate(0, -0.2, 0);
+  })();
+  const leafMarks = new THREE.InstancedMesh(leafGeo, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x1d4a22 }), others.length);
   leafMarks.count = 0;
   leafMarks.frustumCulled = false;
   scene.add(leafMarks);
+  const leafPos = []; let leafYaw = null;
+  const placeLeaves = () => { leafYaw = cam.yaw; leafPos.forEach(([x, y, z], i) => { tmp.position.set(x, y, z); tmp.rotation.set(0, cam.yaw, 0); tmp.scale.setScalar(1); tmp.updateMatrix(); leafMarks.setMatrixAt(i, tmp.matrix); }); leafMarks.instanceMatrix.needsUpdate = true; };
 
   /* ---------- 主角樹（樹形跟著樹種，比一般樹大；光圈與名牌） ---------- */
   const featuredViews = new Map();
@@ -663,16 +676,15 @@ void main() {
       v.ring.material.color.set(on ? 0x3fbf6a : 0xffc23d);
       v.pin.classList.toggle("done", on);
     });
-    let n = 0;
+    leafPos.length = 0;
     Object.keys(unlocks).forEach((id) => {
       const i = otherIndex.get(id);
       if (i === undefined) return;
       const t = forest.get(id);
-      tmp.position.set(t.x, forest.top(id) + 1.2, t.z); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(1); tmp.updateMatrix();
-      leafMarks.setMatrixAt(n++, tmp.matrix);
+      leafPos.push([t.x, forest.top(id) + 0.9, t.z]);
     });
-    leafMarks.count = n;
-    leafMarks.instanceMatrix.needsUpdate = true;
+    leafMarks.count = leafPos.length;
+    placeLeaves();
     wake();
   }
   // 今日主角樹：就算主角樹平常不標（SHOW_FEATURED=false），今天輪到的那一棵也要顯示光圈和「今日主角樹」標記。
@@ -902,6 +914,8 @@ void main() { gl_FragColor = vec4(0.88, 0.92, 0.96, uAlpha * vA); }`,
     // 光圈輕輕呼吸（改用大小而不是透明度：不透明才能排在小人底下、場景之上）
     const breathe = reduced ? 1 : 1 + Math.sin(t * 3) * 0.06;
     marker.children.forEach((r) => r.scale.setScalar(breathe));
+
+    if (leafPos.length && leafYaw !== cam.yaw) placeLeaves(); // 已解鎖的葉子標記轉向鏡頭
 
     // 主角樹選取效果
     featuredViews.forEach((v, id) => {

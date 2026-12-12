@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { Buf, M4, orient, inset, frame, offset, inPoly, rng } from "./map-kit.js";
 import { courtsOf } from "./map-ground.js";
-import { stairFrac, WATER_TOWER, SCULPTURE, GUARD } from "./terrain.js";
+import { stairFrac, WATER_TOWER, SCULPTURE, GUARD, libAt, LIB_STAIR_S } from "./terrain.js";
 
 const FH = 3.6, WHITE = 0xfaf6ec, STONE = 0xbcb3a0, MAUVE = 0xd3aa9b;
 
@@ -363,6 +363,12 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
   });
 
   flush();
+  /* ================= 圖書館前平台的石砌擋土牆（平台 18.5、行政大樓廣場 17），上緣一道矮牆 ================= */
+  {
+    const S = LIB_STAIR_S, lo = 16.4, top = 19, wallAt = (a, b) => { const f = frame(a, b); box(f, 0, f.L, lo, top, -0.18, 0.18, STONE); box(f, -0.05, f.L + 0.05, top, top + 0.1, -0.24, 0.24, 0xe2dccf); };
+    wallAt(libAt(10, 4.6), libAt(S - 2.05, 4.6)); wallAt(libAt(S + 2.05, 4.6), libAt(24, 4.6)); wallAt(libAt(24, 4.6), libAt(24, 8.3)); wallAt(libAt(10, -0.3), libAt(10, 4.6));
+  }
+  flush();
   /* ================= 校界矮牆、校外白色量體 ================= */
   {
     const ring = orient(C.boundary);
@@ -416,7 +422,7 @@ export function makeProps({ scene, C, T, mats, shadow }) {
   }
   { // 鐵樹（復興坡裝置藝術，12/12 照片）：兩片鏡面不鏽鋼葉片左右對稱，鏤空圓洞裡嵌紅、藍色片；
     // 站在路邊的小鋪面上，靠操場那一側有欄杆可以往下看籃球場；路的上下兩邊是波浪形水泥座椅（藍磁磚）
-    const [x, z] = SCULPTURE, y = hAt(x, z), u = [-0.6, 0.8], v = [0.8, 0.6], ry = -Math.atan2(u[1], u[0]), leaf = new THREE.Shape();
+    const [x, z] = SCULPTURE, y = hAt(x, z), u = [-0.555, 0.832], v = [0.832, 0.555], ry = -Math.atan2(u[1], u[0]), leaf = new THREE.Shape();
     leaf.moveTo(0.05, 0); leaf.bezierCurveTo(0.6, 0.15, 1.55, 0.8, 1.5, 1.8); leaf.bezierCurveTo(1.45, 2.7, 0.9, 3, 0.95, 3.7); leaf.bezierCurveTo(1, 4.3, 0.6, 4.8, 0.05, 5); leaf.lineTo(0.05, 0);
     const eyes = [[0.8, 1.1, 0.3, 0.2, 0.5], [0.75, 1.95, 0.22, 0.36, 0.3], [0.5, 2.85, 0.17, 0.3, -0.2], [0.55, 3.7, 0.2, 0.16, 0.4], [0.35, 4.35, 0.12, 0.2, 0]];
     eyes.forEach(([cx, cy, rx, r2, a]) => { const h = new THREE.Path(); h.absellipse(cx, cy, rx, r2, 0, Math.PI * 2, true, a); leaf.holes.push(h); });
@@ -431,8 +437,8 @@ export function makeProps({ scene, C, T, mats, shadow }) {
     W.geo(new THREE.CylinderGeometry(1.5, 1.6, 0.2, 20), 0x8d8a86, M4(x, y + 0.05, z));
     { // 靠操場那一側的欄杆：一直線、兩道橫桿
       const c0 = [x + v[0] * 2.5, z + v[1] * 2.5], at = (s) => [c0[0] + u[0] * s, c0[1] + u[1] * s], yy = y, RC = 0xd7dbdc;
-      for (const h of [0.55, 1.05]) W.geo(new THREE.BoxGeometry(6, 0.05, 0.05), RC, M4(c0[0], yy + h, c0[1], 0, ry, 0));
-      for (let i = 0; i <= 6; i++) { const p = at(-3 + i); W.geo(new THREE.BoxGeometry(0.06, 1.1, 0.06), RC, M4(p[0], yy + 0.55, p[1])); }
+      for (const h of [0.55, 1.05]) W.geo(new THREE.BoxGeometry(4, 0.05, 0.05), RC, M4(c0[0], yy + h, c0[1], 0, ry, 0));
+      for (let i = 0; i <= 4; i++) { const p = at(-2 + i); W.geo(new THREE.BoxGeometry(0.06, 1.1, 0.06), RC, M4(p[0], yy + 0.55, p[1])); }
     }
     const wave = new THREE.Shape(); wave.moveTo(0, -0.6); wave.lineTo(0, 0.55); for (let i = 0; i < 3; i++) wave.quadraticCurveTo(i * 1.9 + 0.95, 1.55, (i + 1) * 1.9, 0.55); wave.lineTo(5.7, -0.6); wave.lineTo(0, -0.6);
     const wg = new THREE.ExtrudeGeometry(wave, { depth: 0.45, bevelEnabled: false, curveSegments: 7 });
