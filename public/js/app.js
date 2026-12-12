@@ -1423,7 +1423,7 @@ function onboard() {
   nav = createNav(C.boundary, C.buildings, { blocked: terrain.steep, inPassage: terrain.inPassage });
   await say("種下校園的樹…", 0.7);   // 2026-12-09 使用者：載入畫面不顯示樹木總數
   world = mod.createWorld($("#stage"), {
-    C, trees, featured: FEATURED, quality, reduced, terrain,
+    C, trees, featured: FEATURED, quality, reduced, terrain, nav,
     onTapTree: walkToTree,
     onTapGround: walkToPoint,
     onView,

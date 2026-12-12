@@ -6,6 +6,7 @@ import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { rng } from "./map-kit.js";
 import { createBirds } from "./map-birds.js";
+import { createAnimals } from "./map-animals.js";
 import { createForest } from "./map-trees.js";
 import { makeGround, SUN_DIR } from "./map-ground.js";
 import { makeBuildings, makeProps, hedgeSpots } from "./map-buildings.js";
@@ -19,7 +20,7 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 import { buildAvatar, normAvatar, AVATAR_DEFAULT } from "./brick-avatar.js";
 export { buildAvatar, normAvatar, AVATAR_DEFAULT };
 
-export function createWorld(stage, { C, trees, featured, quality = 1, reduced = false, terrain, onTapTree, onTapGround, onView }) {
+export function createWorld(stage, { C, trees, featured, quality = 1, reduced = false, terrain, nav = null, onTapTree, onTapGround, onView }) {
   const T = terrain; // 地形（terrain.js）
   const gh = (x, z) => T.h(x, z);
   /* ---------- 畫質 ---------- */
@@ -100,7 +101,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     });
     return o;
   });
-  makeBuildings({ scene, C, T, mats, shadow });
+  const roofInfo = makeBuildings({ scene, C, T, mats, shadow });
   makeProps({ scene, C, T, mats, shadow });
   const forest = createForest({ scene, trees: shown, shrubs: hedgeSpots({ C, T }), gh: T.gridH, fit, quality, material: solid, shadow });
   const terrainMeshes = makeGround({ scene, C, T, spots: forest.spots, quality, shadow, maxTex: renderer.capabilities.maxTextureSize }).meshes;
@@ -272,7 +273,9 @@ void main() {
   }
 
   /* ---------- 校園的鳥（map-birds.js）：3 群停在屋頂、樹上，不定時飛到別的地方 ---------- */
-  const birds = createBirds({ scene, C, trees: shown, forest, reduced });
+  const birds = createBirds({ scene, trees: shown, forest, roofInfo, weather: () => wxKind, reduced });
+  /* ---------- 校狗 3 隻、校貓 4 隻（map-animals.js）：各自在校園裡走走、休息，下雨躲到屋簷下 ---------- */
+  const animals = nav ? createAnimals({ scene, C, T, nav, trees: shown, weather: () => wxKind, reduced }) : null;
 
   let labelsDirty = true, wakeT = 0;
   const wake = () => { wakeT = performance.now() + 600; }; // 有動靜：接下來 0.6 秒全速畫
@@ -863,6 +866,7 @@ void main() { gl_FragColor = vec4(0.88, 0.92, 0.96, uAlpha * vA); }`,
     stepStorm(dt);
     stepPuffs(dt);
     birds.step(dt, cam.d);
+    animals?.step(dt, cam.d, t);
     if (rain.visible) {
       // 雨的箱子放在鏡頭前方（拉遠時也只在鏡頭附近下，像雨打在鏡頭前）
       camera.getWorldDirection(camDir);
@@ -975,7 +979,7 @@ void main() { gl_FragColor = vec4(0.88, 0.92, 0.96, uAlpha * vA); }`,
     },
     get yaw() { return cam.yaw; },
     get perf() { return { ratio, simple, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }, // 測試用
-    _t: { scene, camera, cam, renderer, forest, applyCam, cloudShadow, puffs, birds }, // 測試用
+    _t: { scene, camera, cam, renderer, forest, applyCam, cloudShadow, puffs, birds, animals }, // 測試用
     get tilted() { return cam.tilt !== null; },
     get view() { return { tx: cam.tx, tz: cam.tz, d: cam.d, yaw: cam.yaw, tilt: cam.tilt, pitch: pitchNow, cam: camera.position.toArray() }; }, // 測試用
     centerOnMe() { cam.tilt = null; cam.follow = true; focus(me.x, me.z, Math.min(cam.d, 140), false); },
