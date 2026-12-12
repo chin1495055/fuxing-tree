@@ -15,6 +15,10 @@ export function applyLayoutFixes(C) {
   const lib = C.buildings.find((b) => b.name === "圖書館");
   if (lib) lib.poly = lib.poly.map(([x, z]) => (Math.abs(x + 8.4) < 0.1 && Math.abs(z + 77.5) < 0.1) || (Math.abs(x - 24.1) < 0.1 && Math.abs(z + 60.7) < 0.1) ? [+(x - 0.459).toFixed(2), +(z + 0.888).toFixed(2)] : [x, z]);
 
+  // 12/12 使用者：敬業樓和復興大樓在東端是連在一起的（OSM 中間空了約 6 m）：敬業樓往南補一段接到復興大樓北牆
+  const jy = C.buildings.find((b) => b.name === "敬業樓");
+  if (jy) { const i = jy.poly.findIndex(([x, z]) => Math.abs(x - 103.6) < 0.1 && Math.abs(z + 47.1) < 0.1); if (i >= 0) jy.poly.splice(i + 1, 0, [103.3, -40.6], [96.1, -44.2]); }
+
   // 司令台當成一棟小建築（導航會繞過去、地圖上有名字）；細節在 map-buildings.js
   const { c, u, len, depth } = STAGE, n = [-u[1], u[0]];
   const P = (a, b) => [+(c[0] + u[0] * a + n[0] * b).toFixed(2), +(c[1] + u[1] * a + n[1] * b).toFixed(2)];

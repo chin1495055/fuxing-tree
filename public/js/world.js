@@ -98,7 +98,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const shown = trees.map((t) => {
     const o = { id: t.id, sp: t.sp, x: t.x, z: t.z, big: featuredIds.has(t.id) };
     T.stairs.forEach((s) => {
-      const a = (o.x - s.a[0]) * s.ux + (o.z - s.a[1]) * s.uz, w = -(o.x - s.a[0]) * s.uz + (o.z - s.a[1]) * s.ux, lim = s.w / 2 + 1.5;
+      const a = (o.x - s.a[0]) * s.ux + (o.z - s.a[1]) * s.uz, w = -(o.x - s.a[0]) * s.uz + (o.z - s.a[1]) * s.ux, lim = s.w / 2 + 1.2; // 12/12 使用者：偏左推左、偏右推右，剛好離開樓梯
       if (a > -2 && a < s.L + 1.5 && Math.abs(w) < lim) { const m = (w < 0 ? -lim : lim) - w; o.x -= s.uz * m; o.z += s.ux * m; }
     });
     // 12/12 使用者：落在校內道路上的樹移到路邊；圍牆外的樹（南側一排山櫻花等）拉回圍牆內

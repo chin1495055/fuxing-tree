@@ -125,6 +125,12 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       for (let s = 2.4; s <= 12.5; s += 2.5) line([P(s, 0.5), P(s, 4.9)], "#f1eee6", 0.12);
       line([P(2.4, 4.9), P(12.4, 4.9)], "#f1eee6", 0.12);
     }
+    { // 復興大樓入口大樓梯前的無障礙車位（12/12 照片：藍線框、斜線區），在坡道右邊
+      const c = [29.6, -47.2], u = [0.379, -0.926], n = [0.926, 0.379], P = (s, d) => [c[0] + u[0] * s + n[0] * d, c[1] + u[1] * s + n[1] * d];
+      line([P(-2.8, -1.3), P(2.8, -1.3), P(2.8, 1.3), P(-2.8, 1.3)], "#4f9fd6", 0.14, true);
+      line([P(-2.8, 1.3), P(-2.8, 2.6), P(2.8, 2.6), P(2.8, 1.3)], "#4f9fd6", 0.14, false);
+      for (let s = -2.4; s < 2.8; s += 0.8) line([P(s, 1.4), P(s + 0.7, 2.5)], "#4f9fd6", 0.1);
+    }
     { // 敬業樓和男生宿舍之間的通道（12/12 照片）：靠男生宿舍石板步道、旁邊柏油路、靠敬業樓一條草地
       const q = (s0, s1, d0, d1) => [laneAt(s0, d0), laneAt(s1, d0), laneAt(s1, d1), laneAt(s0, d1)], walk = q(-2, LANE_END, 0, 5.2);
       fill(walk, "#c9c4b8"); tiles(walk, [0.5, -0.866], 1.2, 1.2, 0.05, true, (r) => ["#c9c4b8", "#bdb8ac", "#d3cec2", "#b4afa3"][Math.floor(r * 4)]);
