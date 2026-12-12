@@ -54,6 +54,7 @@ const PADS = [
   // 圖書館前平台放在校門石板廣場後面，石板廣場才不會蓋掉平台（樓梯往西移後兩塊重疊）
   { name: "圖書館前平台", h: 18.5, poly: LIB_TERRACE },
   // 12/12 照片「穿堂到敬業樓」：穿堂北口跟復興大樓一樓同高，出去要再爬一段樓梯才到中庭
+  { name: "行政大樓門廊", h: 18, poly: [[-14.66, -26.28], [-8.74, -36.72], [-10.65, -37.8], [-16.57, -27.36]] },
   { name: "穿堂北口", h: 20.1, poly: [[38.2, -66.5], [45.6, -63.2], [46.9, -71.3], [39.5, -74.4]] },
   { name: "敬業樓男宿通道", h: 22.2, poly: [laneAt(-2, -0.5), laneAt(LANE_END, -0.5), laneAt(LANE_END, 11), laneAt(-2, 11)] },
   { name: "男宿後方棚子", h: 23.5, poly: [laneAt(LANE_END + 2.3, -0.5), laneAt(LANE_END + 9, -0.5), laneAt(LANE_END + 9, 11), laneAt(LANE_END + 2.3, 11)] },
@@ -69,8 +70,8 @@ const BLDG = {
   樂群樓: { floor: 22.2, levels: 4 },
   男生宿舍: { floor: 22.2, levels: 4 },
   圖書館: { floor: 19.8, levels: 3 },      // 12/12：圖書館前平台（18.5）再上第二段白色樓梯才進館內（約 +1.3）
-  行政大樓: { floor: 17, levels: 3 },
-  中正堂: { floor: 10, top: 25.5 },    // 南端一樓接操場，正門在西北側中正堂廣場那一層（12/12 廣場抬高 1.5，屋頂跟著抬，正面比例不變）
+  行政大樓: { floor: 18, levels: 3 },     // 12/12 照片：門口 6 階、約跟雨遮同寬（石板廣場 17）
+  中正堂: { floor: 10, top: 25.5, topRef: 18.5 },    // 南端一樓接操場，正門在西北側中正堂廣場那一層（12/12 廣場抬高 1.5，屋頂跟著抬，正面比例不變）
   司令台: { floor: 10, top: 14.2 },    // 操場北端跑道邊（layout-fix.js 加進來的）
   勤學樓: { floor: 14.9, levels: 3 },   // 12/12 使用者：校門口和勤學樓一樣高
   篤行樓: { floor: 12.5, levels: 4 },   // 入口比復興坡高 5～6 階，上坡那頭跟路差不多平
@@ -87,7 +88,9 @@ const STAIRS = [
   { name: "校門大階梯", a: [-26.3, -42.7], b: [-21.2, -39.75], ha: 14.9, hb: 17, w: 15, rainbow: true, n: 13, land: { k: 7, len: 1.3 } },
   // 12/11 司令台左端一路直上到中正堂門口廣場：兩道並排、中間隔矮牆（空拍影片）
   // 12/12 使用者照片（從操場往上拍）：一整道約 5 m 寬的磚紅色樓梯，中間一道淺藍色扶手分成左右兩半，階面有淺藍雲朵
-  { name: "司令台旁長樓梯", a: [9.8, -0.5], b: [21.7, -16.6], ha: 10, hb: 18.5, w: 5.2, brick: true, clouds: true, railMid: 0x7cc3d6, brickWall: true },
+  { name: "司令台旁長樓梯", a: [9.8, -0.5], b: [21.7, -16.6], ha: 10, hb: 18.5, w: 5.2, n: 60, lands: [{ k: 20, len: 1.2 }, { k: 40, len: 1.2 }], brick: true, clouds: true, railMid: 0x7cc3d6, brickWall: true,
+    // 12/12 使用者：樓梯上的樹約 7 棵平均排在中正堂那一側（右手邊），其他在復興坡那一側
+    treesR: ["507798", "507828", "507836", "507846", "507853", "507866", "507872"] },
   // 12/12 照片「圖書館與圖書館樓梯」＋空拍圖：第一段灰色樓梯（約 10 階、兩側石牆）在圖書館與行政大樓北角之間，上到圖書館前平台
   { name: "圖書館灰色樓梯", a: libAt(LIB_STAIR_S, 8), b: libAt(LIB_STAIR_S, 4.5), ha: 17, hb: 18.5, w: 4, n: 10 },
   // 第二段白色樓梯進圖書館（正對灰色樓梯）
@@ -97,8 +100,7 @@ const STAIRS = [
   // 12/12 使用者照片：從中正堂廣場上約 10 階進復興大樓穿堂（右側一道扶手、階面淺藍雲朵）
   { name: "復興大樓穿堂南口", a: [34.99, -53.54], b: [36.2, -56.5], ha: 18.5, hb: 20.1, w: 9, n: 10, clouds: true, railR: true },
   { name: "敬業樓男宿通道藍色樓梯", a: laneAt(LANE_END, 3), b: laneAt(LANE_END + 2.3, 3), ha: 22.2, hb: 23.5, w: 6, n: 8, blue: true },
-  // 12/12 使用者照片：復興大樓入口大樓梯左側的無障礙坡道（約 1:10），兩側不鏽鋼扶手、外側水泥牆；從廣場（白色圍欄旁）爬到入口平台
-  { name: "無障礙坡道", a: [24.95, -43.81], b: [31.01, -58.63], ha: 18.5, hb: 20.1, w: 1.6, ramp: true },
+  { name: "行政大樓門口", a: [-15.18, -33.47], b: [-13.61, -32.58], ha: 17, hb: 18, w: 12, n: 6, noRail: true },
   // 12/12 照片「圖書館側面」：靠行政大樓那一側的側門
   { name: "圖書館側門", a: [19.5, -44.2], b: [16.8, -45.6], ha: 18.5, hb: 19.8, w: 2.6 },
 ];
@@ -121,12 +123,24 @@ export const SCULPTURE = [-16, 9.1];      // 復興坡裝置藝術：靠操場�
 export const GUARD = [-27.2, -55.2];      // 校門警衛亭
 const SOLID = [[...WATER_TOWER, 2.6], [...SCULPTURE, 0.9], [...GUARD, 1.8]];
 
+/** 樓梯中間的平台：land（一個）或 lands（好幾個），k＝第幾階之後、len＝平台長 */
+const landsOf = (s) => s.lands || (s.land ? [s.land] : []);
+/** 第 k 階之前一共經過幾公尺的平台 */
+export const landBefore = (s, k) => landsOf(s).reduce((t, l) => t + (k >= l.k ? l.len : 0), 0);
 /** 樓梯走到 t 公尺時爬了多少（0～1）；中間有平台的樓梯，平台那段是平的 */
 export function stairFrac(s, t) {
-  if (!s.land) return Math.max(0, Math.min(1, t / s.L));
-  const run = (s.L - s.land.len) / s.n, m = s.land.k * run;
-  return Math.max(0, Math.min(1, (t < m ? t : t < m + s.land.len ? m : t - s.land.len) / run / s.n));
+  const L = landsOf(s);
+  if (!L.length) return Math.max(0, Math.min(1, t / s.L));
+  const run = (s.L - landBefore(s, Infinity)) / s.n;
+  let e = t;
+  for (const l of L) { const m = l.k * run + landBefore(s, l.k - 1); if (t > m) e -= Math.min(l.len, t - m); }
+  return Math.max(0, Math.min(1, e / run / s.n));
 }
+
+/* ---------- 全校坡度（12/12）：司令台旁長樓梯 60 階、每階約 17.5 cm，操場到中正堂廣場約 10.5 m。
+   原本各處高度是照 8.5 m 定的，操場（10）以上的高度一律照比例拉高，復興坡跟著變陡；操場以下不變 ---------- */
+const LIFT_K = 10.5 / 8.5;
+export const lift = (h) => (h > 10 ? +(10 + (h - 10) * LIFT_K).toFixed(3) : h);
 
 /* ---------- 校界外比校內低多少（公尺）：[x, z, 落差]，中間用距離加權內插 ---------- */
 const DROPS = [
@@ -241,27 +255,28 @@ export function createTerrain(C) {
   // 建築的一樓高度、屋頂高度
   C.buildings.forEach((b) => {
     const o = BLDG[b.name] || {};
-    b.floor = o.floor ?? 10;
-    if (o.top) b.h = o.top - b.floor;
+    b.floor = lift(o.floor ?? 10);
+    // 直接指定屋頂高度的：屋頂跟著入口那一層（topRef，預設一樓）一起抬
+    if (o.top) b.h = o.top + (lift(o.topRef ?? o.floor ?? 10) - (o.topRef ?? o.floor ?? 10)) - b.floor;
     else if (o.levels) b.h = o.levels * FLOOR_H;
     b.top = b.floor + b.h;
   });
 
   // 順序：草坪 → 坡道 → 平台 → 建築 → 樓梯（後面的蓋過前面的）
-  (C.areas || []).filter((a) => a.kind === "park").forEach((a) => setPad(a.poly, PARK_H));
+  (C.areas || []).filter((a) => a.kind === "park").forEach((a) => setPad(a.poly, lift(PARK_H)));
   RAMPS.forEach((r) => {
     for (let i = 0; i < r.pts.length - 1; i++) {
-      const [ax, az, ha] = r.pts[i], [bx, bz, hb] = r.pts[i + 1], q = rectOf([ax, az], [bx, bz], r.w);
+      const [ax, az, ha0] = r.pts[i], [bx, bz, hb0] = r.pts[i + 1], ha = lift(ha0), hb = lift(hb0), q = rectOf([ax, az], [bx, bz], r.w);
       // 兩端各多鋪半個路寬，轉彎處才不會缺一角
       const ext = rectOf([ax - q.ux * r.w / 2, az - q.uz * r.w / 2], [bx + q.ux * r.w / 2, bz + q.uz * r.w / 2], r.w);
       raster(ext.poly, (k, x, z) => { const t = Math.max(0, Math.min(1, ((x - ax) * q.ux + (z - az) * q.uz) / q.L)); H[k] = ha + (hb - ha) * t; fix[k] = 1; });
     }
   });
-  PADS.forEach((p) => setPad(p.poly, p.h));
+  PADS.forEach((p) => setPad(p.poly, lift(p.h)));
   C.buildings.forEach((b) => setPad(b.poly, b.floor));
   const stairs = STAIRS.map((s) => {
     const r = rectOf(s.a, s.b, s.w);
-    const st = { ...s, ...r };
+    const st = { ...s, ...r, ha: lift(s.ha), hb: lift(s.hb) };
     raster(r.poly, (k, x, z) => { H[k] = stairH(st, x, z); fix[k] = 1; });
     return st;
   });
