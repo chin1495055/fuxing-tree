@@ -3,7 +3,9 @@
 // 畫質分級做法參考 Abyssal Garden (c) 2026 Maksymilian Dendura, MIT License
 import * as THREE from "three";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { rng } from "./map-kit.js";
+import { createBirds } from "./map-birds.js";
 import { createForest } from "./map-trees.js";
 import { makeGround, SUN_DIR } from "./map-ground.js";
 import { makeBuildings, makeProps, hedgeSpots } from "./map-buildings.js";
@@ -198,6 +200,79 @@ void main() {
   }));
   sky.renderOrder = -2;
   scene.add(sky);
+
+  /* ---------- 雲影（2026-12-12）：晴天、多雲時，大片柔和的影子慢慢飄過地面、屋頂和樹。
+     不多畫任何東西：在校園原本的材質裡，把「太陽直射的那份光」乘上雲的濃淡（跟天上的雲用同一張雲圖、同一個風向）。
+     uAmt 跟著陽光強弱走：陰天、下雨陽光本來就弱，影子自然看不出來。偏好減少動態時 uTime 停住，影子也不動。 ---------- */
+  // uCSOff：每次打開從雲圖的不同位置開始，不然每次一進來雲影的位置都一樣
+  const cloudShadow = { uCSTex: { value: cloudTex }, uCSTime: timeU, uCSAmt: { value: 1 }, uCSOff: { value: new THREE.Vector2(Math.random(), Math.random()) } };
+  const patched = new Set();
+  scene.traverse((o) => {
+    const m = o.material;
+    if (!o.isMesh || !m || patched.has(m) || !(m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return;
+    patched.add(m);
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, cloudShadow);
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vCSW;")
+        .replace("#include <project_vertex>", `#include <project_vertex>
+  vec4 csw = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+  csw = instanceMatrix * csw;
+  #endif
+  vCSW = (modelMatrix * csw).xz;`);
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vCSW; uniform sampler2D uCSTex; uniform float uCSTime, uCSAmt; uniform vec2 uCSOff;")
+        .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+  {
+    vec2 csUv = vCSW / 300.0 + vec2(0.92, 0.38) * uCSTime * 0.006 + uCSOff;   // 一塊雲影約幾十公尺，每秒飄將近 2 公尺
+    float csC = texture2D(uCSTex, csUv).r * 0.7 + texture2D(uCSTex, csUv * 2.1 + 0.37).r * 0.3;
+    float csK = uCSAmt * smoothstep(0.43, 0.58, csC), csShade = 1.0 - 0.8 * csK;
+    reflectedLight.directDiffuse *= csShade;
+    reflectedLight.directSpecular *= csShade;
+    reflectedLight.indirectDiffuse *= 1.0 - 0.12 * csK;   // 天光也稍微暗一點，影子才看得出來
+  }`);
+    };
+  });
+
+  /* ---------- 校園上空的小白雲（2026-12-12）：幾朵棉花雲順著風慢慢飄過，飄出去就從上風處再進來。
+     每朵是一塊網格（共 4 次繪製，看不到的不畫）。鏡頭拉近、低於雲的高度時淡掉，才不會擋住校園；陰天以後也淡掉（天空已經整片雲）。 ---------- */
+  const WIND = new V3(0.92, 0, 0.38).normalize(), SIDE = new V3(-WIND.z, 0, WIND.x), PUFF_SPAN = 520;
+  const puffMat = new THREE.MeshLambertMaterial({ color: 0xeef3f8, emissive: 0x3a4148, flatShading: true, transparent: true, opacity: 0, fog: false });
+  const puffs = [];
+  {
+    const r = rng(4242);
+    for (let n = 0; n < 4; n++) {
+      const parts = [], len = 3 + Math.floor(r() * 3);
+      for (let i = 0; i < len; i++) {
+        const rad = 4.5 + r() * 3.5 + (i > 0 && i < len - 1 ? 2.5 : 0);   // 中間的大、兩頭小
+        parts.push(new THREE.IcosahedronGeometry(rad, 1).scale(1, 0.7, 0.85).translate((i - (len - 1) / 2) * 6 + (r() - 0.5) * 2, (r() - 0.3) * 2.5, (r() - 0.5) * 4));
+      }
+      const m = new THREE.Mesh(mergeGeometries(parts), puffMat.clone());
+      parts.forEach((p) => p.dispose());
+      m.rotation.y = Math.atan2(-WIND.z, WIND.x) + (r() - 0.5) * 0.5;
+      m.renderOrder = 6;
+      // along＝順風方向上的位置（會一直增加），side＝橫向位置，y＝高度
+      puffs.push({ m, along: (n / 4) * PUFF_SPAN + r() * 60, side: (r() - 0.5) * 260, y: 62 + r() * 18, speed: 1.1 + r() * 0.5 });
+      scene.add(m);
+    }
+  }
+  function stepPuffs(dt) {
+    const fade = Math.min(1, Math.max(0, (cloudShadow.uCSAmt.value - 0.2) / 0.5));
+    let any = false;
+    for (const p of puffs) {
+      if (!reduced) p.along += p.speed * dt;
+      const a = (((p.along % PUFF_SPAN) + PUFF_SPAN) % PUFF_SPAN) - PUFF_SPAN / 2;
+      p.m.position.set(WIND.x * a + SIDE.x * p.side, p.y, WIND.z * a + SIDE.z * p.side);
+      // 飄進飄出的兩端慢慢出現／消失；鏡頭要高出雲 25 公尺以上才看得到
+      const edge = Math.min(1, (PUFF_SPAN / 2 - Math.abs(a)) / 60), above = Math.min(1, Math.max(0, (camera.position.y - p.y - 25) / 40));
+      p.m.material.opacity = edge * above * fade * 0.85;
+      p.m.visible = p.m.material.opacity > 0.01;
+      any ||= p.m.visible;
+    }
+    return any;
+  }
+
+  /* ---------- 校園的鳥（map-birds.js）：3 群停在屋頂、樹上，不定時飛到別的地方 ---------- */
+  const birds = createBirds({ scene, C, trees: shown, forest, reduced });
 
   let labelsDirty = true, wakeT = 0;
   const wake = () => { wakeT = performance.now() + 600; }; // 有動靜：接下來 0.6 秒全速畫
@@ -667,6 +742,7 @@ void main() {
     u.uTop.value.copy(s.top); u.uHorizon.value.copy(s.hor); u.uCover.value = s.cover; u.uGray.value = s.gray;
     scene.fog.color.copy(s.hor);
     sun.intensity = s.sun; hemi.intensity = s.hemi; hemi.color.copy(s.hemiSky);
+    cloudShadow.uCSAmt.value = Math.min(1, Math.max(0, (s.sun - 0.5) / 1.5));   // 晴天 1、多雲約 0.3、陰天以後 0
     ridges.forEach((m) => m.material.color.copy(s.ridge));
     wake();
     wxFog = s.fog; setFog();
@@ -785,6 +861,8 @@ void main() { gl_FragColor = vec4(0.88, 0.92, 0.96, uAlpha * vA); }`,
     timeU.value = reduced ? 0 : t; // 雲：偏好減少動態的使用者，讓它靜止
     stepWx(dt);
     stepStorm(dt);
+    stepPuffs(dt);
+    birds.step(dt, cam.d);
     if (rain.visible) {
       // 雨的箱子放在鏡頭前方（拉遠時也只在鏡頭附近下，像雨打在鏡頭前）
       camera.getWorldDirection(camDir);
@@ -897,7 +975,7 @@ void main() { gl_FragColor = vec4(0.88, 0.92, 0.96, uAlpha * vA); }`,
     },
     get yaw() { return cam.yaw; },
     get perf() { return { ratio, simple, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; }, // 測試用
-    _t: { scene, camera, cam, renderer, forest, applyCam }, // 測試用
+    _t: { scene, camera, cam, renderer, forest, applyCam, cloudShadow, puffs, birds }, // 測試用
     get tilted() { return cam.tilt !== null; },
     get view() { return { tx: cam.tx, tz: cam.tz, d: cam.d, yaw: cam.yaw, tilt: cam.tilt, pitch: pitchNow, cam: camera.position.toArray() }; }, // 測試用
     centerOnMe() { cam.tilt = null; cam.follow = true; focus(me.x, me.z, Math.min(cam.d, 140), false); },
