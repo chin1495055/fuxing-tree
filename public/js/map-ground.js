@@ -90,10 +90,8 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       }
     });
     outside(g, IN);
-    // 草地：底色＋大片深淺＋細碎草點
+    // 草地：2026-12-12 使用者要求先用單純的綠色區塊表示（原本的深淺斑塊與草點先拿掉）
     fill(campus, "#a9c978");
-    spray(campus, 420, ["#b9d487", "#9abf6c", "#c2d58b", "#93b868"], 3, 9, 0.16);
-    spray(campus, 2600, ["#bcd68a", "#98bd6a"], 0.5, 1.8, 0.2);
     clip(campus, () => {
       // 陡坡、擋土牆：越陡越像石頭色
       const st = 1.5;
@@ -112,7 +110,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
         line(p, "#f4f1e8", 0.18, true);
       }
       if (a.kind === "pitch") { line(p, "#e6c069", 1, true); fill(p, "#cf8375"); }
-      if (a.kind === "park") { fill(p, "#b3d080"); spray(p, 500, ["#c5dc93", "#a0c372"], 0.6, 2.2, 0.25); }
+      if (a.kind === "park") fill(p, "#a9c978");
     });
     { // 水塔：一圈圈的石板和往中庭的步道（照片「水塔」）
       const [x, z] = WATER_TOWER; line([[x + 5, z + 4], [44, -84.5], [47.5, -77.5]], "#b9b4a8", 2.6); arc(x, z, 7.2, "#b9b4a8");

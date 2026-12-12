@@ -151,6 +151,9 @@ const FIX_TTL = 3 * 60e3;
 const nearByFix = (t) => lastFix && Date.now() - lastFix.t < FIX_TTL && canUnlock(Math.hypot(t.x - lastFix.x, t.z - lastFix.z), lastFix.acc);
 let stage = "production"; // local（本機預覽）／test（測試站）／production（正式站）；開發者工具只在非正式站顯示
 const unlockedSpecies = () => new Set(Object.keys(unlocks).map((id) => treeById[id]?.sp).filter(Boolean));
+// 測試用「全開」（2026-12-12）：只改這支手機的畫面，圖鑑全部看得到、造型全部能穿；不改伺服器上的解鎖紀錄、不加經驗值。正式站不會生效。
+const devAll = () => stage !== "production" && !!store.get("dev.all");
+const dexSpecies = () => (devAll() ? new Set(SPECIES) : unlockedSpecies());
 
 /* ================= 小工具 ================= */
 let toastTimer = 0;
@@ -913,7 +916,7 @@ async function renderAvatar() {
   // 還沒拿到的造型：顯示鎖頭，點了只鼓勵多玩、不說條件（已經穿在身上的舊造型不會被強制換掉）
   const lockAttr = (key, v) => {
     const r = rewardFor(key, v);
-    return rewardOpen(r, L.lv) ? "" : `data-locked="1" aria-label="${esc(rewardName(r))}（還沒解鎖）"`;
+    return devAll() || rewardOpen(r, L.lv) ? "" : `data-locked="1" aria-label="${esc(rewardName(r))}（還沒解鎖）"`;
   };
   // 剛解鎖、還沒在角色頁看過的造型：標 NEW（這次進來都看得到，下次進來就不標了）
   const fresh = newRewards();
@@ -984,7 +987,7 @@ ${L.next ? "" : `    <p class="muted tiny">已經是最高等級</p>`}
 let dexFilter = "all";
 function renderDex() {
   const el = $("#tab-dex");
-  const got = unlockedSpecies();
+  const got = dexSpecies();
   const list = SPECIES.filter((sp) => dexFilter === "all" || (dexFilter === "got" ? got.has(sp) : !got.has(sp)));
   // 每個樹種認識了幾棵（名字下面顯示「(認識幾棵/全校幾棵)」）
   const spGot = {};
@@ -1010,7 +1013,7 @@ function renderDex() {
   };
 }
 function showSpecies(sp) {
-  const on = unlockedSpecies().has(sp);
+  const on = dexSpecies().has(sp);
   const me = world.me;
   const mine = trees.filter((t) => t.sp === sp).map((t) => ({ t, d: Math.hypot(t.x - me.x, t.z - me.z) })).sort((a, b) => a.d - b.d);
   const nearest = mine[0].t;
@@ -1108,6 +1111,9 @@ function renderMe() {
         <select id="sim-acc" class="btn">${[4, 12, 30].map((a) => `<option value="${a}" ${(sim?.acc ?? 4) === a ? "selected" : ""}>${a} 公尺${a > MAX_ACC ? "（太不準）" : ""}</option>`).join("")}</select></label>
       <details id="qr-dev"><summary class="linkbtn">QR 樹牌測試連結</summary>
         <ul class="list" id="qr-links"><li class="tiny muted">讀取中…</li></ul></details>
+      <label class="field dev-all"><span>圖鑑與角色全開</span>
+        <span class="seg"><button class="${devAll() ? "" : "on"}" data-devall="0" type="button">關</button><button class="${devAll() ? "on" : ""}" data-devall="1" type="button">開</button></span></label>
+      <p class="tiny muted">測試用：只改這支手機的畫面，圖鑑 ${SPECIES.length} 種全部看得到、角色造型全部能穿；伺服器上的解鎖紀錄和等級不變，關掉就恢復。</p>
       <button class="btn danger" data-act="reset" type="button">清除所有資料，重新開始</button></div>`}
   </div>`;
   const qrDev = $("#qr-dev");
@@ -1124,6 +1130,13 @@ function renderMe() {
   el.onclick = async (e) => {
     const qb = e.target.closest("[data-q]");
     if (qb) { store.set("quality", +qb.dataset.q); store.set("loading", 0); location.reload(); return; }
+    const da = e.target.closest("[data-devall]");
+    if (da) {
+      store.set("dev.all", da.dataset.devall === "1");
+      el.querySelectorAll("[data-devall]").forEach((x) => x.classList.toggle("on", x === da));
+      toast(devAll() ? "圖鑑與角色已全開（只有這支手機看得到）" : "已關閉全開，回到真的解鎖進度");
+      return;
+    }
     const sb = e.target.closest("[data-snd]");
     if (sb) {
       setMuted(sb.dataset.snd === "off");
