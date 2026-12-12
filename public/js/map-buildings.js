@@ -342,11 +342,11 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
   /* ================= 樓梯：階面、止滑黃線、兩側矮牆、扶手 ================= */
   T.stairs.forEach((s) => {
     const f0 = frame(s.b, s.a), hw = s.w / 2; // f0.n 指向側邊；用沿坡座標 t（0＝低、L＝高）
-    const P = (t, y, w) => [s.a[0] + s.ux * t - s.uz * w, y, s.a[1] + s.uz * t + s.ux * w], rise = s.hb - s.ha, n = s.n || Math.max(2, Math.round(rise / 0.16)), run = (s.L - (s.land ? s.land.len : 0)) / n, dn = [-s.ux, 0, -s.uz], lo = s.ha - 1;
+    const P = (t, y, w) => [s.a[0] + s.ux * t - s.uz * w, y, s.a[1] + s.uz * t + s.ux * w], rise = s.hb - s.ha, n = s.n || Math.max(2, Math.round(rise / 0.16)), run = (s.L - (s.land ? s.land.len : 0)) / n, dn = [-s.ux, 0, -s.uz], lo = s.ha - 1, RC = s.brick ? [0x9b4c3b, 0xb7634b, 0xa65a45] : s.blue ? [0x3f7fb0, 0x58a3c9, 0xcfc6b4] : [0xb9b2a4, 0xe0dacd, 0xcfc6b4]; // brick＝磚紅色（司令台旁長樓梯）
     for (let k = 0; k < n; k++) {
       const sk = s.land && k >= s.land.k ? s.land.len : 0, t0 = run * k + sk, t1 = run * (k + 1) + (s.land && k + 1 >= s.land.k ? s.land.len : 0), y0 = s.ha + (rise * k) / n, y1 = s.ha + (rise * (k + 1)) / n, e = k === n - 1 ? 0.6 : 0;
-      W.quad(P(t0, y0 - (k ? 0 : 0.5), -hw), P(t0, y0 - (k ? 0 : 0.5), hw), P(t0, y1, hw), P(t0, y1, -hw), dn, 0xb9b2a4, [0.72, 0.72, 0.95, 0.95]);
-      W.quad(P(t0, y1, -hw), P(t0, y1, hw), P(t1 + e, y1, hw), P(t1 + e, y1, -hw), UP, 0xe0dacd, [1, 1, 0.82, 0.82]);
+      W.quad(P(t0, y0 - (k ? 0 : 0.5), -hw), P(t0, y0 - (k ? 0 : 0.5), hw), P(t0, y1, hw), P(t0, y1, -hw), dn, RC[0], [0.72, 0.72, 0.95, 0.95]);
+      W.quad(P(t0, y1, -hw), P(t0, y1, hw), P(t1 + e, y1, hw), P(t1 + e, y1, -hw), UP, RC[1], [1, 1, 0.82, 0.82]);
       W.quad(P(t0, y1 + 0.006, -hw), P(t0, y1 + 0.006, hw), P(t0 + 0.07, y1 + 0.006, hw), P(t0 + 0.07, y1 + 0.006, -hw), UP, 0xe3bd5e);
       if (s.rainbow) { // 照片「校門口」：偏左的藍色尖塔，中間夾綠、黃、紅；每塊磚上有白色小圖案
         const v = k / (n - 1), l = -4.1 + 3 * v, r = 0.5 - 1.1 * v, NV = 0x2f4a9c, row = k < 2 ? [NV, NV, NV, NV, 0, NV] : k < 4 ? [NV, NV, NV, 0, NV] : k === 4 ? [NV, 0, 0xf2c83a, NV, 0, NV] : k < 11 ? [NV, 0x58b04e, 0xf2c83a, 0xd9413c, NV] : [NV, NV], w = (r - l) / row.length;
@@ -357,7 +357,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
     if (!s.rainbow) W.quad(P(-1.5, s.ha + 0.05, -hw - 0.5), P(-1.5, s.ha + 0.05, hw + 0.5), P(0.1, s.ha + 0.05, hw + 0.5), P(0.1, s.ha + 0.05, -hw - 0.5), UP, 0xdcd5c7, [1, 1, 0.85, 0.85]);
     if (!s.rainbow) for (const [a, b, n2] of [[[-1.5, -hw - 0.5], [-1.5, hw + 0.5], dn]]) W.quad(P(a[0], s.ha - 0.8, a[1]), P(b[0], s.ha - 0.8, b[1]), P(b[0], s.ha + 0.05, b[1]), P(a[0], s.ha + 0.05, a[1]), n2, 0xc9c1b2);
     const wall = (w, th, up, col) => { for (const sd of [-1, 1]) W.quad(P(-0.2, lo, w + sd * th), P(s.L + 0.4, lo, w + sd * th), P(s.L + 0.4, s.hb + up, w + sd * th), P(-0.2, s.ha + up, w + sd * th), [-s.uz * sd, 0, s.ux * sd], col, [0.75, 0.75, 1, 1]); W.quad(P(-0.2, s.ha + up, w - th), P(-0.2, s.ha + up, w + th), P(s.L + 0.4, s.hb + up, w + th), P(s.L + 0.4, s.hb + up, w - th), UP, 0xefe9dc); W.quad(P(-0.2, lo, w - th), P(-0.2, lo, w + th), P(-0.2, s.ha + up, w + th), P(-0.2, s.ha + up, w - th), dn, col); };
-    wall(-hw - 0.2, 0.2, 0.35, 0xcfc6b4); wall(hw + 0.2, 0.2, 0.35, 0xcfc6b4);
+    wall(-hw - 0.2, 0.2, 0.35, RC[2]); wall(hw + 0.2, 0.2, 0.35, RC[2]);
     const rail = (w) => { const r = (a, b, c = 0.035) => { const v = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), L = v.length(); W.geo(new THREE.CylinderGeometry(c, c, L, 5, 1, true), 0xd7dbdc, new THREE.Matrix4().compose(new THREE.Vector3(...a).addScaledVector(v, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().normalize()), new THREE.Vector3(1, 1, 1))); }; const y = (t) => s.ha + (rise * t) / s.L; r(P(0, y(0) + 1.1, w), P(s.L, y(s.L) + 1.1, w)); r(P(0, y(0) + 0.8, w), P(s.L, y(s.L) + 0.8, w)); const m = Math.max(2, Math.round(s.L / 1.8)); for (let i = 0; i <= m; i++) { const t = (s.L * i) / m; r(P(t, y(t), w), P(t, y(t) + 1.1, w)); } };
     if (s.w > 5) { if (!s.rainbow) rail(0); rail(-hw + 0.3); rail(hw - 0.3); } else rail(hw - 0.15);
   });
@@ -391,7 +391,7 @@ export function makeProps({ scene, C, T, mats, shadow }) {
   const table = (x, z, ry) => { const y = hAt(x, z), c = Math.cos(ry), s = Math.sin(ry); box(x, y + 0.68, z, 1.9, 0.09, 0.85, ry, 0xa8754f); for (const d of [-0.75, 0.75]) box(x + s * d, y + 0.38, z + c * d, 1.9, 0.08, 0.3, ry, 0x9a6a47); for (const e of [-0.6, 0.6]) box(x + c * e, y, z - s * e, 0.1, 0.68, 1.5, ry, 0x7e5539); };
   table(4, -73.6, -0.46); table(12, -69.6, -0.46); table(20, -65.8, -0.46);
   // 白色拱形雕塑：三條交會的弧線（照片 6、24）
-  { const x = -21.6, z = -31, y = hAt(x, z); for (const [ry, r, t] of [[0.52, 2.7, 0.26], [1.25, 2.3, 0.22], [-0.2, 2.4, 0.22]]) W.geo(new THREE.TorusGeometry(r, t, 9, 26, Math.PI), 0xfdfaf2, M4(x, y, z, 0, ry, 0, 1, 0.95, 1)); W.geo(new THREE.CylinderGeometry(3.3, 3.5, 0.25, 30), 0xddd6c8, M4(x, y + 0.08, z)); }
+  { const x = -21.6, z = -31, y = hAt(x, z), k = 0.67; for (const [ry, r, t] of [[0.52, 2.7, 0.26], [1.25, 2.3, 0.22], [-0.2, 2.4, 0.22]]) W.geo(new THREE.TorusGeometry(r * k, t * k, 9, 26, Math.PI), 0xfdfaf2, M4(x, y, z, 0, ry, 0, 1, 0.95, 1)); W.geo(new THREE.CylinderGeometry(3.3 * k, 3.5 * k, 0.25, 30), 0xddd6c8, M4(x, y + 0.08, z)); } // 12/12 使用者：縮小約 1/3
   // 校門：白色彎曲門柱、金色弧線、綠色伸縮門（照片 25）
   { const u = [0.4, -0.916], c = [-38.4, -47.6], y = hAt(-36, -46), ry = -Math.atan2(u[1], u[0]); for (const s of [-1, 1]) { const x = c[0] + u[0] * s * 5.6, z = c[1] + u[1] * s * 5.6; W.geo(new THREE.TorusGeometry(2.3, 0.4, 10, 18, Math.PI * 0.72), 0xfdfaf2, M4(x, y + 0.2, z, 0, ry + (s > 0 ? Math.PI : 0), 0)); W.geo(new THREE.CylinderGeometry(0.45, 0.6, 2.4, 12), 0xfdfaf2, M4(x - u[0] * s * 2.2, y + 1.1, z - u[1] * s * 2.2)); W.geo(new THREE.TorusGeometry(1.7, 0.07, 6, 18, Math.PI * 0.8), 0xe0ad3e, M4(x, y + 1.2, z, 0, ry + (s > 0 ? Math.PI : 0), 0.2)); } for (let k = 0; k < 12; k++) { const s = -3 + k * 0.55; box(c[0] + u[0] * s, y, c[1] + u[1] * s, 0.07, 1.4, 0.35, ry, 0x53a27a); } box(c[0], y + 0.7, c[1], 6.4, 0.08, 0.12, ry, 0x6cb890); }
   // 圖書館東側草坪的白色圍欄（照片 3）
@@ -420,7 +420,7 @@ export function makeProps({ scene, C, T, mats, shadow }) {
       for (let i = 0; i < 9; i++) dot(a0 + 0.35 - i * 0.17, 2.2 + Math.sin(i * 1.1) * 0.35 + i * 0.12, 0.13, 0.045, i % 2 ? 0.7 : -0.5);
     }
   }
-  { // 鐵樹（復興坡裝置藝術，12/12 照片）：兩片鏡面不鏽鋼葉片左右對稱，鏤空圓洞裡嵌紅、藍色片；
+  { // 鐵樹（復興坡裝置藝術，12/12 照片）：四片鏡面不鏽鋼葉片排成十字，鏤空圓洞裡嵌紅、藍色片；
     // 站在路邊的小鋪面上，靠操場那一側有欄杆可以往下看籃球場；路的上下兩邊是波浪形水泥座椅（藍磁磚）
     const [x, z] = SCULPTURE, y = hAt(x, z), u = [-0.555, 0.832], v = [0.832, 0.555], ry = -Math.atan2(u[1], u[0]), leaf = new THREE.Shape();
     leaf.moveTo(0.05, 0); leaf.bezierCurveTo(0.6, 0.15, 1.55, 0.8, 1.5, 1.8); leaf.bezierCurveTo(1.45, 2.7, 0.9, 3, 0.95, 3.7); leaf.bezierCurveTo(1, 4.3, 0.6, 4.8, 0.05, 5); leaf.lineTo(0.05, 0);
@@ -428,7 +428,7 @@ export function makeProps({ scene, C, T, mats, shadow }) {
     eyes.forEach(([cx, cy, rx, r2, a]) => { const h = new THREE.Path(); h.absellipse(cx, cy, rx, r2, 0, Math.PI * 2, true, a); leaf.holes.push(h); });
     const g = new THREE.ExtrudeGeometry(leaf, { depth: 0.07, bevelEnabled: false, curveSegments: 8 }).translate(0, 0, -0.035);
     const face = ry; // 葉片沿著路排開，葉面朝操場和對面的校舍
-    for (const [k, turn] of [[0, 0.18], [1, Math.PI - 0.18]]) { // 兩片葉子左右對稱、各往前張一點
+    for (const [k, turn] of [[0, 0], [1, Math.PI / 2], [2, Math.PI], [3, Math.PI * 1.5]]) { // 12/12 使用者：四片葉子排成十字、交錯
       const r = face + turn;
       W.geo(g, 0xdde5ea, M4(x, y + 0.25, z, 0, r, 0), (a, b) => 0.68 + 0.5 * Math.abs(Math.sin(b * 1.9 + k * 1.3)) ** 2); // 鏡面：亮暗反光帶
       eyes.forEach(([cx, cy, rx, r2, a], i) => { if (i === 4) return; const d = new THREE.CylinderGeometry(1, 1, 1, 14).scale(rx * 0.82, 0.03, r2 * 0.82).rotateX(Math.PI / 2).rotateZ(a).translate(cx, cy, 0); W.geo(d, (i + k) % 2 ? 0x3f6fc2 : 0xd8443b, M4(x, y + 0.25, z, 0, r, 0)); });

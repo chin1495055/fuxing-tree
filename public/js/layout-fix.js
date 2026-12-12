@@ -11,6 +11,10 @@ export function applyLayoutFixes(C) {
   const admin = C.buildings.find((b) => b.name === "行政大樓");
   if (admin) admin.poly = admin.poly.map(([x, z]) => [x + ADMIN_SHIFT[0], z + ADMIN_SHIFT[1]]);
 
+  // 12/12 使用者：圖書館和復興大樓之間有桌椅的走道加寬一點：圖書館背面往前收 1 m
+  const lib = C.buildings.find((b) => b.name === "圖書館");
+  if (lib) lib.poly = lib.poly.map(([x, z]) => (Math.abs(x + 8.4) < 0.1 && Math.abs(z + 77.5) < 0.1) || (Math.abs(x - 24.1) < 0.1 && Math.abs(z + 60.7) < 0.1) ? [+(x - 0.459).toFixed(2), +(z + 0.888).toFixed(2)] : [x, z]);
+
   // 司令台當成一棟小建築（導航會繞過去、地圖上有名字）；細節在 map-buildings.js
   const { c, u, len, depth } = STAGE, n = [-u[1], u[0]];
   const P = (a, b) => [+(c[0] + u[0] * a + n[0] * b).toFixed(2), +(c[1] + u[1] * a + n[1] * b).toFixed(2)];

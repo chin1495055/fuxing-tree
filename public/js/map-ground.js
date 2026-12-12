@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { GATE_PAD, STONE_PAD, WATER_TOWER } from "./terrain.js";
+import { GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_END } from "./terrain.js";
 
 const PZ = [[44.5, -43.5], [49, -40], [40, -24], [27, -15.5], [21, -13.6], [4, -13.2], [9, -31], [12, -40], [13.1, -39.6], [24.1, -60.7], [30.6, -59.4], [40.2, -54.9], [47, -50]]; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -119,10 +119,17 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     paintCourts({ g, fill, line, arc, clip });
     // 校門口：柏油地面；上面是方石板廣場，縫裡長草（照片「圖書館正面」）
     fill(GATE_PAD, "#98989a"); spray(GATE_PAD, 260, ["#a5a5a6", "#8c8c8f"], 0.5, 2.4, 0.2); line(GATE_PAD, "#ddd7c9", 0.4, true);
-    { // 勤學樓前的平面柏油停車格（12/12 照片）：沿勤學樓那一側畫白線
-      const a = [-31.4, -31.8], u = [-0.848, -0.53], n = [0.53, -0.848], P = (s, d) => [a[0] + u[0] * s + n[0] * d, a[1] + u[1] * s + n[1] * d];
-      for (let s = 3; s <= 10.6; s += 2.5) line([P(s, 0.4), P(s, 4.8)], "#f1eee6", 0.12);
-      line([P(3, 4.8), P(3.6, 4.8)], "#f1eee6", 0.12); line([P(10.5, 4.8), P(9.9, 4.8)], "#f1eee6", 0.12);
+    { // 停車格（12/12 使用者截圖紅框）：勤學樓西南側，那排黃椰子和圍牆之間的柏油地，4 格、車頭朝圍牆
+      const a = [-60.3, -33.2], u = [-0.622, 0.783], n = [0.783, 0.622], P = (s, d) => [a[0] + u[0] * s + n[0] * d, a[1] + u[1] * s + n[1] * d];
+      fill([P(0.6, 0.3), P(14.6, 0.3), P(14.6, 5.2), P(0.6, 5.2)], "#98989a");
+      for (let s = 2.4; s <= 12.5; s += 2.5) line([P(s, 0.5), P(s, 4.9)], "#f1eee6", 0.12);
+      line([P(2.4, 4.9), P(12.4, 4.9)], "#f1eee6", 0.12);
+    }
+    { // 敬業樓和男生宿舍之間的通道（12/12 照片）：靠男生宿舍石板步道、旁邊柏油路、靠敬業樓一條草地
+      const q = (s0, s1, d0, d1) => [laneAt(s0, d0), laneAt(s1, d0), laneAt(s1, d1), laneAt(s0, d1)], walk = q(-2, LANE_END, 0, 5.2);
+      fill(walk, "#c9c4b8"); tiles(walk, [0.5, -0.866], 1.2, 1.2, 0.05, true, (r) => ["#c9c4b8", "#bdb8ac", "#d3cec2", "#b4afa3"][Math.floor(r * 4)]);
+      fill(q(-2, LANE_END - 1, 5.2, 9), "#a3a3a3"); line([laneAt(-2, 5.2), laneAt(LANE_END, 5.2)], "#ddd7c9", 0.25);
+      fill(q(LANE_END + 2.3, LANE_END + 9, -0.5, 11), "#b5afa4"); // 樓梯上面棚子底下的水泥地
     }
     fill(STONE_PAD, "#93a573"); tiles(STONE_PAD, [0.889, 0.459], 1.3, 1.3, 0.06, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad", "#dad6cb", "#c5c1b4"][Math.floor(r * 5)]); line(STONE_PAD, "#e6e0d3", 0.45, true);
     fill(BRICK, "#a97f6d"); tiles(BRICK, [0.898, 0.44], 0.8, 0.4, 0.03, true, (r) => ["#c9907c", "#bd8472", "#d39f8b", "#b9a497", "#c48b78"][Math.floor(r * 5)]);
@@ -135,6 +142,8 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       EMBLEM.forEach(([c, ...ps]) => ps.forEach((p) => { const q = p.map((v) => at(v, 4.5)); fill(q, c); line(q, c, 0.06, true); }));
     });
     line(PZ, "#cfc9bc", 0.4, true);
+    // 12/12 使用者：圖書館東側白色圍欄圍起來的地方鋪草地
+    fill([[18.9, -48], [20.8, -46.6], [23.6, -47.6], [26, -52.6], [26.2, -56.6], [24.6, -59], [23.4, -59.5], [17.4, -48.4]], "#a9c978");
     // 柔和暗部：建築牆腳一圈、樹底下一圈（等於把環境光遮蔽畫死在貼圖上，手機不用即時算）
     const ao = quality < 2 ? [7, 5.4, 4, 2.8, 1.7, 0.8] : [6, 3.6, 1.8], aa = quality < 2 ? 0.075 : 0.12;
     const hall = [[-26.75, -18.5], [-26.75, 18.5], [26.75, 18.5], [26.75, -18.5]].map(([L, s]) => [50.9 + 0.514 * L + 0.858 * s, -13.65 - 0.858 * L + 0.514 * s]);

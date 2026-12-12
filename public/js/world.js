@@ -101,6 +101,12 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
       const a = (o.x - s.a[0]) * s.ux + (o.z - s.a[1]) * s.uz, w = -(o.x - s.a[0]) * s.uz + (o.z - s.a[1]) * s.ux, lim = s.w / 2 + 1.5;
       if (a > -2 && a < s.L + 1.5 && Math.abs(w) < lim) { const m = (w < 0 ? -lim : lim) - w; o.x -= s.uz * m; o.z += s.ux * m; }
     });
+    // 12/12 使用者：落在校內道路上的樹移到路邊；圍牆外的樹（南側一排山櫻花等）拉回圍牆內
+    const near = (pts, close) => { let best = null; for (let i = 0; i < pts.length - (close ? 0 : 1); i++) { const p = pts[i], q = pts[(i + 1) % pts.length], dx = q[0] - p[0], dz = q[1] - p[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((o.x - p[0]) * dx + (o.z - p[1]) * dz) / L2)), cx = p[0] + dx * t, cz = p[1] + dz * t, d = Math.hypot(o.x - cx, o.z - cz); if (!best || d < best.d) best = { d, cx, cz }; } return best; };
+    (C.roads || []).forEach(([, l]) => { const r = near(l, false), lim = 3.3; if (r && r.d < lim) { const k = r.d > 0.01 ? lim / r.d : 0; o.x = r.cx + (o.x - r.cx) * k; o.z = r.cz + (o.z - r.cz) * k; } });
+    let inside = false; const B = C.boundary; for (let i = 0, j = B.length - 1; i < B.length; j = i++) if ((B[i][1] > o.z) !== (B[j][1] > o.z) && o.x < ((B[j][0] - B[i][0]) * (o.z - B[i][1])) / (B[j][1] - B[i][1]) + B[i][0]) inside = !inside;
+    const e = near(B, true);
+    if ((!inside || e.d < 1.6) && e.d > 0.01) { const s = (inside ? 1 : -1) / e.d; o.x = e.cx + (o.x - e.cx) * s * 1.6; o.z = e.cz + (o.z - e.cz) * s * 1.6; } // 往校內那一側離牆 1.6 m
     return o;
   });
   const roofInfo = makeBuildings({ scene, C, T, mats, shadow });
