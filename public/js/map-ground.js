@@ -121,6 +121,11 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     paintCourts({ g, fill, line, arc, clip });
     // 校門口：柏油地面；上面是方石板廣場，縫裡長草（照片「圖書館正面」）
     fill(GATE_PAD, "#98989a"); spray(GATE_PAD, 260, ["#a5a5a6", "#8c8c8f"], 0.5, 2.4, 0.2); line(GATE_PAD, "#ddd7c9", 0.4, true);
+    { // 勤學樓前的平面柏油停車格（12/12 照片）：沿勤學樓那一側畫白線
+      const a = [-31.4, -31.8], u = [-0.848, -0.53], n = [0.53, -0.848], P = (s, d) => [a[0] + u[0] * s + n[0] * d, a[1] + u[1] * s + n[1] * d];
+      for (let s = 3; s <= 10.6; s += 2.5) line([P(s, 0.4), P(s, 4.8)], "#f1eee6", 0.12);
+      line([P(3, 4.8), P(3.6, 4.8)], "#f1eee6", 0.12); line([P(10.5, 4.8), P(9.9, 4.8)], "#f1eee6", 0.12);
+    }
     fill(STONE_PAD, "#93a573"); tiles(STONE_PAD, [0.889, 0.459], 1.3, 1.3, 0.06, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad", "#dad6cb", "#c5c1b4"][Math.floor(r * 5)]); line(STONE_PAD, "#e6e0d3", 0.45, true);
     fill(BRICK, "#a97f6d"); tiles(BRICK, [0.898, 0.44], 0.8, 0.4, 0.03, true, (r) => ["#c9907c", "#bd8472", "#d39f8b", "#b9a497", "#c48b78"][Math.floor(r * 5)]);
     // 中正堂門口廣場：深灰石片＋淺色圓環＋三角校徽（照片「中正堂正面」）
