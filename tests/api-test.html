@@ -105,7 +105,9 @@ async function main() {
   check("鞋子欄位：可以存雨靴，其他新造型名稱也收", r.ok && r.player.avatar.shoes === "boots" && r.player.avatar.acc === "leafbrella", JSON.stringify(r.player?.avatar));
   r = await req("PATCH", "/me", { avatar: { back: "bag", acc: "lens", shoulder: "bird" } }, A);
   check("配件三個位置可以同時戴（背上、手上、肩膀）", r.ok && r.player.avatar.back === "bag" && r.player.avatar.acc === "lens" && r.player.avatar.shoulder === "bird", JSON.stringify(r.player?.avatar));
-  r = await req("PATCH", "/me", { avatar: { shoes: "none", acc: "none", back: "none", shoulder: "none", hat: "cap" } }, A);
+  r = await req("PATCH", "/me", { avatar: { face: "wink", print: "sakura", skin: "#f5c842" } }, A);
+  check("積木公仔新欄位：表情、衣服圖案、經典黃膚色", r.ok && r.player.avatar.face === "wink" && r.player.avatar.print === "sakura" && r.player.avatar.skin === "#f5c842", JSON.stringify(r.player?.avatar));
+  r = await req("PATCH", "/me", { avatar: { shoes: "none", acc: "none", back: "none", shoulder: "none", hat: "cap", face: "smile", print: "none", skin: "#f1c9a0" } }, A);
   r = await req("PATCH", "/me", { avatar: { evil: "<script>" } }, A);
   check("不正確的造型資料被擋", r.status === 400);
 

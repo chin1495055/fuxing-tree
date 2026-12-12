@@ -5,7 +5,8 @@
 /* ---------- 造型清單 ---------- */
 export const SHIRTS = ["#2f7a4f", "#3a86ff", "#e4572e", "#f2c94c", "#7cc8f0", "#9b5de5", "#f15bb5", "#ffffff"];
 export const PANTS = ["#3b4a6b", "#2b2b2b", "#8d6e63", "#5c7a3a", "#6c757d"];
-export const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a"];
+// 最後一個 #f5c842 是積木公仔的「經典黃」膚色（2026-12-12 加，當獎勵；其他膚色永遠不鎖）
+export const SKINS = ["#f6d7b8", "#f1c9a0", "#d9a77a", "#a8714a", "#f5c842"];
 export const HATS = [["none", "不戴"], ["cap", "棒球帽"], ["leaf", "葉子"], ["straw", "草帽"], ["rainhat", "黃色雨帽"], ["kapok", "木棉花"], ["grad", "畢業帽"], ["crown", "古樹葉冠"], ["cloud", "小雨雲"]];
 // 2026-12-09 加 4 雙：帆布鞋（一開始就能穿）、運動鞋（Lv.6）、樹根靴（榕樹主角樹）、回收再生鞋（減碳 10 天）
 export const SHOES = [["none", "一般鞋"], ["canvas", "紅色帆布鞋"], ["sneaker", "運動鞋"], ["boots", "雨靴"], ["roots", "樹根靴"], ["recycle", "回收再生鞋"]];
@@ -16,12 +17,17 @@ export const BACKS = [["none", "不揹"], ["bag", "背包"], ["tote", "環保購
 export const HANDS = [["none", "空手"], ["lens", "放大鏡"], ["can", "澆水壺"], ["sprout", "小樹苗"], ["leafbrella", "葉子傘"], ["cup", "環保杯"]];
 export const SHOULDERS = [["none", "沒有"], ["bird", "綠繡眼"], ["globe", "小地球"]];
 export const ACC_KEYS = ["back", "acc", "shoulder"];
-export const COLOR_NAMES = { "#7cc8f0": "天空藍上衣", "#9b5de5": "紫色上衣", "#f15bb5": "粉紅上衣", "#ffffff": "白色上衣", "#5c7a3a": "橄欖綠褲子" };
+// 2026-12-12 積木公仔新增：表情、衣服圖案（畫在胸口）
+export const FACES = [["smile", "微笑"], ["grin", "開心大笑"], ["wink", "眨眼"], ["happy", "瞇眼笑"]];
+export const PRINTS = [["none", "素面"], ["leaf", "葉子"], ["tree", "大樹"], ["sakura", "山櫻花"], ["kapok", "木棉花"], ["drop", "水滴"]];
+export const COLOR_NAMES = { "#7cc8f0": "天空藍上衣", "#9b5de5": "紫色上衣", "#f15bb5": "粉紅上衣", "#ffffff": "白色上衣", "#5c7a3a": "橄欖綠褲子", "#f5c842": "經典黃膚色" };
 
 /* 每個部位：名稱、清單、是不是顏色（管理頁畫表格、之後做編輯都用這個） */
 export const SLOTS = {
   hair: { name: "髮型", list: HAIRS },
   hairColor: { name: "髮色", list: HAIR_COLORS, color: true },
+  face: { name: "表情", list: FACES },
+  print: { name: "衣服圖案", list: PRINTS },
   hat: { name: "帽子", list: HATS },
   shirt: { name: "上衣", list: SHIRTS, color: true },
   pants: { name: "褲子", list: PANTS, color: true },
@@ -70,7 +76,7 @@ export function levelOf(xp) {
      water  累積澆水幾天（不用連續）
      carbon 累積送出減碳任務幾天（不用連續；2026-12-08 加）
    不認得的類型一律當作「還沒解鎖」，舊版程式遇到新類型也不會誤送。
-   沒列在這裡的造型一開始就能用（髮型、髮色、膚色永遠不鎖，那是學生的樣子）。
+   沒列在這裡的造型一開始就能用（髮型、髮色、膚色永遠不鎖，那是學生的樣子；只有「經典黃」這個玩具膚色是獎勵）。
    只在前端鎖，伺服器不檢查（純外觀，作弊也不影響別人）。 */
 export const NEED_TYPES = {
   lv: { name: "角色等級", unit: (n) => `Lv.${n}` },
@@ -106,6 +112,17 @@ export const REWARDS = [
   { k: "back", v: "tote", need: ["carbon", 7] },
   { k: "shoes", v: "recycle", need: ["carbon", 10] },
   { k: "shoulder", v: "globe", need: ["carbon", 15] },
+  // 2026-12-12 積木公仔新增（使用者交給 Claude 設計）：每一種拿法都分到一點，前面幾級補得比較密
+  //   表情跟著等級走；圖案跟主題走：葉子＝入門、山櫻花／木棉花＝同一棵主角樹的第二份禮物、水滴＝澆水、大樹＝減碳
+  { k: "print", v: "leaf", need: ["lv", 2] },
+  { k: "face", v: "grin", need: ["lv", 3] },
+  { k: "face", v: "wink", need: ["lv", 5] },
+  { k: "face", v: "happy", need: ["lv", 8] },
+  { k: "skin", v: "#f5c842", need: ["lv", 9] },
+  { k: "print", v: "sakura", need: ["tree", "507806"] },   // 山櫻花
+  { k: "print", v: "kapok", need: ["tree", "508247"] },    // 木棉
+  { k: "print", v: "drop", need: ["water", 7] },
+  { k: "print", v: "tree", need: ["carbon", 5] },
 ];
 export const rewardKey = (r) => r.k + r.v;
 export const rewardFor = (k, v, list = REWARDS) => list.find((r) => r.k === k && r.v === v);

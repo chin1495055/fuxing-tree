@@ -28,7 +28,7 @@ import { SFX, isMuted, setMuted } from "./sfx.js";
 import { dailyFeatured } from "./daily.js";
 import { drawFortune, GRADES, FORTUNES } from "./fortune.js";
 import { ZONES } from "./zones.js";
-import { SHIRTS, PANTS, SKINS, HATS, SHOES, HAIRS, HAIR_COLORS, BACKS, HANDS, SHOULDERS, ACC_KEYS, xpFrom, xpFromWater, LEVELS, levelOf,
+import { SHIRTS, PANTS, SKINS, HATS, SHOES, HAIRS, HAIR_COLORS, BACKS, HANDS, SHOULDERS, ACC_KEYS, FACES, PRINTS, xpFrom, xpFromWater, LEVELS, levelOf,
   REWARDS, rewardFor, rewardName, rewardOpen as rewardOpenIn, openRewards as openRewardsIn } from "./rewards.js";
 import { isKind as isWxKind } from "./weather.js";
 import { CARBON_TASKS } from "./carbon.js";
@@ -875,7 +875,7 @@ const LOCKED_HINT = "還沒解鎖！多認識幾種樹、常常幫樹澆水、�
 /* 新造型提示：記住學生在角色頁看過哪些已解鎖的造型（fuxing.seenRw），沒看過的就是「新的」——
    底部「角色」按鈕亮紅點、角色頁的分頁和那件造型標 NEW。用比對的，所以不管怎麼解鎖
    （換手機重新登入、伺服器資料直接變了）都會標出來。第一次用：當下已經能用的全部當成看過，老玩家不會滿畫面 NEW。 */
-const AV_TAB_KEYS = { hair: ["hair", "hairColor"], hat: ["hat"], clothes: ["shirt", "pants", "skin"], shoes: ["shoes"], acc: ["back", "acc", "shoulder"] };
+const AV_TAB_KEYS = { hair: ["hair", "hairColor"], face: ["face"], hat: ["hat"], clothes: ["shirt", "print", "pants", "skin"], shoes: ["shoes"], acc: ["back", "acc", "shoulder"] };
 const rewardTab = (k) => Object.keys(AV_TAB_KEYS).find((t) => AV_TAB_KEYS[t].includes(k));
 function newRewards() {
   const open = openRewards(curLevel(), unlocks);
@@ -934,12 +934,13 @@ async function renderAvatar() {
   // 等級進度條：這一級到下一級之間走了多少
   const lvFrom = LEVELS[L.lv - 1][1], lvTo = L.next ? LEVELS[L.lv][1] : lvFrom;
   const lvPct = L.next ? Math.round(((L.xp - lvFrom) / (lvTo - lvFrom)) * 100) : 100;
-  // 5 個分頁：一次只顯示一類；選項多時整頁往下捲
+  // 6 個分頁：一次只顯示一類；選項多時整頁往下捲（12/12 積木公仔加「表情」分頁和衣服圖案）
   const group = (t, body) => `<div class="av-group"><h3>${t}</h3>${body}</div>`;
   const PANELS = {
     hair: ["頭髮", group("髮型", seg("hair", HAIRS)) + group("髮色", sw("hairColor", HAIR_COLORS))],
+    face: ["表情", seg("face", FACES)],
     hat: ["帽子", seg("hat", HATS)],
-    clothes: ["衣服", group("上衣", sw("shirt", SHIRTS)) + group("褲子", sw("pants", PANTS)) + group("膚色", sw("skin", SKINS))],
+    clothes: ["衣服", group("上衣", sw("shirt", SHIRTS)) + group("衣服圖案", seg("print", PRINTS)) + group("褲子", sw("pants", PANTS)) + group("膚色", sw("skin", SKINS))],
     shoes: ["鞋子", seg("shoes", SHOES)],
     acc: ["配件", `<p class="tiny muted av-note">背上、手上、肩膀可以同時各戴一個</p>` + group("背上", seg("back", BACKS)) + group("手上", seg("acc", HANDS)) + group("肩膀", seg("shoulder", SHOULDERS))],
   };

@@ -48,7 +48,7 @@ const waterLimit = (env) => {
 };
 /** 臺北日期 YYYY-MM-DD（澆水的「一天」、隊伍動態的日期都用這個） */
 export const taipeiDay = (ms = Date.now()) => new Date(ms + 8 * 3600e3).toISOString().slice(0, 10);
-const DEFAULT_AVATAR = { shirt: "#2f7a4f", pants: "#3b4a6b", hat: "none", skin: "#f1c9a0", hair: "short", hairColor: "#3a2a20", acc: "none", back: "none", shoulder: "none", shoes: "none" };
+const DEFAULT_AVATAR = { shirt: "#2f7a4f", pants: "#3b4a6b", hat: "none", skin: "#f1c9a0", hair: "short", hairColor: "#3a2a20", acc: "none", back: "none", shoulder: "none", shoes: "none", face: "smile", print: "none" };
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -116,7 +116,8 @@ export function cleanName(raw, opts) {
 }
 
 // 配件三個位置：back（背上）、acc（手上）、shoulder（肩膀），可以同時各戴一個
-const AVATAR_KEYS = ["shirt", "pants", "hat", "skin", "hair", "hairColor", "acc", "back", "shoulder", "shoes"];
+// face（表情）、print（衣服圖案）：2026-12-12 積木公仔新增；存在 avatar JSON 裡，不用改資料表
+const AVATAR_KEYS = ["shirt", "pants", "hat", "skin", "hair", "hairColor", "acc", "back", "shoulder", "shoes", "face", "print"];
 function cleanAvatar(patch) {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) fail(400, "造型資料不正確");
   const out = {};

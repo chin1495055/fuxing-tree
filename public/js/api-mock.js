@@ -117,7 +117,7 @@ export const api = {
       recoveryCode: code(8),
       nickname: nickname.trim(),
       tag: String(1000 + Math.floor(Math.random() * 9000)),
-      avatar: { shirt: "#2f7a4f", pants: "#3b4a6b", hat: "none", skin: "#f1c9a0", hair: "short", hairColor: "#3a2a20", acc: "none", back: "none", shoulder: "none", shoes: "none" },
+      avatar: { shirt: "#2f7a4f", pants: "#3b4a6b", hat: "none", skin: "#f1c9a0", hair: "short", hairColor: "#3a2a20", acc: "none", back: "none", shoulder: "none", shoes: "none", face: "smile", print: "none" },
       status: "active",
       createdAt: new Date().toISOString(),
     };
