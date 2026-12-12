@@ -16,15 +16,15 @@
 <!-- 載入／錯誤 -->
 <section id="boot" class="boot" aria-live="polite">
   <div class="boot-card">
-    <!-- 隨機一隻主角樹黏土公仔；圖片載不到就退回平面 logo -->
+    <!-- 隨機一隻主角樹精（四視圖載好後會自己轉身，見 app.js bootSpin）；圖片載不到就退回平面 logo -->
     <div class="logo boot-logo" aria-hidden="true">
-      <img id="boot-art" alt="" width="200" height="200" onerror="this.remove()">
+      <img id="boot-art" alt="" width="160" height="200" onerror="this.remove()">
       <svg viewBox="0 0 64 64"><use href="#logo-tree"/></svg>
     </div>
     <script>
       (function () {
         var f = ["sakura", "willow", "longan", "flame", "bishopwood", "floss", "goldenrain", "kapok", "camphor", "banyan"];
-        document.getElementById("boot-art").src = "img/clay/" + f[Math.floor(Math.random() * f.length)] + ".webp";
+        document.getElementById("boot-art").src = "img/dex/spirit-" + f[Math.floor(Math.random() * f.length)] + "-t.webp";
       })();
     </script>
     <h1>復興大樹</h1>

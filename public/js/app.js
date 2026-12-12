@@ -7,13 +7,8 @@ import { createTerrain } from "./terrain.js";
 import { applyLayoutFixes } from "./layout-fix.js";
 import { readPosition, canUnlock, MAX_ACC } from "./geo.js";
 import { treeArt } from "./tree-art.js";
-// 主角樹的棉線擬人公仔（檔名沿用 clay）：圖鑑小圖是預先算好的圖片檔（img/clay/），可以轉的 3D 公仔等點進視窗才載入 clay.js。
-// 檔名要跟 clay.js 的 CLAY_FILES 一致。
-const CLAY_THUMB = {
-  "山櫻花": "sakura", "水柳": "willow", "龍眼": "longan", "鳳凰木": "flame", "茄冬/重陽木": "bishopwood",
-  "美人樹": "floss", "臺灣欒樹": "goldenrain", "木棉": "kapok", "樟樹": "camphor", "榕樹": "banyan",
-};
-const hasClay = (sp) => !!CLAY_THUMB[sp];
+// 圖鑑圖片（霧面樹脂公仔風）：一般樹是去背的樹，主角樹是有臉的樹精（四視圖可以拖曳轉著看）
+import { dexImg, hasSpirit, spiritStrip } from "./dex-art.js";
 // 隊伍動態的日期（伺服器給臺北日期 YYYY-MM-DD）→ 今天／昨天／N 天前／M 月 D 日
 function dayLabel(day) {
   const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
@@ -34,8 +29,6 @@ import { isKind as isWxKind } from "./weather.js";
 import { CARBON_TASKS } from "./carbon.js";
 import { BADGE_SHAPES, BADGE_COLORS, BADGE_ICONS, badgeSvg } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
-let clayMod = null;
-const loadClay = () => (clayMod ??= import("./clay.js"));
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -49,24 +42,24 @@ function say(msg, p) {
   // 只用 setTimeout：分頁在背景時 requestAnimationFrame 不會觸發，啟動會卡住
   return new Promise((r) => setTimeout(r, 30));
 }
-// 載入畫面的公仔：3D 引擎載好後，把圖片換成會慢慢自己轉的同一隻（載入很快結束就來不及換，也沒關係）
-async function bootSpin() {
+// 載入畫面的樹精：四視圖載好後，換成會自己慢慢轉身的同一隻（載入很快結束就來不及換，也沒關係）
+function bootSpin() {
   const logo = $(".boot-logo"), img = $("#boot-art");
-  if (!logo || !img?.src || reduced) return;
-  const file = img.src.match(/clay\/(\w+)\.webp/)?.[1];
-  try {
-    const { createClayViewer, CLAY_FILES } = await loadClay();
-    const sp = Object.keys(CLAY_FILES).find((k) => CLAY_FILES[k] === file);
-    if (!sp || !document.body.classList.contains("loading")) return;
-    const canvas = document.createElement("canvas");
-    logo.append(canvas);
-    const v = createClayViewer(canvas, sp, { spin: 0.6 });
-    requestAnimationFrame(() => requestAnimationFrame(() => logo.classList.add("spin")));
-    // 載入畫面淡出後收掉 3D（省電、還給地圖顯示晶片）
-    const stop = () => { if (document.body.classList.contains("loading")) return; v.dispose(); canvas.remove(); logo.classList.remove("spin"); mo.disconnect(); };
-    const mo = new MutationObserver(() => setTimeout(stop, 500));
+  const slug = img?.src.match(/spirit-([\w-]+)-t\.webp/)?.[1];
+  if (!logo || !slug || reduced) return;
+  const strip = new Image();
+  strip.onload = () => {
+    if (!document.body.classList.contains("loading")) return;
+    const d = document.createElement("div");
+    d.className = "spirit-turn";
+    d.style.backgroundImage = `url(${strip.src})`;
+    logo.append(d);
+    logo.classList.add("spin");
+    // 載入畫面淡出後拿掉，免得看不見了還一直重畫
+    const mo = new MutationObserver(() => { if (!document.body.classList.contains("loading")) { mo.disconnect(); setTimeout(() => { d.remove(); logo.classList.remove("spin"); }, 500); } });
     mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  } catch { /* 轉不了就留著圖片 */ }
+  };
+  strip.src = `img/dex/spirit-${slug}.webp`;
 }
 function bootFail(msg) {
   document.body.classList.add("loading", "failed");
@@ -134,7 +127,8 @@ function whereText(x, z) {
   return best.d < 3 ? `${best.b.name}${dir}側旁` : `${best.b.name}${dir}側約 ${Math.round(best.d)} 公尺`;
 }
 // 樹種插圖（Q 版 SVG，見 tree-art.js）。awake=false 是睡著的臉＝還沒認識
-const icon = (sp, awake = true) => treeArt(sp, { awake });
+// 樹種小圖：有圖鑑圖片就用圖片（主角樹＝樹精、一般樹＝樹），沒有才用程式畫的 SVG
+const icon = (sp, awake = true) => dexImg(sp, { awake }) || treeArt(sp, { awake });
 const badge = (o) => `<span class="badge ${esc(o)}">${esc(o)}</span>`;
 
 /* ================= 狀態 ================= */
@@ -338,9 +332,7 @@ async function doUnlock(id, method, key) {
   const card = await rewardCard(gained);
   // 演出：主角樹的公仔（或樹的插圖）彈出來，四周噴出葉子和花瓣；配上合成的提示音
   const feat = !!featuredById[id];
-  const art = feat && hasClay(t.sp)
-    ? `<img src="img/clay/${CLAY_THUMB[t.sp]}.webp" alt="">`
-    : icon(t.sp);
+  const art = icon(t.sp);
   const BURST = ["#7fdc5a", "#ffd23f", "#ff8fae", "#5fc8f5", "#ff8877", "#b49cf0"];
   const burst = reduced ? "" : Array.from({ length: 14 }, (_, i) =>
     `<i style="--a:${(i / 14) * 360 + (i % 3) * 9}deg;--c:${BURST[i % BURST.length]};--d:${70 + (i % 4) * 16}px;--s:${0.7 + (i % 3) * 0.25}"></i>`).join("");
@@ -1004,16 +996,12 @@ function renderDex() {
     <div class="seg">${[["all", "全部"], ["got", "已認識"], ["not", "還沒認識"]].map(([v, n]) => `<button class="${dexFilter === v ? "on" : ""}" data-f="${v}" type="button">${n}</button>`).join("")}</div>
     <div class="dex-grid">${list.map((sp) => {
       const on = got.has(sp);
-      // 已認識的主角樹且有黏土公仔：格子裡放公仔小圖（先放插圖，公仔算好再換上）
-      const clayOn = on && hasClay(sp);
-      // 還沒認識的樹：灰色樹＋「？？？」（2026-12-05 使用者要加問號）
-      return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""} ${clayOn ? "clay" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}${on ? `，認識 ${spGot[sp] || 0} 棵，共 ${spCount[sp]} 棵` : ""}">
-        <span class="ic" aria-hidden="true">${clayOn ? `<img class="clay-thumb" src="img/clay/${CLAY_THUMB[sp]}.webp" alt="" width="100" height="100" decoding="async">` : icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}${cnt(sp)}</span>` : `<span class="nm" aria-hidden="true">？？？</span>`}${featuredSpecies.has(sp) ? `<span class="st">${mi("b-star")}</span>` : ""}</button>`;
+      // 還沒認識的樹：黑色剪影＋「？？？」（2026-12-05 使用者要加問號）；主角樹是樹精的剪影
+      return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""} ${hasSpirit(sp) ? "spirit" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}${on ? `，認識 ${spGot[sp] || 0} 棵，共 ${spCount[sp]} 棵` : ""}">
+        <span class="ic" aria-hidden="true">${icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}${cnt(sp)}</span>` : `<span class="nm" aria-hidden="true">？？？</span>`}${featuredSpecies.has(sp) ? `<span class="st">${mi("b-star")}</span>` : ""}</button>`;
     }).join("") || `<p class="muted">這裡還沒有樹。</p>`}</div>
     <p class="tiny muted">${mi("b-star")} 代表有主角樹的樹種。樹種以學校樹木調查清冊為準。</p>
   </div>`;
-  // 有已認識的主角樹：趁空閒先把 3D 公仔的程式抓下來，點進去時就不用等
-  if (el.querySelector(".dex-item.clay")) (window.requestIdleCallback || setTimeout)(() => loadClay().catch(() => { clayMod = null; }));
   el.onclick = (e) => {
     const f = e.target.closest("[data-f]");
     if (f) { dexFilter = f.dataset.f; return renderDex(); }
@@ -1039,26 +1027,35 @@ function showSpecies(sp) {
   }
   const mineUnlocked = mine.filter(({ t }) => unlocks[t.id]).length;
   const wateredSp = water ? mine.reduce((s, { t }) => s + (water.counts[t.id] || 0), 0) : 0;
-  const clayOn = hasClay(sp);
-  const box = modal(`${clayOn
-    ? `<div class="clay-stage"><img class="clay-still" src="img/clay/${CLAY_THUMB[sp]}.webp" alt=""><canvas aria-label="${esc(short(sp))}的棉線公仔，左右拖曳可以轉著看"></canvas><span class="hint">← 拖曳轉轉看 →</span></div>`
-    : `<div class="logo" aria-hidden="true">${icon(sp)}</div>`}
+  const spiritOn = hasSpirit(sp);
+  const box = modal(`${spiritOn
+    ? `<div class="spirit-stage">
+        <div class="spirit-view" role="img" tabindex="0" aria-label="${esc(short(sp))}的樹精，左右拖曳或按方向鍵可以轉著看" style="background-image:url(${spiritStrip(sp)})"></div>
+        <button class="spin-btn l" type="button" data-turn="-1" aria-label="往左轉">‹</button><button class="spin-btn r" type="button" data-turn="1" aria-label="往右轉">›</button>
+        <span class="hint">← 拖曳轉轉看 →</span></div>`
+    : `<div class="logo big" aria-hidden="true">${icon(sp)}</div>`}
     <h2>${esc(sp)}</h2>
     <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">${mi("b-star")} 主角樹</span>` : ""}</div>
     ${feat ? `<p>${esc(feat.desc)}</p><p class="muted tiny">季節：${esc(feat.season)}</p>` : ""}
     <dl class="facts"><dt>你解鎖了</dt><dd>${mineUnlocked} 棵</dd>${wateredSp ? `<dt>你澆過水</dt><dd>${wateredSp} 次</dd>` : ""}<dt>最近一棵</dt><dd>${esc(whereText(nearest.x, nearest.z))}</dd></dl>
     <div class="row-btns"><button class="btn" data-close type="button">關閉</button></div>`);
-  if (clayOn) {
-    // 先顯示公仔靜態圖，3D 程式載好後換成可以轉的公仔；載不到或手機不支援 WebGL 就一直用靜態圖
-    const stage = box.body.querySelector(".clay-stage");
-    let closed = false, v = null;
-    modalCleanup = () => { closed = true; v?.dispose(); };
-    loadClay().then(({ createClayViewer }) => {
-      if (closed) return;
-      v = createClayViewer(stage.querySelector("canvas"), sp, { reduced: matchMedia("(prefers-reduced-motion: reduce)").matches });
-      stage.classList.add("live");
-    }).catch(() => { clayMod = null; stage.classList.add("still"); });
-  }
+  if (spiritOn) spiritTurner(box.body.querySelector(".spirit-stage"));
+}
+// 樹精四視圖：一張圖裡橫排 4 格（正面、右側、背面、左側），拖曳一段距離就換下一格，像在轉公仔
+function spiritTurner(stage) {
+  const view = stage.querySelector(".spirit-view");
+  let f = 0, x0 = null, f0 = 0;
+  const show = (n) => { f = ((n % 4) + 4) % 4; view.style.backgroundPosition = `${(f / 3) * 100}% 0`; };
+  const STEP = 46; // 拖幾 px 轉一格
+  view.addEventListener("pointerdown", (e) => { x0 = e.clientX; f0 = f; view.setPointerCapture(e.pointerId); stage.classList.add("used"); });
+  view.addEventListener("pointermove", (e) => { if (x0 !== null) show(f0 + Math.round((e.clientX - x0) / STEP)); });
+  const end = () => { x0 = null; };
+  view.addEventListener("pointerup", end); view.addEventListener("pointercancel", end);
+  view.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); show(f + (e.key === "ArrowRight" ? 1 : -1)); stage.classList.add("used"); }
+  });
+  stage.addEventListener("click", (e) => { const b = e.target.closest("[data-turn]"); if (b) { show(f + Number(b.dataset.turn)); stage.classList.add("used"); } });
+  show(0);
 }
 
 /* ================= 我的 ================= */
