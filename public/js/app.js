@@ -1002,7 +1002,7 @@ function renderDex() {
       // 還沒認識的樹：黑色剪影＋「？？？」（2026-12-05 使用者要加問號）；主角樹是樹精的剪影
       return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""} ${hasSpirit(sp) ? "spirit" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}${on ? `，認識 ${spGot[sp] || 0} 棵，共 ${spCount[sp]} 棵` : ""}">
         <span class="ic" aria-hidden="true">${icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}${cnt(sp)}</span>` : `<span class="nm" aria-hidden="true">？？？</span>`}${featuredSpecies.has(sp) ? `<span class="st">${mi("b-star")}</span>` : ""}</button>`;
-    }).join("") || `<p class="muted">這裡還沒有樹。</p>`}</div>
+    }).join("") || `<p class="muted dex-empty">${dexFilter === "not" && got.size >= SPECIES.length ? "你已經全部認識囉。" : "這裡還沒有樹。"}</p>`}</div>
     <p class="tiny muted">${mi("b-star")} 代表有主角樹的樹種。樹種以學校樹木調查清冊為準。</p>
   </div>`;
   el.onclick = (e) => {
@@ -1340,7 +1340,9 @@ async function renderTeam() {
       <div class="grow"><h1>${esc(team.name)}${team.mock ? `<span class="mock">示範隊伍</span>` : ""}</h1>
         <p class="tiny muted">${isOwner ? "你是隊長，點隊徽可以重新設計" : "隊徽由隊長設計"}</p></div>
     </div>
-    <div class="card"><h2>邀請碼</h2><p class="code">${esc(team.code)}</p>
+    <div class="card"><h2>邀請碼</h2>
+      <div class="code-row"><p class="code" id="team-code">${esc(team.code)}</p>
+        <button class="copy-btn" data-act="copycode" type="button" aria-label="複製邀請碼" title="複製邀請碼">${mi("i-copy")}</button></div>
       <p class="tiny muted">同學在「隊伍」分頁輸入這組碼就能加入。目前 ${team.members.length} / ${team.settings.maxMembers} 人。</p></div>
     <div class="card"><h2>隊伍圖鑑</h2>
       <div class="level"><span class="lv">${union.size}</span><div class="grow"><b>/ ${SPECIES.length} 種</b><div class="progress"><i style="width:${(union.size / SPECIES.length) * 100}%"></i></div></div></div>
@@ -1371,6 +1373,16 @@ async function renderTeam() {
     const mb = e.target.closest("[data-member]");
     if (mb) return showMember(team.members.find((m) => m.id === mb.dataset.member));
     if (e.target.closest("[data-act]")?.dataset.act === "badge") return badgeDialog();
+    if (e.target.closest("[data-act]")?.dataset.act === "copycode") {
+      try { await navigator.clipboard.writeText(team.code); toast("已複製邀請碼，傳給同學吧"); }
+      catch {
+        // 沒有剪貼簿權限（例如不是 https）：把碼選起來，讓學生自己按複製
+        const rg = document.createRange(); rg.selectNodeContents($("#team-code"));
+        getSelection().removeAllRanges(); getSelection().addRange(rg);
+        toast("請長按選取的邀請碼複製");
+      }
+      return;
+    }
     if (c) {
       // 按同一個貼圖第二次＝收回
       const next = c.classList.contains("on") ? "none" : c.dataset.cheer;

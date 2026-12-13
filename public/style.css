@@ -336,10 +336,20 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
 .tag { font-family: var(--font-num); color: var(--muted); font-size: 13px; }
 .mock { font-size: 11px; color: var(--mark-ink); border: 2px dashed currentColor; border-radius: 8px; padding: 0 5px; margin-left: 4px; }
 .code { font-family: var(--font-num); font-size: 30px; letter-spacing: 0.18em; font-weight: 700; }
+/* 邀請碼旁的一鍵複製小圖示按鈕 */
+.code-row { display: flex; align-items: center; gap: 10px; }
+.code-row .code { margin: 0; }
+.copy-btn {
+  flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; cursor: pointer;
+  border: 2px solid var(--ink); border-radius: 12px; background: var(--panel); color: var(--fg); box-shadow: 2px 2px 0 var(--ink);
+}
+.copy-btn:active { transform: translate(2px, 2px); box-shadow: none; }
+.copy-btn .mi { width: 22px; height: 22px; }
 .linkbtn { border: 0; background: none; color: var(--accent-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; padding: 8px 4px; min-height: 40px; }
 
 /* 圖鑑 */
 .dex-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } /* 固定一列三個 */
+.dex-empty { grid-column: 1 / -1; margin: 8px 0; } /* 沒有樹時的提示橫跨整列，不會被擠在一格裡換行 */
 .dex-item {
   position: relative; border: var(--bw) solid var(--ink); background: var(--panel); border-radius: 18px; padding: 10px 8px; min-height: 124px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; cursor: pointer;
