@@ -1033,9 +1033,7 @@ function showSpecies(sp) {
   const spiritOn = hasSpirit(sp);
   const box = modal(`${spiritOn
     ? `<div class="spirit-stage">
-        <div class="spirit-view" role="img" tabindex="0" aria-label="${esc(short(sp))}的樹精，左右拖曳或按方向鍵可以轉著看" style="background-image:url(${spiritStrip(sp)})"></div>
-        <button class="spin-btn l" type="button" data-turn="-1" aria-label="往左轉">‹</button><button class="spin-btn r" type="button" data-turn="1" aria-label="往右轉">›</button>
-        <span class="hint">← 拖曳轉轉看 →</span></div>`
+        <div class="spirit-view" role="img" tabindex="0" aria-label="${esc(short(sp))}的樹精，左右拖曳或按方向鍵可以轉著看" style="background-image:url(${spiritStrip(sp)})"></div>        <span class="hint">← 拖曳轉轉看 →</span></div>`
     : `<div class="logo big" aria-hidden="true">${icon(sp)}</div>`}
     <h2>${esc(sp)}</h2>
     <div class="badges">${badge(spOrigin[sp])}${feat ? `<span class="badge lock">${mi("b-star")} 主角樹</span>` : ""}</div>
@@ -1057,7 +1055,6 @@ function spiritTurner(stage) {
   view.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); show(f + (e.key === "ArrowRight" ? 1 : -1)); stage.classList.add("used"); }
   });
-  stage.addEventListener("click", (e) => { const b = e.target.closest("[data-turn]"); if (b) { show(f + Number(b.dataset.turn)); stage.classList.add("used"); } });
   show(0);
 }
 

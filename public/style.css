@@ -86,7 +86,9 @@ button, input { font: inherit; color: inherit; }
 }
 .nav button.on { color: var(--fg); font-weight: 700; }
 .nav button.on i { background: var(--mark); border-color: var(--ink); color: #222; transform: translateY(-2px); }
-.nav button.on .ic { stroke-width: 2.5; }
+/* 分頁列彩色圖示：填色寫在 index.html 的 #n-*，這裡給共用描邊；沒選中的稍微淡一點，選中的放大一點 */
+.nav-ic { width: 28px; height: 28px; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; opacity: .78; transition: transform .15s, opacity .15s; }
+.nav button.on .nav-ic { opacity: 1; transform: scale(1.1); }
 /* 線條圖示：粗線、圓頭 */
 .ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -383,12 +385,6 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
 }
 .spirit-view:active { cursor: grabbing; }
 .spirit-view:focus-visible { outline: 3px solid var(--accent-ink, #2a7); outline-offset: 2px; }
-.spin-btn {
-  position: absolute; top: 50%; width: 40px; height: 40px; margin-top: -32px; border-radius: 50%;
-  border: 2px solid var(--ink); background: color-mix(in srgb, var(--panel) 85%, transparent); color: var(--ink);
-  font-size: 26px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0 0 3px;
-}
-.spin-btn.l { left: 8px; } .spin-btn.r { right: 8px; }
 .spirit-stage .hint { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 12px; color: #8a6a3a; pointer-events: none; transition: opacity .3s; }
 .spirit-stage.used .hint { opacity: 0; }
 .logo.big .dex-img { display: block; width: 200px; height: 200px; margin: 0 auto; }
@@ -464,7 +460,10 @@ button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px
 .boot-logo.spin img { visibility: hidden; }
 @keyframes spirit-turn { from { background-position: 0 0; } to { background-position: 133.333% 0; } }
 @keyframes boot-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-@media (prefers-reduced-motion: reduce) { .boot-logo img, .spirit-turn { animation: none; } }
+/* 暱稱畫面：跟載入畫面同一隻樹精，只輕輕上下彈、不轉身（玩家在打字，畫面靜一點） */
+.onboard-logo img { display: block; width: 128px; height: 160px; margin: -8px auto -6px; animation: boot-bob 2.4s ease-in-out infinite; }
+.onboard-logo img + svg { display: none; }
+@media (prefers-reduced-motion: reduce) { .boot-logo img, .spirit-turn, .onboard-logo img { animation: none; } }
 .boot-card h1 { margin: 0; font-size: 30px; letter-spacing: 0.06em; }
 .boot-card p { margin: 0; font-size: 14px; color: #3b4a5a; min-height: 1.5em; }
 .bar { width: 100%; height: 16px; border-radius: 99px; background: #fff; border: 2px solid #222; overflow: hidden; }
