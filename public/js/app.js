@@ -868,7 +868,8 @@ const openRewards = (lv, u) => openRewardsIn(rwCtx(lv, u));
 const LOCKED_HINT = "還沒解鎖！多認識幾種樹、常常幫樹澆水、做減碳任務，就會解鎖更多造型喔";
 
 /* 新造型提示：記住學生在角色頁看過哪些已解鎖的造型（fuxing.seenRw），沒看過的就是「新的」——
-   底部「角色」按鈕亮紅點、角色頁的分頁和那件造型標 NEW。用比對的，所以不管怎麼解鎖
+   底部「角色」按鈕、角色頁的分頁標籤、那件造型的右上角都亮紅點（12/13 使用者要求：不用紅框和 NEW 字）。
+   點了那件造型才算看過，它的紅點消失；分頁裡沒有新的了，標籤和底部按鈕的紅點才消失。用比對的，所以不管怎麼解鎖
    （換手機重新登入、伺服器資料直接變了）都會標出來。第一次用：當下已經能用的全部當成看過，老玩家不會滿畫面 NEW。 */
 const AV_TAB_KEYS = { hair: ["hair", "hairColor"], face: ["face"], hat: ["hat"], clothes: ["shirt", "print", "pants", "skin"], shoes: ["shoes"], acc: ["back", "acc", "shoulder"] };
 const rewardTab = (k) => Object.keys(AV_TAB_KEYS).find((t) => AV_TAB_KEYS[t].includes(k));
@@ -918,14 +919,20 @@ async function renderAvatar() {
     const r = rewardFor(key, v);
     return devAll() || rewardOpen(r, L.lv) ? "" : `data-locked="1" aria-label="${esc(rewardName(r))}（還沒解鎖）"`;
   };
-  // 剛解鎖、還沒在角色頁看過的造型：標 NEW（這次進來都看得到，下次進來就不標了）
+  // 剛解鎖、還沒點過的造型：右上角紅點（點了才消失）
   const fresh = newRewards();
-  const NEW = `<span class="new-tag" aria-hidden="true">NEW</span>`;
+  const NEW = `<span class="dot" aria-hidden="true"></span>`;
   const sw = (key, list) => `<div class="swatches">${list.map((c) => { const lk = lockAttr(key, c), nw = fresh.has(key + c); return `<button class="swatch ${a[key] === c ? "on" : ""} ${lk ? "locked" : ""} ${nw ? "new" : ""}" style="background:${c}" data-k="${key}" data-v="${c}" type="button" ${lk || `aria-label="${c}${nw ? "（新）" : ""}"`}>${lk ? mi("i-lock") : ""}${nw ? NEW : ""}</button>`; }).join("")}</div>`;
   const seg = (key, list) => `<div class="seg">${list.map(([v, n]) => { const lk = lockAttr(key, v), nw = fresh.has(key + v); return `<button class="${a[key] === v ? "on" : ""} ${lk ? "locked" : ""} ${nw ? "new" : ""}" data-k="${key}" data-v="${v}" type="button" ${lk}>${lk ? mi("i-lock") + " " : ""}${n}${nw ? `${NEW}<span class="sr-only">（新）</span>` : ""}</button>`; }).join("")}</div>`;
   const tabFresh = (k) => REWARDS.filter((r) => rewardTab(r.k) === k && fresh.has(r.k + r.v)).map((r) => r.k + r.v);
-  // 打開某個分頁＝看過裡面的新造型（分頁上的紅點收掉；造型上的 NEW 留到下次進來）
-  const seeTab = (k) => { markSeen(tabFresh(k)); el.querySelectorAll(`[data-avtab="${k}"] :is(.dot, .sr-only)`).forEach((x) => x.remove()); };
+  // 點了某件新造型＝看過它：收掉它的紅點；分頁裡都看過了，標籤上的紅點也收掉
+  const seeItem = (b) => {
+    markSeen([b.dataset.k + b.dataset.v]);
+    b.classList.remove("new");
+    b.querySelectorAll(".dot, .sr-only").forEach((x) => x.remove());
+    const panel = b.closest("[data-panel]");
+    if (panel && !panel.querySelector(".new")) el.querySelectorAll(`[data-avtab="${panel.dataset.panel}"] :is(.dot, .sr-only)`).forEach((x) => x.remove());
+  };
   // 等級進度條：這一級到下一級之間走了多少
   const lvFrom = LEVELS[L.lv - 1][1], lvTo = L.next ? LEVELS[L.lv][1] : lvFrom;
   const lvPct = L.next ? Math.round(((L.xp - lvFrom) / (lvTo - lvFrom)) * 100) : 100;
@@ -958,13 +965,11 @@ ${L.next ? "" : `    <p class="muted tiny">已經是最高等級</p>`}
   preview = createAvatarPreview($("#avatar-canvas"));
   preview.set(a);
   preview.start();
-  seeTab(avTab);
   el.onclick = async (e) => {
     if (e.target.closest("[data-lvinfo]")) return showLevel();
     const t = e.target.closest("[data-avtab]");
     if (t) {
       avTab = t.dataset.avtab;
-      seeTab(avTab);
       el.querySelectorAll("[data-avtab]").forEach((x) => { const on = x === t; x.classList.toggle("on", on); x.setAttribute("aria-selected", on); });
       el.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== avTab; });
       return;
@@ -973,7 +978,7 @@ ${L.next ? "" : `    <p class="muted tiny">已經是最高等級</p>`}
     if (!b) return;
     if (b.dataset.locked) return toast(LOCKED_HINT, 3200);
     const k = b.dataset.k;
-    if (b.classList.contains("new")) { b.classList.remove("new"); b.querySelector(".new-tag")?.remove(); }
+    if (b.classList.contains("new")) seeItem(b);
     // 配件：三個位置一起送，舊資料（acc＝bag／bird）才會正式搬到背上／肩膀，不會換手上東西時背包就不見
     const patch = ACC_KEYS.includes(k) ? (({ back, acc, shoulder }) => ({ back, acc, shoulder, [k]: b.dataset.v }))(normAvatar(player.avatar)) : { [k]: b.dataset.v };
     player = await api.updateMe({ avatar: patch });
