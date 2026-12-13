@@ -122,11 +122,11 @@
 </main>
 
 <nav class="nav" aria-label="主選單">
-  <button data-go="map" class="on" type="button"><i aria-hidden="true"><svg class="nav-ic"><use href="#n-map"/></svg></i><span>地圖</span></button>
-  <button data-go="avatar" type="button"><i aria-hidden="true"><svg class="nav-ic"><use href="#n-avatar"/></svg><span class="dot" hidden></span></i><span>角色</span></button>
-  <button data-go="dex" type="button"><i aria-hidden="true"><svg class="nav-ic"><use href="#n-dex"/></svg></i><span>圖鑑</span></button>
-  <button data-go="me" type="button"><i aria-hidden="true"><svg class="nav-ic"><use href="#n-me"/></svg></i><span>我的</span></button>
-  <button data-go="team" type="button"><i aria-hidden="true"><svg class="nav-ic"><use href="#n-team"/></svg></i><span>隊伍</span></button>
+  <button data-go="map" class="on" type="button"><i aria-hidden="true"><span class="nav-emoji">🗺️</span></i><span>地圖</span></button>
+  <button data-go="avatar" type="button"><i aria-hidden="true"><span class="nav-emoji">🧑</span><span class="dot" hidden></span></i><span>角色</span></button>
+  <button data-go="dex" type="button"><i aria-hidden="true"><span class="nav-emoji">📖</span></i><span>圖鑑</span></button>
+  <button data-go="me" type="button"><i aria-hidden="true"><span class="nav-emoji">👤</span></i><span>我的</span></button>
+  <button data-go="team" type="button"><i aria-hidden="true"><span class="nav-emoji">🤝</span></i><span>隊伍</span></button>
 </nav>
 
 <!-- 介面圖示（線條風格，24×24，跟著文字顏色） -->
@@ -137,47 +137,6 @@
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M2.5 5.5c3.4-1.2 6.6-.8 9.5 1.6v13c-2.9-2.2-6.1-2.6-9.5-1.6z"/><path d="M21.5 5.5c-3.4-1.2-6.6-.8-9.5 1.6v13c2.9-2.2 6.1-2.6 9.5-1.6z"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3.2"/><path d="M6.3 18.6c1.4-1.9 3.4-3 5.7-3s4.3 1.1 5.7 3"/></symbol>
     <symbol id="i-team" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.2 6.5-6.2s6.5 2.6 6.5 6.2"/><path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6M17.5 14.2c2.3.7 4 2.9 4 5.8"/></symbol>
-    <!-- 底部分頁列的彩色圖示：Q 版粗描邊＋高彩度填色（描邊顏色由 CSS .nav-ic 給） -->
-    <symbol id="n-map" viewBox="0 0 32 32">
-      <path d="M3.5 9 11 6l10 3 7.5-3v18L21 27l-10-3-7.5 3z" fill="#bfe9a0"/>
-      <path d="M11 6v18l10 3V9z" fill="#fff3c4" stroke="none"/>
-      <path d="M3.5 19.5c2.6-.8 4.6.8 7 0s4.8-3 9.5-1.4 5.8.4 8.5-.6" fill="none" stroke="#4fb0ee" stroke-width="2.4"/>
-      <path d="M3.5 9 11 6l10 3 7.5-3v18L21 27l-10-3-7.5 3zM11 6v18M21 9v18" fill="none"/>
-      <path d="M21 2.5c-2.6 0-4.6 2-4.6 4.5 0 3.3 4.6 7.8 4.6 7.8s4.6-4.5 4.6-7.8c0-2.5-2-4.5-4.6-4.5z" fill="#ff5a5a"/>
-      <circle cx="21" cy="7.1" r="1.6" fill="#fff" stroke="none"/>
-    </symbol>
-    <symbol id="n-avatar" viewBox="0 0 32 32">
-      <path d="M4.5 30.5c0-4.4 4.2-6.6 11.5-6.6s11.5 2.2 11.5 6.6" fill="#5fcf4a"/>
-      <rect x="12" y="2.5" width="8" height="4.5" rx="1.2" fill="#ffc98a"/>
-      <rect x="6.5" y="6" width="19" height="17.5" rx="6" fill="#ffd9a8"/>
-      <circle cx="12.6" cy="13.6" r="1.5" fill="#222" stroke="none"/><circle cx="19.4" cy="13.6" r="1.5" fill="#222" stroke="none"/>
-      <circle cx="10.3" cy="17.3" r="1.4" fill="#ff9db5" stroke="none"/><circle cx="21.7" cy="17.3" r="1.4" fill="#ff9db5" stroke="none"/>
-      <path d="M13 17.6c1.7 1.9 4.3 1.9 6 0" fill="none" stroke-width="1.8"/>
-    </symbol>
-    <symbol id="n-dex" viewBox="0 0 32 32">
-      <path d="M2 10.5v16c5-1.5 10-1 14 1.5 4-2.5 9-3 14-1.5v-16" fill="#3fae4f"/>
-      <path d="M16 9.5C12.4 6.9 8 6.3 3.5 7.7v16c4.5-1.4 8.9-.8 12.5 1.8z" fill="#fff"/>
-      <path d="M16 9.5c3.6-2.6 8-3.2 12.5-1.8v16c-4.5-1.4-8.9-.8-12.5 1.8z" fill="#fff"/>
-      <path d="M6.5 12.3c2-.4 4-.2 6 .8M6.5 16.3c2-.4 4-.2 6 .8M6.5 20.3c2-.4 4-.2 6 .8" fill="none" stroke="#a9b6c6" stroke-width="1.6"/>
-      <path d="M19.5 21c0-4.4 3.1-7.3 6.4-7.3 0 4.4-2.8 7.3-6.4 7.3z" fill="#5fcf4a" stroke-width="1.7"/>
-      <path d="M19.5 21l3.8-3.9" fill="none" stroke-width="1.5"/>
-    </symbol>
-    <symbol id="n-me" viewBox="0 0 32 32">
-      <rect x="2.5" y="7.5" width="27" height="19.5" rx="3.5" fill="#fff"/>
-      <rect x="12.5" y="3.5" width="7" height="6" rx="1.8" fill="#4fb0ee"/>
-      <path d="M7 14h18" fill="none" stroke="#ff6f9c" stroke-width="2.6"/>
-      <path d="M7 18.6h13M7 22.6h16" fill="none" stroke="#a9b6c6" stroke-width="2.2"/>
-    </symbol>
-    <symbol id="n-team" viewBox="0 0 32 32">
-      <!-- V 型握手：兩隻手從左上、右上往下斜，在下方中間交握（畫成倒 V 再上下翻轉） -->
-      <g transform="matrix(1 0 0 -1 0 32) translate(0 2)">
-        <path d="M6.84 13.38 12.2 6.26c1.8-2.4 5.8-2.4 7.6 0l5.36 7.12-5.12 3.84L16 11.83l-4.04 5.39z" fill="#ffd9a8"/>
-        <path d="M9.6 11.7l3.2 2.4M11.1 9.7l3.2 2.4M12.6 7.7l3 2.2" fill="none" stroke-width="1.6"/>
-        <path d="M18.6 7.6c1.4.6 2.4 1.8 2.6 3.2" fill="none" stroke-width="1.6"/>
-        <rect x="-2.6" y="-4.4" width="5.2" height="8.8" rx="1.4" transform="translate(7.84 17.38) rotate(-53.13)" fill="#ff9f43"/>
-        <rect x="-2.6" y="-4.4" width="5.2" height="8.8" rx="1.4" transform="translate(24.16 17.38) rotate(53.13)" fill="#4fb0ee"/>
-      </g>
-    </symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.5 10.5h6"/></symbol>
     <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20.5c.8-3.8 3.7-6.3 7.2-6.3s6.4 2.5 7.2 6.3"/></symbol>
     <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
