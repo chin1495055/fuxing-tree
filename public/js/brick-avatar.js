@@ -250,17 +250,35 @@ export function buildAvatar(shadow = false) {
   }
 
   function hair(H, c) {
-    const col = c.hairColor, s = c.hair;
+    const col = c.hairColor, s = c.hair, long = s === "long", pony = s === "pony";
     // 外殼比頭大一格：前面只有瀏海（兩排，下排有缺口），兩側到耳朵上方，後面到後頸
     H.fill(-5, 5, YH + 1, HAT, -4, 4, col, (i, j, k) => {
       if (j === TOP) return true;
-      if (k === 3) return j === TOP - 1 && ![-2, 1].includes(i);     // 瀏海只有一排，留兩個缺口，額頭才露得出來
-      if (i === -5 || i === 4) return k < 3 && j >= (k >= 1 ? YH + 3 : YH + 2) || (s === "long" && k < 1);
+      if (k === 3) return !pony && j === TOP - 1 && ![-2, 1].includes(i);     // 瀏海只有一排，留兩個缺口，額頭才露得出來；馬尾往後梳、沒有瀏海
+      if (i === -5 || i === 4) {
+        if (pony) return k < 3 && j >= YH + 4;                                // 馬尾：兩側收短，正面輪廓跟短髮不一樣
+        return k < 3 && j >= (k >= 1 ? YH + 3 : YH + 2) || (long && k < 1);
+      }
       if (k === -4) return true;
       return false;
     }, true);
-    if (s === "long") { H.fill(-5, 5, YH - 2, YH + 1, -4, -3, col); H.fill(-5, -4, YH - 2, YH + 1, -3, 1, col); H.fill(4, 5, YH - 2, YH + 1, -3, 1, col); }
-    if (s === "pony") { H.fill(-1, 1, YH + 2, TOP, -6, -4, col); H.fill(-1, 1, YH, YH + 2, -6, -5, col); H.fill(-1, 1, TOP - 1, TOP, -5, -4, C.red); }
+    if (long) {
+      // 12/13 改：兩側只垂到下巴（頭的最下層），不再往下伸進肩膀和手臂
+      H.fill(-5, -4, YH, YH + 1, -4, 1, col); H.fill(4, 5, YH, YH + 1, -4, 1, col); H.fill(-5, 5, YH, YH + 1, -4, -3, col);
+      // 後面貼著背垂到上背，寬度跟身體一樣（x -3～3），碰不到手臂；背上有東西時只留到脖子，不跟背包疊在一起
+      if (!c.back || c.back === "none") H.fill(-3, 3, YH - 3, YH, -4, -2, col);
+    }
+    if (pony) {
+      // 頭頂後方沒被帽子蓋住時綁高馬尾：頭頂後面翹起一撮＋紅髮圈，正面看得到；再往後彎、垂到後頸
+      if (["none", "kapok", "leaf", "cloud"].includes(c.hat)) {
+        H.fill(-1, 1, HAT, HAT + 1, -4, -2, C.red);
+        H.fill(-1, 1, HAT + 1, HAT + 2, -5, -2, col);
+        H.fill(-1, 1, HAT, HAT + 2, -6, -5, col);
+        H.fill(-1, 1, YH + 2, HAT, -6, -5, col);
+      } else {   // 戴大帽子：馬尾從帽子下面的後腦伸出來
+        H.fill(-1, 1, YH + 2, TOP, -6, -4, col); H.fill(-1, 1, YH, YH + 2, -6, -5, col); H.fill(-1, 1, TOP - 1, TOP, -5, -4, C.red);
+      }
+    }
   }
 
   function face(H, f) {
