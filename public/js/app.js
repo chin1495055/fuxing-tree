@@ -27,7 +27,7 @@ import { SHIRTS, PANTS, SKINS, HATS, SHOES, HAIRS, HAIR_COLORS, BACKS, HANDS, SH
   REWARDS, rewardFor, rewardName, rewardOpen as rewardOpenIn, openRewards as openRewardsIn } from "./rewards.js";
 import { isKind as isWxKind } from "./weather.js";
 import { CARBON_TASKS } from "./carbon.js";
-import { BADGE_SHAPES, BADGE_COLORS, BADGE_ICONS, badgeSvg } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
+import { BADGE_FIELDS, badgeSvg, badgeOptionSvg, badgeGrowth } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -1246,19 +1246,33 @@ function puzzleCard(puzzle) {
     <ul class="pz-list">${(puzzle || []).map((p) => `<li class="${p.done ? "on" : ""}">${p.done ? mi("b-star") : ""}<span>${esc(p.name)}</span><b>${p.count}/${p.need}</b></li>`).join("")}</ul>
     <p class="tiny muted">校園分成 ${g.zones.length} 塊，全隊在同一塊認識 ${puzzle?.[0]?.need ?? 3} 棵不同的樹，那塊就會亮起來。大家分頭找，比較快喔！</p></div>`;
 }
-// 隊徽編輯：形狀、顏色、圖案都從固定選項挑
+// 隊徽編輯：每一列只畫自己那一項，組合結果只在最上面的預覽（捲動時固定在上面）
 const BADGE_NAMES = {
-  shield: "盾牌", circle: "圓形", hex: "六角形", flag: "旗子",
-  green: "綠", teal: "青", blue: "藍", purple: "紫", pink: "粉紅", red: "紅", orange: "橘", yellow: "黃",
-  leaf: "葉子", tree: "大樹", flower: "花", bird: "小鳥", sun: "太陽", drop: "水滴", star: "星星", mushroom: "香菇",
+  shape: { shield: "盾牌", circle: "圓形", hex: "六角形", flag: "旗子" },
+  split: { none: "不分割", v: "左右分", h: "上下分", diag: "斜切" },
+  color: { green: "綠", teal: "青", blue: "藍", purple: "紫", pink: "粉紅", red: "紅", orange: "橘", yellow: "黃" },
+  pattern: { none: "沒有紋樣", stripe: "斜紋", dot: "點點", wave: "波浪" },
+  icon: { leaf: "葉子", tree: "大樹", flower: "花", bird: "小鳥", sun: "太陽", drop: "水滴", star: "星星", mushroom: "香菇" },
+  ribbon: { none: "沒有飾帶", on: "飾帶" },
 };
+BADGE_NAMES.color2 = { ...BADGE_NAMES.color, white: "白" };
+const BADGE_ROWS = [["shape", "形狀"], ["split", "分割"], ["color", "主色"], ["color2", "副色"], ["pattern", "紋樣"], ["icon", "圖案"], ["ribbon", "飾帶"]];
+const litOf = (puzzle) => (puzzle || []).filter((p) => p.done).length;
+function growthLine(puzzle) {
+  const lit = litOf(puzzle), total = (puzzle || []).length || 9, g = badgeGrowth(lit);
+  const now = g.name ? `：${g.name}` : "";
+  const next = g.next ? `，再點亮 ${g.next.need} 塊換${g.next.name}` : "，外框滿級了";
+  return `隊伍拼圖點亮 ${lit}/${total} 塊${now}${next}`;
+}
 function badgeDialog() {
   let cur = { ...team.badge };
-  const rows = [["shape", "形狀", BADGE_SHAPES], ["color", "顏色", BADGE_COLORS], ["icon", "圖案", BADGE_ICONS]];
-  const body = () => `<h2>設計隊徽</h2>
-    <div class="badge-preview">${badgeSvg(cur, 112)}</div>
-    ${rows.map(([k, label, list]) => `<p class="badge-row-label">${label}</p><div class="badge-opts">${Object.keys(list).map((v) =>
-      `<button type="button" class="${cur[k] === v ? "on" : ""}" data-k="${k}" data-v="${v}" aria-pressed="${cur[k] === v}" aria-label="${BADGE_NAMES[v]}">${badgeSvg({ ...cur, [k]: v }, 40)}</button>`).join("")}</div>`).join("")}
+  const lit = litOf(team.puzzle);
+  const body = () => `<div class="badge-head"><h2>設計隊徽</h2>
+    <div class="badge-preview">${badgeSvg(cur, 132, lit)}</div>
+    <p class="tiny muted">${esc(growthLine(team.puzzle))}</p></div>
+    ${BADGE_ROWS.filter(([k]) => k !== "color2" || cur.split !== "none" || cur.ribbon !== "none").map(([k, label]) =>
+      `<p class="badge-row-label">${label}${k === "color2" ? `<span class="tiny muted">（分割和飾帶的顏色）</span>` : ""}</p><div class="badge-opts" role="group" aria-label="${label}">${Object.keys(BADGE_FIELDS[k]).map((v) =>
+      `<button type="button" class="${cur[k] === v ? "on" : ""}" data-k="${k}" data-v="${v}" aria-pressed="${cur[k] === v}" aria-label="${BADGE_NAMES[k][v]}">${badgeOptionSvg(k, v)}</button>`).join("")}</div>`).join("")}
     <p class="err" id="bd-err"></p>
     <div class="row-btns"><button class="btn" data-close type="button">取消</button><button class="btn primary" data-save type="button">儲存</button></div>`;
   modal(`<div id="bd">${body()}</div>`, async (e, close) => {
@@ -1268,6 +1282,7 @@ function badgeDialog() {
     try { team = await api.setBadge(cur); close(); renderTeam(); toast("隊徽換好了"); }
     catch (err) { $("#bd-err").textContent = err.message; }
   });
+  $("#modal-body").scrollTop = 0;   // modal() 會把焦點放在「儲存」而捲到底，打開時從頭看
 }
 // 隊友的小人：world.js 畫成圖片（第一次要載入 3D 程式，所以先顯示空框，畫好再補上）
 async function fillAvatars(root) {
@@ -1324,7 +1339,7 @@ async function renderTeam() {
   const isOwner = team.ownerId === player.id;
   el.innerHTML = `<div class="page-inner">
     <div class="team-head">
-      <button class="team-badge" type="button" ${isOwner ? `data-act="badge" aria-label="設計隊徽"` : `disabled aria-label="隊徽"`}>${badgeSvg(team.badge, 64)}${isOwner ? `<span class="badge-edit">${mi("i-pen")}</span>` : ""}</button>
+      <button class="team-badge" type="button" ${isOwner ? `data-act="badge" aria-label="設計隊徽"` : `disabled aria-label="隊徽"`}>${badgeSvg(team.badge, 76, litOf(team.puzzle))}${isOwner ? `<span class="badge-edit">${mi("i-pen")}</span>` : ""}</button>
       <div class="grow"><h1>${esc(team.name)}${team.mock ? `<span class="mock">示範隊伍</span>` : ""}</h1>
         <p class="tiny muted">${isOwner ? "你是隊長，點隊徽可以重新設計" : "隊徽由隊長設計"}</p></div>
     </div>

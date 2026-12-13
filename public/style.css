@@ -501,8 +501,13 @@ body.failed .boot { opacity: 1; pointer-events: auto; }
 .team-badge:disabled { cursor: default; }
 .badge-edit { position: absolute; right: -4px; bottom: -2px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--ink); background: var(--panel); color: var(--fg); }
 .badge-edit .mi { width: 14px; height: 14px; }
-.badge-preview { display: grid; place-items: center; margin: 4px 0 8px; }
-.badge-row-label { margin: 10px 0 4px; font-weight: 700; font-size: 14px; }
+/* 隊徽編輯：預覽捲動時固定在上面（-24px 抵掉 .sheet-card 的上邊距） */
+.badge-head { position: sticky; top: -24px; z-index: 2; margin: -24px -20px 0; padding: 20px 20px 10px; background: var(--panel); border-bottom: 2px dashed color-mix(in srgb, var(--ink) 25%, transparent); display: flex; flex-direction: column; gap: 4px; }
+.badge-head .tiny { text-align: center; }
+.badge-preview { display: grid; place-items: center; margin: 0; }
+.badge-row-label { margin: 10px 0 4px !important; font-weight: 700; font-size: 14px; }
+.badge-row-label .tiny { font-weight: 400; margin-left: 4px; }
+.badge-opts .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--ink); }
 .badge-opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .badge-opts button { padding: 3px; line-height: 0; border: 2px solid transparent; border-radius: 12px; background: none; cursor: pointer; min-width: 48px; min-height: 48px; display: grid; place-items: center; }
 .badge-opts button.on { border-color: var(--ink); background: color-mix(in srgb, var(--mark) 45%, var(--panel)); }

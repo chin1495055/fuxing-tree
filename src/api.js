@@ -17,7 +17,7 @@
 //   GET    /api/teams/mine     我的隊伍（沒有隊伍回 team: null；含 activity 隊伍動態，只到日期）
 //   POST   /api/teams/leave    退出隊伍
 //   POST   /api/teams/cheer    給隊友的動態按加油貼圖 {playerId, species, kind: "wow"|"want"|"clap"|"none"} → {team}
-//   POST   /api/teams/badge    隊長改隊徽 {shape, color, icon}（只能從 public/js/badge.js 的選項挑）→ {team}
+//   POST   /api/teams/badge    隊長改隊徽 {shape, split, color, color2, pattern, icon, ribbon}（只能從 public/js/badge.js 的選項挑）→ {team}
 //   GET    /api/visits?id=     全校足跡：這棵樹最近 7 天、和全部有幾個人來過（只有人數，沒有名字和時間）
 //   POST   /api/reports        檢舉暱稱 {playerId, reason}
 //   GET    /api/fortunes       大樹靈籤：啟用中的籤（老師在管理頁編輯；不用登入）→ {fortunes: [...]}

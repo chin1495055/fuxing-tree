@@ -282,6 +282,13 @@ async function main() {
   check("隊徽：隊長改成功", r.ok && r.team.badge.shape === "hex" && r.team.badge.color === "orange" && r.team.badge.icon === "sun", JSON.stringify(r.team?.badge || r));
   r = await req("GET", "/teams/mine", undefined, B);
   check("隊徽：隊友看到新的隊徽，人數上限沒被改掉", r.team?.badge?.icon === "sun" && r.team.settings.maxMembers === 5, JSON.stringify(r.team?.settings));
+  check("隊徽：舊格式（只有三項）其他欄位補成沒有", r.team?.badge?.split === "none" && r.team.badge.pattern === "none" && r.team.badge.ribbon === "none", JSON.stringify(r.team?.badge));
+  r = await req("POST", "/teams/badge", { shape: "circle", split: "diag", color: "blue", color2: "white", pattern: "wave", icon: "bird", ribbon: "on" }, A);
+  check("隊徽：分割、副色、紋樣、飾帶都能存", r.ok && r.team.badge.split === "diag" && r.team.badge.color2 === "white" && r.team.badge.pattern === "wave" && r.team.badge.ribbon === "on", JSON.stringify(r.team?.badge || r));
+  r = await req("POST", "/teams/badge", { shape: "circle", color: "blue", icon: "bird", pattern: "gold" }, A);
+  check("隊徽：新欄位不在選項裡也被擋", r.status === 400, `${r.status} ${r.error}`);
+  r = await req("POST", "/teams/badge", { shape: "circle", color: "white", icon: "bird" }, A);
+  check("隊徽：白色只能當副色", r.status === 400, `${r.status} ${r.error}`);
 
   // 全校足跡
   r = await req("GET", "/visits?id=507806");
