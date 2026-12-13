@@ -1002,7 +1002,7 @@ function renderDex() {
       // 還沒認識的樹：黑色剪影＋「？？？」（2026-12-05 使用者要加問號）；主角樹是樹精的剪影
       return `<button class="dex-item ${on ? "" : "locked"} ${featuredSpecies.has(sp) ? "star" : ""} ${hasSpirit(sp) ? "spirit" : ""}" data-sp="${esc(sp)}" type="button" aria-label="${on ? esc(short(sp)) : "還沒認識的樹"}${featuredSpecies.has(sp) ? "（主角樹）" : ""}${on ? `，認識 ${spGot[sp] || 0} 棵，共 ${spCount[sp]} 棵` : ""}">
         <span class="ic" aria-hidden="true">${icon(sp)}</span>${on ? `<span class="nm">${esc(short(sp))}${cnt(sp)}</span>` : `<span class="nm" aria-hidden="true">？？？</span>`}${featuredSpecies.has(sp) ? `<span class="st">${mi("b-star")}</span>` : ""}</button>`;
-    }).join("") || `<p class="muted dex-empty">${dexFilter === "not" && got.size >= SPECIES.length ? "你已經全部認識囉。" : "這裡還沒有樹。"}</p>`}</div>
+    }).join("") || `<p class="muted dex-empty">${dexFilter === "not" && got.size >= SPECIES.length ? "已經全部都認識囉。" : "這裡還沒有樹。"}</p>`}</div>
     <p class="tiny muted">${mi("b-star")} 代表有主角樹的樹種。樹種以學校樹木調查清冊為準。</p>
   </div>`;
   el.onclick = (e) => {
