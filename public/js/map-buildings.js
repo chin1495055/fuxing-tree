@@ -251,7 +251,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
     sign("圖書館", f, sc, mid + 0.85, 1.05);
     box(f, sc - 3.4, sc + 3.4, lo + 3.0, lo + 3.3, -2.8, 1.6, WHITE); rect(f, sc - 2.4, sc + 2.4, lo, lo + 2.9, -2.74, 0x5d8f96, 1, Gs, [1.2, 1.2, 0.5, 0.5]); for (const s of [-1.2, 0, 1.2]) box(f, sc + s - 0.06, sc + s + 0.06, lo, lo + 2.9, -2.74, -2.66, WHITE);
     flat(ring, lo + 0.03, 0xd9d2c4, 0.9);
-    for (const [s0, s1] of [[1, sc - 3.6], [sc + 3.6, f.L - 2]]) { if (Math.abs(s1 - s0) < 2) continue; const [p, q] = [Math.min(s0, s1), Math.max(s0, s1)]; const g0 = f.P((p + q) / 2, 0, 3); for (let s = p; s < q; s += 1.15) { const e = Math.min(q, s + 1.15), y = lo + 0.12 + ((s * 7) % 1) * 0.12; box(f, s, e - 0.05, hAt(g0[0], g0[2]) - 0.8, y, 2.2, 2.75, [0xb5ad9a, 0xa69e8b, 0xc3bba8][Math.round(s) % 3]); } box(f, p, q, lo - 1.5, lo + 0.02, 0, 2.3, 0x8c7558); }
+    // 12/14 影片 IMG_7089：第二段樓梯左右是跟平台同高、可以走的走道（原本的毛石花台拿掉）
     { const q = T.stairs.find((s) => s.name === "圖書館側門"), e = edges(ring).sort((p, r) => r.n[0] - p.n[0])[0], s = (q.b[0] - e.a[0]) * e.u[0] + (q.b[1] - e.a[1]) * e.u[1]; rect(e, s - 0.9, s + 0.9, lo, lo + 2.5, -2.74, 0x57636a, 0.9); for (const k of [-1, 0.86]) box(e, s + k, s + k + 0.14, lo, lo + 2.6, -2.76, -2.66, WHITE); box(e, s - 1.6, s + 1.6, lo - 1.4, lo, -2.8, 0.2, 0xcac2b2); }
     makeBuildings.libFront = { f, sc, lo }; flush();
   }
@@ -538,8 +538,6 @@ export function hedgeSpots({ C, T }) {
   const nearRoad = (x, z) => rd.some((l) => l.some((p, i) => { if (!i) return false; const a = l[i - 1], dx = p[0] - a[0], dz = p[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < 3.4; }));
   const free = (x, z) => !nearRoad(x, z) && !T.onStair(x, z, 1.2) && !T.passages.some((p) => Math.hypot(x - p.a[0], z - p.a[1]) < 7 || Math.hypot(x - p.b[0], z - p.b[1]) < 7) && T.slope(x, z) < 0.45 && inPoly(x, z, C.boundary) && !C.buildings.some((b) => inPoly(x, z, b.poly));
   const row = (f, s0, s1, d, gap, s, hex, y, always) => { for (let t = s0; t < s1; t += gap) { const p = f.P(t, 0, d + Math.sin(t * 3.1) * 0.15); if (always || free(p[0], p[2])) list.push([p[0], p[2], s * (0.85 + ((t * 37) % 1) * 0.3), hex, y]); } };
-  const { f, sc, lo } = makeBuildings.libFront;
-  for (const [a, b] of [[1.5, sc - 4.2], [sc + 4.2, f.L - 2.5]]) { row(f, Math.min(a, b), Math.max(a, b), 1.45, 1.3, 0.82, 0xffffff, lo + 0.05, true); row(f, Math.min(a, b) + 0.6, Math.max(a, b), 0.5, 1.9, 1, 0xd8ecc8, lo + 0.05, true); }
   const TINT = { 行政大樓: 0xffffff, 復興大樓: 0xf2f3b8, 實踐樓: 0xffffff, 敬業樓: 0xeaf2c4, 樂群樓: 0xffffff, 勤學樓: 0xffffff, 篤行樓: 0xf2f3b8, 自強樓: 0xffffff, 科學館: 0xf2f3b8, 莊敬樓: 0xffffff, 藝術大樓: 0xeaf2c4, 男生宿舍: 0xffffff, 女生宿舍: 0xffffff };
   C.buildings.forEach((b) => { if (!TINT[b.name]) return; const r = orient(b.poly); r.map((p, i) => frame(p, r[(i + 1) % r.length])).forEach((e, i) => { if (e.L > 16 && (b.name !== "行政大樓" || e.n[0] > -0.6)) row(e, 2, e.L - 2, 1.4, 1.7, 0.85, TINT[b.name]); }); });
   { const b = C.buildings.find((q) => q.name === "藝術大樓"), r = orient(b.poly); r.map((p, i) => frame(p, r[(i + 1) % r.length])).forEach((e) => { if (e.L > 8 && (e.a[1] + e.b[1]) / 2 > 64) { row(e, 2, e.L - 2, -1.7, 1.7, 0.8, 0xeaf2c4, b.top + 0.1, true); row(e, 4, e.L - 4, -3.2, 2.6, 1.1, 0xffffff, b.top + 0.1, true); } }); } // 頂樓的空中花圃
