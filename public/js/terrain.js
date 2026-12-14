@@ -25,7 +25,8 @@ export const libAt = (s, d) => [+(LIB.a[0] + LIB.u[0] * s + LIB.n[0] * d).toFixe
 // 平台靠東那段一路鋪到行政大樓後牆，行政大樓廣場只能走樓梯上來
 export const LIB_STAIR_S = 12.9;   // 12/12 照片：樓梯在圖書館招牌正下方，右邊還有一段石牆才到行政大樓
 // 12/14 影片 IMG_7089：平台比中正堂廣場低 6 階，平台右邊沿圖書館的小路走到底（s≈35）上 6 階才到廣場
-export const LIB_TERRACE = [libAt(8, -0.5), libAt(35, -0.5), libAt(35, 12), libAt(24, 12), libAt(24, 5), libAt(8, 5)];
+// 12/14 使用者：第二段樓梯左右都是走道，左邊一直到圖書館西角（s＝0）切齊，放桌椅
+export const LIB_TERRACE = [libAt(0, -0.5), libAt(35, -0.5), libAt(35, 12), libAt(24, 12), libAt(24, 5), libAt(0, 5)];
 // 12/14 影片：中正堂朝操場那一面（長方形大廳的短邊）s＝從西角往東南、d＝往操場離牆；莊敬樓正面（朝操場）同樣寫法；紅樓梯 t＝往上、w＝往右手邊
 const frameAt = (a, u, n) => (s, d) => [+(a[0] + u[0] * s + n[0] * d).toFixed(2), +(a[1] + u[1] * s + n[1] * d).toFixed(2)];
 export const hallAt = frameAt([21.3, -0.2], [0.858, 0.514], [-0.514, 0.858]);

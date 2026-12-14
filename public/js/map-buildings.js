@@ -443,8 +443,8 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
   flush();
   /* ================= 圖書館前平台的石砌擋土牆（平台 18.5、行政大樓廣場 17），上緣一道矮牆 ================= */
   {
-    const S = LIB_STAIR_S, lo = lift(17) - 0.6, top = lift(18.2) + 0.5, wallAt = (a, b) => { const f = frame(a, b); box(f, 0, f.L, lo, top, -0.18, 0.18, STONE); box(f, -0.05, f.L + 0.05, top, top + 0.1, -0.24, 0.24, 0xe2dccf); };
-    wallAt(libAt(8, 5.1), libAt(S - 2.05, 5.1)); wallAt(libAt(S + 2.05, 5.1), libAt(24, 5.1)); wallAt(libAt(24, 5.1), libAt(24, 8.3)); wallAt(libAt(8, -0.3), libAt(8, 5.1));
+    const S = LIB_STAIR_S, top = lift(18.2) + 0.5, wallAt = (a, b, lo = lift(17) - 0.6) => { const f = frame(a, b); box(f, 0, f.L, lo, top, -0.18, 0.18, STONE); box(f, -0.05, f.L + 0.05, top, top + 0.1, -0.24, 0.24, 0xe2dccf); };
+    wallAt(libAt(-0.1, 5.1), libAt(S - 2.05, 5.1), lift(14.9) - 0.6); wallAt(libAt(S + 2.05, 5.1), libAt(24, 5.1)); wallAt(libAt(24, 5.1), libAt(24, 8.3)); wallAt(libAt(-0.1, -0.3), libAt(-0.1, 5.1), lift(14.9) - 0.6);
   }
   flush();
   /* ================= 校界矮牆、校外白色量體 ================= */
@@ -468,6 +468,8 @@ export function makeProps({ scene, C, T, mats, shadow }) {
   [[-30, -36], [-24, -50], [-4, -48], [-20, -29], [14, -42], [31, -56], [45, -48], [8, -17], [10, -69], [-3, -76], [27, -61], [39.6, -88.6], [49, -83.5]].forEach((p) => lamp(...p));
   const table = (x, z, ry) => { const y = hAt(x, z), c = Math.cos(ry), s = Math.sin(ry); box(x, y + 0.68, z, 1.9, 0.09, 0.85, ry, 0xa8754f); for (const d of [-0.75, 0.75]) box(x + s * d, y + 0.38, z + c * d, 1.9, 0.08, 0.3, ry, 0x9a6a47); for (const e of [-0.6, 0.6]) box(x + c * e, y, z - s * e, 0.1, 0.68, 1.5, ry, 0x7e5539); };
   table(4, -73.6, -0.46); table(12, -69.6, -0.46); table(20, -65.8, -0.46);
+  // 12/14 使用者：圖書館第二段樓梯左邊的平台，放跟復興大樓前一樣的桌椅
+  for (const s of [2.2, 5.5, 8.8]) table(...libAt(s, 2.6), -0.46);
   // 白色拱形雕塑：三條交會的弧線（照片 6、24）
   { const x = -21.6, z = -31, y = hAt(x, z), k = 0.67; for (const [ry, r, t] of [[0.52, 2.7, 0.26], [1.25, 2.3, 0.22], [-0.2, 2.4, 0.22]]) W.geo(new THREE.TorusGeometry(r * k, t * k, 9, 26, Math.PI), 0xfdfaf2, M4(x, y, z, 0, ry, 0, 1, 0.95, 1)); W.geo(new THREE.CylinderGeometry(3.3 * k, 3.5 * k, 0.25, 30), 0xddd6c8, M4(x, y + 0.08, z)); } // 12/12 使用者：縮小約 1/3
   // 校門：白色彎曲門柱、金色弧線、綠色伸縮門（照片 25）
