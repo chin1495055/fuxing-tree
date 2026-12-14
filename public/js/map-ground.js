@@ -2,9 +2,9 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_END } from "./terrain.js";
+import { GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_END, PLAZA, LIB_TERRACE, RED_LANDING, RED_TOP, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt } from "./terrain.js";
 
-const PZ = [[44.5, -43.5], [49, -40], [40, -24], [27, -15.5], [21, -13.6], [4, -13.2], [9, -31], [12, -40], [13.1, -39.6], [24.1, -60.7], [30.6, -59.4], [40.2, -54.9], [47, -50]]; // 中正堂門口廣場
+const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
 // 三角校徽的圖樣（從照片「中正堂正面」換算成平面）：x＝面對中正堂時的右邊、y＝往中正堂；三個角在半徑 1 的圓上
 const EMBLEM = [
@@ -136,6 +136,18 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       fill(walk, "#c9c4b8"); tiles(walk, [0.5, -0.866], 1.2, 1.2, 0.05, true, (r) => ["#c9c4b8", "#bdb8ac", "#d3cec2", "#b4afa3"][Math.floor(r * 4)]);
       fill(q(-2, LANE_END - 1, 5.2, 9), "#a3a3a3"); line([laneAt(-2, 5.2), laneAt(LANE_END, 5.2)], "#ddd7c9", 0.25);
       fill(q(LANE_END + 2.3, LANE_END + 9, -0.5, 11), "#b5afa4"); // 樓梯上面棚子底下的水泥地
+    }
+    { // 12/14 影片：各段路的鋪面
+      fill(QX_DRIVE, "#98989a"); spray(QX_DRIVE, 120, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓前柏油車道
+      const SL = (d) => offsetLine(SLOPE_PTS, d).map((p) => [p[0], p[1]]);
+      line(SL(3.65), "#cfc9bc", 1.3); line(SL(5.75), "#7f9a55", 2.6); line(SL(7.05), "#b9b2a2", 0.3); // 復興坡：石板人行道、花台
+      fill(LIB_TERRACE, "#cdc8bd"); tiles(LIB_TERRACE, [0.888, 0.459], 2.4, 2.4, 0.03, false, (r) => ["#cdc8bd", "#c6c1b5", "#d3cec3"][Math.floor(r * 3)]); // 圖書館前水泥平台
+      const brick = (p, u) => { fill(p, "#a97f6d"); tiles(p, u, 0.8, 0.4, 0.03, true, (r) => ["#c9907c", "#bd8472", "#d39f8b", "#c48b78"][Math.floor(r * 4)]); };
+      brick(RED_LANDING, [0.804, 0.595]); brick(RED_TOP, [0.804, 0.595]); // 紅樓梯平台：紅磚
+      for (const [p, u] of [[HEX_PATH, [0.858, 0.514]], [HEX_PATH2, [0.95, 0.31]]]) { fill(p, "#86655a"); tiles(p, u, 0.52, 0.45, 0.035, true, (r) => ["#9b7464", "#8d695a", "#a47d6c", "#94705f"][Math.floor(r * 4)]); } // 咖啡紅六角磚小路
+      for (const p of [ZJ_FRONT, ZJ_YARD]) fill(p, "#bdb8ad"); for (let s = 9; s < 53; s += 3) line([zjAt(s, -0.3), zjAt(s, 3.4)], "#a8705c", 0.14); line([zjAt(8.6, 1.7), zjAt(53, 1.7)], "#a8705c", 0.14); // 莊敬樓前：水泥地嵌紅磚線
+      fill(FLAG_PAD, "#eeece6"); tiles(FLAG_PAD, [-0.417, 0.909], 0.6, 0.6, 0.025, false, (r) => ["#f1efea", "#e9e7e1", "#f4f2ee"][Math.floor(r * 3)]); // 升旗台：白方磁磚
+      fill(MEET_PIT, "#7b7975"); // 地下會議室入口：下沉的暗色地坪
     }
     fill(STONE_PAD, "#93a573"); tiles(STONE_PAD, [0.889, 0.459], 1.3, 1.3, 0.06, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad", "#dad6cb", "#c5c1b4"][Math.floor(r * 5)]); line(STONE_PAD, "#e6e0d3", 0.45, true);
     fill(BRICK, "#a97f6d"); tiles(BRICK, [0.898, 0.44], 0.8, 0.4, 0.03, true, (r) => ["#c9907c", "#bd8472", "#d39f8b", "#b9a497", "#c48b78"][Math.floor(r * 5)]);

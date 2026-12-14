@@ -19,6 +19,10 @@ export function applyLayoutFixes(C) {
   const jy = C.buildings.find((b) => b.name === "敬業樓");
   if (jy) { const i = jy.poly.findIndex(([x, z]) => Math.abs(x - 103.6) < 0.1 && Math.abs(z + 47.1) < 0.1); if (i >= 0) jy.poly.splice(i + 1, 0, [103.3, -40.6], [96.1, -44.2]); }
 
+  // 12/14 影片：中正堂南角跟莊敬樓北端之間有一條小路通到藝術大樓前，莊敬樓北端往南收 1.4 m 讓出路
+  const zj = C.buildings.find((b) => b.name === "莊敬樓");
+  if (zj) zj.poly = zj.poly.map(([x, z]) => (Math.abs(x - 47.1) < 0.1 && Math.abs(z - 18.3) < 0.1) || (Math.abs(x - 52.3) < 0.1 && Math.abs(z - 20.7) < 0.1) ? [+(x - 0.58).toFixed(2), +(z + 1.27).toFixed(2)] : [x, z]);
+
   // 司令台當成一棟小建築（導航會繞過去、地圖上有名字）；細節在 map-buildings.js
   const { c, u, len, depth } = STAGE, n = [-u[1], u[0]];
   const P = (a, b) => [+(c[0] + u[0] * a + n[0] * b).toFixed(2), +(c[1] + u[1] * a + n[1] * b).toFixed(2)];
@@ -35,7 +39,7 @@ export function applyLayoutFixes(C) {
     const k = line.findIndex(([x, z]) => Math.abs(x - 9.5) < 0.2 && Math.abs(z + 10.6) < 0.2);
     if (i < 0 || k < 0) { roads.push([kind, line]); return; }
     roads.push([kind, line.slice(0, i + 1)]);
-    roads.push([kind, [[11, -14], ...line.slice(k)]]); // 從廣場南緣開始往下
+    roads.push([kind, [[12.5, -29], [13, -14.5], ...line.slice(k + 1)]]); // 12/14：復興坡從廣場西南角往南下到紅樓梯頂，再往西下坡
   });
   C.roads = roads;
 
