@@ -10,7 +10,7 @@ import { createAnimals } from "./map-animals.js";
 import { createForest } from "./map-trees.js";
 import { makeGround, SUN_DIR } from "./map-ground.js";
 import { makeBuildings, makeProps } from "./map-buildings.js";
-import { SCULPTURE, SLOPE_PTS, PLANTER_OFF } from "./terrain.js";
+import { SCULPTURE, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D } from "./terrain.js";
 
 const V3 = THREE.Vector3;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -112,6 +112,8 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     });
     // 12/12 使用者：落在校內道路上的樹移到路邊
     (C.roads || []).forEach(([, l]) => { const r = near(l, false), lim = 3.3; if (r && r.d < lim) { const k = r.d > 0.01 ? lim / r.d : 0; o.x = r.cx + (o.x - r.cx) * k; o.z = r.cz + (o.z - r.cz) * k; } });
+    // 12/14 使用者：復興大樓前那排榕樹種在牆前的花台裡（花台中線）
+    { const s = (o.x - 42.9) * 0.9 + (o.z + 58.9) * 0.437, d = (o.x - 42.9) * -0.437 + (o.z + 58.9) * 0.9; if (s > 0 && s < FX_END && d > -1 && d < 9) { const dd = FX_PLANTER_D / 2 - d; o.x += -0.437 * dd; o.z += 0.9 * dd; } }
     // 12/14 影片 IMG_7078：復興坡靠操場那一側的樹種在跟路面同高的花台裡，不是從操場長出來：移到花台中線
     { let best = null; for (let i = 0; i < SLOPE_PTS.length - 1; i++) { const [px, pz] = SLOPE_PTS[i], [qx, qz] = SLOPE_PTS[i + 1], dx = qx - px, dz = qz - pz, L = Math.hypot(dx, dz), t = Math.max(0, Math.min(1, ((o.x - px) * dx + (o.z - pz) * dz) / (L * L))), cx = px + dx * t, cz = pz + dz * t, side = ((o.x - cx) * dz - (o.z - cz) * dx) / L, d = Math.hypot(o.x - cx, o.z - cz); if (side > 0 && !(i === 0 && t === 0) && (!best || d < best.d)) best = { d, cx, cz, nx: dz / L, nz: -dx / L }; }
       if (best && best.d > 2 && best.d < 12) { o.x = best.cx + best.nx * (PLANTER_OFF + 0.6); o.z = best.cz + best.nz * (PLANTER_OFF + 0.6); } }

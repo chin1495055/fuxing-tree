@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_END, PLAZA, LIB_TERRACE, RED_LANDING, RED_TOP, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt } from "./terrain.js";
+import { GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_END, PLAZA, LIB_TERRACE, RED_LANDING, RED_TOP, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY } from "./terrain.js";
 
 const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -147,6 +147,9 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       for (const p of [ZJ_FRONT, ZJ_YARD]) fill(p, "#bdb8ad"); for (let s = 9; s < 53; s += 3) line([zjAt(s, -0.3), zjAt(s, 3.4)], "#a8705c", 0.14); line([zjAt(8.6, 1.7), zjAt(53, 1.7)], "#a8705c", 0.14); // 莊敬樓前：水泥地嵌紅磚線
       fill(FLAG_PAD, "#eeece6"); tiles(FLAG_PAD, [-0.417, 0.909], 0.6, 0.6, 0.025, false, (r) => ["#f1efea", "#e9e7e1", "#f4f2ee"][Math.floor(r * 3)]); // 升旗台：白方磁磚
       fill(MEET_PIT, "#7b7975"); // 地下會議室入口：下沉的暗色地坪
+      line(COVERWAY, "#cfc9bc", 3.2); line(COVERWAY, "#c6c0b3", 0.08); // 風雨走廊底下的步道
+      fill(FX_WALK, "#b0aca4"); tiles(FX_WALK, [0.9, 0.437], 1.2, 1.2, 0.04, false, (r) => ["#b4b0a8", "#aaa69e", "#bab6ae"][Math.floor(r * 3)]); // 中正堂與復興大樓之間的走道
+      fill(FX_PLANTER, "#6f8f4c"); spray(FX_PLANTER, 90, ["#7d9c57", "#62803f"], 0.4, 1.6, 0.3); // 復興大樓前花台
     }
     fill(STONE_PAD, "#93a573"); tiles(STONE_PAD, [0.889, 0.459], 1.3, 1.3, 0.06, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad", "#dad6cb", "#c5c1b4"][Math.floor(r * 5)]); line(STONE_PAD, "#e6e0d3", 0.45, true);
     // 圖書館前水泥平台（要畫在石板地後面，不然被石板地的綠縫蓋掉）

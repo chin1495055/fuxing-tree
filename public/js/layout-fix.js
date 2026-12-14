@@ -23,6 +23,10 @@ export function applyLayoutFixes(C) {
   const zj = C.buildings.find((b) => b.name === "莊敬樓");
   if (zj) zj.poly = zj.poly.map(([x, z]) => (Math.abs(x - 47.1) < 0.1 && Math.abs(z - 18.3) < 0.1) || (Math.abs(x - 52.3) < 0.1 && Math.abs(z - 20.7) < 0.1) ? [+(x - 0.58).toFixed(2), +(z + 1.27).toFixed(2)] : [x, z]);
 
+  // 12/14 對空拍圖：篤行樓靠復興坡那一頭多了約 2 m，往回縮（沿長邊往西）
+  const dx = C.buildings.find((b) => b.name === "篤行樓");
+  if (dx) dx.poly = dx.poly.map(([x, z]) => (Math.abs(x + 33.2) < 0.1 && Math.abs(z - 25.2) < 0.1) || (Math.abs(x + 27.5) < 0.1 && Math.abs(z - 15) < 0.1) ? [+(x - 1.75).toFixed(2), +(z - 0.97).toFixed(2)] : [x, z]);
+
   // 司令台當成一棟小建築（導航會繞過去、地圖上有名字）；細節在 map-buildings.js
   const { c, u, len, depth } = STAGE, n = [-u[1], u[0]];
   const P = (a, b) => [+(c[0] + u[0] * a + n[0] * b).toFixed(2), +(c[1] + u[1] * a + n[1] * b).toFixed(2)];
@@ -41,6 +45,8 @@ export function applyLayoutFixes(C) {
     roads.push([kind, line.slice(0, i + 1)]);
     roads.push([kind, [[12.5, -29], [13, -14.5], ...line.slice(k + 1)]]); // 12/14：復興坡從廣場西南角往南下到紅樓梯頂，再往西下坡
   });
+  // 12/14 對空拍圖：復興坡在篤行、自強這一段往操場那側移 1.5 m，對齊實際柏油路，路跟大樓之間留人行道
+  roads.forEach(([, l]) => { const i = l.findIndex(([x, z]) => Math.abs(x + 43.2) < 0.1 && Math.abs(z - 42.5) < 0.1); if (i > 0 && Math.abs(l[i - 1][0] + 20.5) < 0.1) { l[i] = [-41.95, 43.33]; l.splice(i, 0, [-24.93, 17.91]); } });
   C.roads = roads;
 
   // 清冊座標落在中正堂屋裡的 4 棵樹（3 棵小葉南洋杉、1 棵側柏）：移到正門口兩旁（12/11 使用者同意）。
