@@ -1198,8 +1198,46 @@ function cheerRow(a) {
     const got = CHEERS.filter(([k]) => n(k));
     return got.length ? `<div class="cheers got">${got.map(([k, label]) => `<span class="cheer-tag">${label} ×${n(k)}</span>`).join("")}</div>` : "";
   }
-  return `<div class="cheers">${CHEERS.map(([k, label]) =>
+  return `<div class="cheers" data-row="${esc(a.playerId + "|" + a.species)}">${CHEERS.map(([k, label]) =>
     `<button type="button" class="${a.myCheer === k ? "on" : ""}" data-cheer="${k}" data-to="${esc(a.playerId)}" data-sp="${esc(a.species)}" aria-pressed="${a.myCheer === k}">${label}${n(k) ? ` ${n(k)}` : ""}</button>`).join("")}</div>`;
+}
+// 加油貼圖：按下去先在畫面上改好（只換那一列），再在背景送出。
+// 同一則動態連按時，請求照順序一個一個送，只拿最後一次的伺服器結果對回畫面。
+const cheerQueue = {}, cheerSeq = {};
+function drawCheerRow(a, focusKind) {
+  const row = document.querySelector(`.cheers[data-row="${CSS.escape(a.playerId + "|" + a.species)}"]`);
+  if (!row) return;
+  row.outerHTML = cheerRow(a);
+  if (focusKind) document.querySelector(`.cheers[data-row="${CSS.escape(a.playerId + "|" + a.species)}"] [data-cheer="${focusKind}"]`)?.focus();
+}
+function pressCheer(btn) {
+  const to = btn.dataset.to, sp = btn.dataset.sp, key = to + "|" + sp;
+  const a = team?.activity?.find((x) => x.playerId === to && x.species === sp);
+  if (!a) return;
+  const kind = btn.dataset.cheer;
+  const next = a.myCheer === kind ? "none" : kind;   // 按同一個貼圖第二次＝收回
+  const counts = { ...(a.cheers || {}) };
+  if (a.myCheer) counts[a.myCheer] = (counts[a.myCheer] || 0) - 1;
+  if (next !== "none") counts[next] = (counts[next] || 0) + 1;
+  for (const k of Object.keys(counts)) if (counts[k] <= 0) delete counts[k];
+  a.cheers = counts; a.myCheer = next === "none" ? null : next;
+  drawCheerRow(a, btn === document.activeElement ? kind : null);
+  if (next !== "none") SFX.tap();
+  const seq = cheerSeq[key] = (cheerSeq[key] || 0) + 1;
+  cheerQueue[key] = (cheerQueue[key] || Promise.resolve())
+    .then(() => api.cheer(to, sp, next))
+    .then((t) => {
+      if (cheerSeq[key] !== seq) return;   // 後面還有新的點擊，等最後一次
+      // 只把這一則的數字換成伺服器的（別的列可能也正在送，不整個換掉 team）
+      const s = t?.activity?.find((x) => x.playerId === to && x.species === sp);
+      const cur = team?.activity?.find((x) => x.playerId === to && x.species === sp);
+      if (!s || !cur) return;
+      cur.cheers = s.cheers || {}; cur.myCheer = s.myCheer || null;
+      drawCheerRow(cur);
+    }, (err) => {
+      toast(err.message, 4000);
+      if (cheerSeq[key] === seq) renderTeam();   // 失敗：整頁重新抓，回到伺服器上的狀態
+    });
 }
 // 隊伍拼圖：校園小地圖分成 9 塊（public/js/zones.js），全隊在那一塊認識夠多棵樹就點亮。
 // 小地圖：x 往右、z 往下（跟地圖一開始的方向一樣）。每一塊＝那塊樹的外圍輪廓＋建築＋樹點。
@@ -1388,16 +1426,7 @@ async function renderTeam() {
       }
       return;
     }
-    if (c) {
-      // 按同一個貼圖第二次＝收回
-      const next = c.classList.contains("on") ? "none" : c.dataset.cheer;
-      c.closest(".cheers").querySelectorAll("button").forEach((b) => (b.disabled = true));
-      try {
-        team = await api.cheer(c.dataset.to, c.dataset.sp, next);
-        if (next !== "none") SFX.tap();
-      } catch (err) { toast(err.message, 4000); }
-      return renderTeam();
-    }
+    if (c) return pressCheer(c);
     try {
       if (r && await confirmBox(`檢舉「${r.dataset.name}」？`, "老師會收到通知，確認暱稱不適當後會請對方改名。", "檢舉")) {
         await api.reportNickname(r.dataset.report, "nickname");
