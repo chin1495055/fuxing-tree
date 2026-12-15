@@ -50,7 +50,10 @@ export const HEX_PATH = [rsAt(5.6, 2.4), hallAt(-4, 0.6), hallAt(31, 0.9), hallA
 export const HEX_PATH2 = [[46.5, 16.9], [53.4, 18.9], [60, 20.6], [66.5, 23], [65.3, 26.2], [59, 24], [52.5, 22.6], [46.2, 19.4]];
 export const ZJ_FRONT = [zjAt(8.6, -0.3), zjAt(53, -0.3), zjAt(53, 3.4), zjAt(8.6, 3.4)];
 export const ZJ_YARD = [zjAt(30, -0.3), zjAt(38, -0.3), zjAt(38, 7), zjAt(30, 7)];
-export const FLAG_PAD = [zjAt(14, 3.5), zjAt(31, 3.5), zjAt(31, 10.1), zjAt(14, 10.1)];
+// 12/15 使用者空拍圖淺藍框＋照片＋影片 IMG_7095：升旗台在跑道北側、莊敬樓和科學館交界前（只有旗桿，國旗在司令台）
+// fgAt(s, d)：s 沿跑道往北（0＝靠莊敬樓那端），d 從跑道邊往後（往兩棟樓）；前段 22 m 寬、5.5 m 深，後段中間再往後凸一塊
+export const fgAt = frameAt([18.33, 56.62], [-0.513, 0.859], [0.859, 0.513]);
+export const FLAG_PAD = [fgAt(0, 1.8), fgAt(22, 1.8), fgAt(22, 5.5), fgAt(17.8, 5.5), fgAt(17.8, 10.2), fgAt(4.8, 10.2), fgAt(4.8, 5.5), fgAt(0, 5.5)];
 export const MEET_PIT = [rsAt(-7, -5.6), rsAt(-3.8, -5.6), rsAt(-3.8, -2.6), rsAt(-7, -2.6)];
 // 12/15 使用者在空拍圖上標：車道沿勤學樓北面往東，繞過勤學樓東北角，緩降接上復興坡；靠行政大樓那側是一道緩升石砌擋土牆
 export const QX_DRIVE = [[-28.6, -33.5], [-27.2, -27.5], [-24.9, -23.2], [-23.4, -19.6], [-23.4, -17], [-19.6, -16.4], [-16.9, -17.2], [-14.3, -10.4], [-21.0, -10.0], [-21.16, -10.37], [-26.5, -13.5], [-31, -20], [-40, -24.5], [-41, -31], [-31.5, -32]];
@@ -108,7 +111,8 @@ const PADS = [
   // 小路往操場那一側下樓梯到莊敬樓前門（比跑道低約 1 m），再沿樓前走到升旗台（跑道上方 3～4 階，面對篤行樓）
   { name: "莊敬樓前", h: 9, poly: ZJ_FRONT },
   { name: "莊敬樓前小廣場", h: 9, poly: ZJ_YARD },
-  { name: "升旗台", h: 10.6, poly: FLAG_PAD },
+  { name: "升旗台", h: 10.9, poly: FLAG_PAD },
+  { name: "升旗台地基", h: 10.9, final: true, poly: [fgAt(-0.4, 1.8), fgAt(22.4, 1.8), fgAt(22.4, 6.8), fgAt(19, 6.8), fgAt(19, 11.8), fgAt(4.6, 11.8), fgAt(4.6, 6.8), fgAt(2.9, 6.8), fgAt(2.9, 5.9), fgAt(-0.4, 5.9)] }, // 格子 2 m：背面往下掉，平台要多壓一圈才會整片平
   // 紅樓梯紅磚牆那一側往下通到地下會議室（只做外觀）
   // 12/12 照片「穿堂到敬業樓」：穿堂北口跟復興大樓一樓同高，出去要再爬一段樓梯才到中庭
   { name: "行政大樓門廊", h: 18, poly: [[-14.66, -26.28], [-8.74, -36.72], [-10.65, -37.8], [-16.57, -27.36]] },
@@ -165,12 +169,13 @@ const STAIRS = [
   { name: "圖書館側門", a: [17.85, -45.06], b: [14.07, -47], ha: 18.9, hb: 19.3, w: 2.6, n: 3, land: { k: 3, len: 3.07 }, balustrade: true },  // 12/14 使用者：側門口只比中正堂廣場高 3 階；上去平平走進騎樓到門口
   // 12/14 影片 IMG_7086：勤學樓前車道貼擋土牆往北爬上行政大樓前石板地，只有靠車道那側一道金屬扶手
   // 12/15 使用者照片：貼著擋土牆的「人」字形樓梯，左右兩段各從車道往中間爬，中間頂端一小塊平台接行政大樓前石板地；外側各一道扶手
-  { name: "勤學樓旁擋土牆樓梯", a: [-23.4, -16.25], b: [-20.7, -16.25], ha: 14.9, hb: 17, w: 1.8, n: 9, railR: true },
-  { name: "勤學樓旁擋土牆樓梯（右段）", a: [-16.6, -16.25], b: [-19.3, -16.25], ha: 14.9, hb: 17, w: 1.8, n: 9, railL: true },
+  { name: "勤學樓旁擋土牆樓梯", a: [-23.4, -16.25], b: [-20.7, -16.25], ha: 14.9, hb: 17, w: 1.8, n: 9, terrazzo: true, noRail: true }, // 12/15 照片：灰色磨石子、沒有欄杆
+  { name: "人字形樓梯頂平台", a: [-20.75, -16.25], b: [-19.25, -16.25], ha: 17, hb: 17, w: 1.8, n: 1, hidden: true }, // 只用來走路（頂端那塊方形平面在 map-buildings 畫）
+  { name: "勤學樓旁擋土牆樓梯（右段）", a: [-16.6, -16.25], b: [-19.3, -16.25], ha: 14.9, hb: 17, w: 1.8, n: 9, terrazzo: true, noRail: true },
   // 12/15 使用者：紅樓梯旁那道往地下會議室的窄樓梯是多做的，刪除
   { name: "小路往莊敬樓前門", a: zjAt(9.2, 1.6), b: zjAt(0.8, 1.6), ha: 9, hb: P_RED, w: 2.6, n: 20, land: { k: 10, len: 1.2 } },
-  { name: "升旗台樓梯", a: zjAt(34.3, 5.2), b: zjAt(30.6, 5.2), ha: 9, hb: 10.6, w: 2.6, n: 10, pink: true, noRail: true },
-  { name: "升旗台前長台階", a: zjAt(22.5, 11.3), b: zjAt(22.5, 10.1), ha: 10, hb: 10.6, w: 17, n: 4, noRail: true, tile: true, pink: true },
+  { name: "升旗台前長台階", a: fgAt(11, 0), b: fgAt(11, 1.8), ha: 10, hb: 10.9, w: 22, n: 5, noRail: true }, // 照片：整排灰綠色台階從跑道上去
+  { name: "升旗台側樓梯", a: fgAt(3.9, 10.4), b: fgAt(3.9, 5.6), ha: 9, hb: 10.9, w: 1.6, n: 10, pink: true, noRail: true }, // 空拍圖紅線：後段左邊往莊敬樓前門下去
   // 12/14 使用者：進樓的樓梯當學生找樹的定位點（只做自強、篤行、勤學）
   // 12/14 對空拍圖：兩棟的走廊都在北側；樓梯從人行道沿走廊方向往西爬，上去就是一樓走廊東端
   { name: "自強樓入口", a: [-42.88, 37.74], b: [-45.76, 36.13], ha: 8.5, hb: 10, w: 2.2, n: 11, rails2: true, entry: "自強樓", corridor: true },
@@ -215,6 +220,8 @@ export const WATER_TOWER = [34.5, -92];   // 實踐樓、復興大樓、男生�
 export const SCULPTURE = [-16, 9.1];      // 復興坡裝置藝術：靠操場那一側、路邊樹列的空隙裡（12/12 使用者：鐵樹那裡留空，不要有樹）
 export const GUARD = [-27.2, -55.2];      // 校門警衛亭
 const SOLID = [[...WATER_TOWER, 2.6], [...SCULPTURE, 0.9], [...GUARD, 1.8]];
+// 走不過去的長條（多邊形）：人字形樓梯朝車道那面是實心三角牆，只能從兩端的第一階上去
+const WALLS = [[[-22.6, -15.9], [-17.4, -15.9], [-17.4, -14.7], [-22.6, -14.7]]];
 
 /** 樓梯中間的平台：land（一個）或 lands（好幾個），k＝第幾階之後、len＝平台長 */
 const landsOf = (s) => s.lands || (s.land ? [s.land] : []);
@@ -433,6 +440,8 @@ export function createTerrain(C) {
     raster(rectOf(at(-2.4), at(0.8), s.w + 5).poly, (k) => { H[k] = Math.min(H[k], s.ha); });
     raster(s.poly, (k, x, z) => { H[k] = Math.min(H[k], Math.max(s.ha - 0.05, stairH(s, x, z) - ((x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz < s.L / 2 ? 0.8 : 0.1))); });
   });
+  // 磨石子人字形樓梯正面是實心三角牆：樓梯底下的格點壓回車道高度，不然 2 m 格子會在車道上鼓一個包、把三角牆埋掉
+  stairs.filter((s) => s.terrazzo).forEach((s) => raster(s.poly, (k) => { H[k] = Math.min(H[k], s.ha); }));
   // final 的平台最後再壓一次：不被樓梯腳下壓低、中正堂牆邊補高度蓋掉（司令台後方小路要一路平）
   PADS.filter((p) => p.final).forEach((p) => raster(p.poly, (k) => { H[k] = lift(p.h); }));
 
@@ -461,7 +470,7 @@ export function createTerrain(C) {
     return Math.hypot(gx, gz);
   }
   /** 太陡（擋土牆、邊坡）走不過去；樓梯上不算 */
-  const steep = (x, z) => SOLID.some(([a, b, r]) => Math.hypot(x - a, z - b) < r) || !onStair(x, z, 0.6) && slope(x, z) > STEEP;
+  const steep = (x, z) => SOLID.some(([a, b, r]) => Math.hypot(x - a, z - b) < r) || WALLS.some((p) => pointInPoly(x, z, p)) || !onStair(x, z, 0.6) && slope(x, z) > STEEP;
   /** 多邊形範圍內地面最低點（建築的地基從這裡蓋起） */
   function baseOf(poly) {
     let m = Infinity;
