@@ -47,6 +47,8 @@ export function applyLayoutFixes(C) {
   });
   // 12/14 對空拍圖：復興坡在篤行、自強這一段往操場那側移 1.5 m，對齊實際柏油路，路跟大樓之間留人行道
   roads.forEach(([, l]) => { const i = l.findIndex(([x, z]) => Math.abs(x + 43.2) < 0.1 && Math.abs(z - 42.5) < 0.1); if (i > 0 && Math.abs(l[i - 1][0] + 20.5) < 0.1) { l[i] = [-41.95, 43.33]; l.splice(i, 0, [-24.93, 17.91]); } });
+  // 12/15：復興坡底原本最後一點往上衝進操場（操場比路高約 2.9 m、中間有擋土牆），拿掉；接下去的柏油路見 terrain.js 的 LOW_ROAD
+  roads.forEach(([, l]) => { const q = l[l.length - 1]; if (Math.abs(q[0] + 40.8) < 0.1 && Math.abs(q[1] - 61.8) < 0.1) l.pop(); });
   C.roads = roads;
 
   // 清冊座標落在中正堂屋裡的 4 棵樹（3 棵小葉南洋杉、1 棵側柏）：移到正門口兩旁（12/11 使用者同意）。

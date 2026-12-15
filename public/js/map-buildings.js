@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { Buf, M4, orient, inset, frame, offset, inPoly, rng } from "./map-kit.js";
 import { courtsOf } from "./map-ground.js";
-import { stairFrac, WATER_TOWER, SCULPTURE, GUARD, libAt, LIB_STAIR_S, landBefore, lift, zjAt, rsAt, SLOPE_PTS, offsetLine, fxAt, fgAt, FX_PLANTER_D, FX_END, FX_PLANTER_H, COVERWAY, QX_CORRIDOR_END, QX_WALL } from "./terrain.js";
+import { stairFrac, WATER_TOWER, SCULPTURE, GUARD, libAt, LIB_STAIR_S, landBefore, lift, zjAt, rsAt, SLOPE_PTS, offsetLine, fxAt, fgAt, FX_PLANTER_D, FX_END, FX_PLANTER_H, COVERWAY, QX_CORRIDOR_END, QX_WALL, QX_WALL2, QX_BED, QX_BED_IN, ZJ_FENCE, hallAt, LOW_WALL, LOW_ROAD, LOW_H, DORM_WALL, dmAt } from "./terrain.js";
 
 const FH = 3.6, WHITE = 0xfaf6ec, STONE = 0xbcb3a0, MAUVE = 0xd3aa9b;
 
@@ -463,11 +463,60 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
     const f = frame(fgAt(0, 0), fgAt(1, 0)), sg = Math.sign(f.n[0] * 0.859 + f.n[1] * 0.513) || 1, zb = (s0, s1, y0, y1, d0, d1, col) => box(f, s0, s1, y0, y1, Math.min(sg * d0, sg * d1), Math.max(sg * d0, sg * d1), col);
     const y = lift(10.9), PK = 0xd99a8f, lo = 6.5, H = y + 0.9;
     zb(4.8, 17.8, lo, H, 10.2, 10.5, PK);                                   // 後段背面
-    zb(17.8, 18.1, lo, H, 5.5, 10.5, PK); zb(4.5, 4.8, lo, H, 5.5, 10.5, PK); // 後段兩側（左側外面是往下的樓梯）
-    zb(18.1, 22.3, lo, H, 5.5, 5.8, PK); zb(-0.3, 3.1, lo, H, 5.5, 5.8, PK);  // 前段背面（3.1～4.5 留樓梯口）
+    zb(17.8, 18.1, lo, H, 5.5, 10.5, PK); zb(4.5, 4.8, lo, H, 7.6, 10.5, PK); // 後段兩側（左側 5.6～7.6 是側樓梯的口）
+    zb(18.1, 22.3, lo, H, 5.5, 5.8, PK); zb(-0.3, 4.8, lo, H, 5.45, 5.65, PK);  // 前段背面
+    for (const [s0, s1, d0, d1] of [[0, 22, 1.8, 5.5], [4.8, 17.8, 5.5, 10.2]]) { const ns = Math.round((s1 - s0) / 1.2), nd = Math.round((d1 - d0) / 1.2), S = (i) => s0 + ((s1 - s0) * i) / ns, D = (i) => d0 + ((d1 - d0) * i) / nd, q = (s, d) => { const p = fgAt(s, d); return [p[0], y + 0.02, p[1]]; }; for (let i = 0; i < ns; i++) for (let j = 0; j < nd; j++) W.quad(q(S(i), D(j)), q(S(i + 1), D(j)), q(S(i + 1), D(j + 1)), q(S(i), D(j + 1)), UP, [0xf1efea, 0xe9e7e1, 0xf4f2ee][(i * 7 + j * 5) % 3]); } // 平台面：白方磁磚
     zb(22, 22.3, lo, y + 0.5, 1.8, 5.5, PK); zb(-0.3, 0, lo, y + 0.5, 1.8, 5.5, PK); // 兩端
     for (const s of [1, 21]) { const p = fgAt(s, 2.3); W.geo(new THREE.CylinderGeometry(0.07, 0.1, 11, 7), 0xe4e6e6, M4(p[0], y + 5.5, p[1])); W.geo(new THREE.SphereGeometry(0.13, 8, 6), 0xd9b44a, M4(p[0], y + 11.05, p[1])); }
-  }  { // 風雨走廊：一節一節的綠色棚頂（細鋼柱、淺弧形頂），跟著坡往上墊高
+  }
+  { // 12/15 使用者截圖黃線：粉紅磁磚矮牆＋金屬欄杆，從司令台背後沿小路、轉到莊敬樓前，接到升旗台（兩邊高低差也由這道牆擋住）
+    const ST2 = 0xd7dbdc, yp = T.h(...hallAt(20, 2.4)) + 0.03, r3 = rng(1216);
+    // 小路這一段的路面另外畫一片平的（底下的地形格子在牆邊往下掉）：咖啡紅磚
+    for (let i = 0; i < 27; i++) for (let j = 0; j < 8; j++) { const s0 = 14 + i * 0.52, d0 = 0.55 + j * 0.47, q = (s, d) => { const p = hallAt(s, d); return [p[0], yp, p[1]]; }; W.quad(q(s0, d0), q(s0 + 0.52, d0), q(s0 + 0.52, d0 + 0.47), q(s0, d0 + 0.47), UP, [0x9b7464, 0x8d695a, 0xa47d6c, 0x94705f][Math.floor(r3() * 4)]); }
+    for (let i = 0; i < ZJ_FENCE.length - 1; i++) {
+      const f = frame(ZJ_FENCE[i], ZJ_FENCE[i + 1]), n = Math.max(1, Math.round(f.L / 1.8));
+      for (let k = 0; k < n; k++) {
+        const s0 = (f.L * k) / n, s1 = (f.L * (k + 1)) / n, hs = []; for (const s of [s0, (s0 + s1) / 2, s1]) for (const d of [-1.1, 0, 1.1]) { const p = f.P(s, 0, d); hs.push(hAt(p[0], p[2])); }
+        const top = (i === 0 ? Math.max(yp, ...hs) : Math.max(...hs)) + 0.45, lo2 = Math.min(...hs) - 0.4;
+        box(f, s0, s1, lo2, top, -0.12, 0.12, 0xd99a8f); box(f, s0, s1, top, top + 0.07, -0.16, 0.16, 0xe9dfd2);
+        box(f, s0, s0 + 0.06, top, top + 0.75, -0.03, 0.03, ST2); box(f, s1 - 0.06, s1, top, top + 0.75, -0.03, 0.03, ST2);
+        for (const h of [0.35, 0.7]) box(f, s0, s1, top + h, top + h + 0.05, -0.025, 0.025, ST2);
+      }
+    }
+  }
+  { // 12/15 影片 7247 截圖：操場邊的擋土牆——白色方磁磚、紅色花格窗、頂上一圈水泥、再上面是綠色圍網；牆下是柏油路
+    const lo = lift(LOW_H) - 0.5, top = lift(10) + 0.3, GN = 0x62b99c, CC = 0x92928d;
+    for (let i = 0; i < LOW_WALL.length - 1; i++) {
+      const f = frame(LOW_WALL[i], LOW_WALL[i + 1]), m = f.P(f.L / 2, 0, 1.5), dl = inPoly(m[0], m[2], LOW_ROAD) ? 1 : -1; // dl＝路的那一側
+      const at = (d0, d1) => [Math.min(dl * d0, dl * d1), Math.max(dl * d0, dl * d1)];
+      box(f, 0, f.L, lo, top - 0.7, -0.15, 0.15, 0xe6e7e3); box(f, -0.1, f.L + 0.1, top - 0.7, top, -0.2, 0.2, CC);
+      for (let s = 4.4; s < f.L - 1; s += 4.6) { const [a, b] = at(0.15, 0.3); box(f, s - 0.15, s + 0.15, lo, top - 0.7, a, b, CC); } // 水泥柱
+      if (i === 0) for (const [s0, s1] of [[8.2, 10.8], [13.9, 16.4], [17.8, 19.8], [22.6, 24.2], [27, 28.2]]) { const [a, b] = at(0.14, 0.2), [c, d] = at(0.14, 0.24); box(f, s0 - 0.12, s1 + 0.12, lift(LOW_H) + 0.75, lift(LOW_H) + 1.95, a, b, CC); box(f, s0, s1, lift(LOW_H) + 0.87, lift(LOW_H) + 1.83, c, d, 0x9c3328); } // 紅色花格窗
+      const n = Math.max(1, Math.round(f.L / 2.6)); for (let k = 0; k <= n; k++) { const s = (f.L * k) / n; box(f, s - 0.05, s + 0.05, top, top + 2.4, -0.05, 0.05, GN); }
+      for (const h of [0.1, 0.85, 1.6, 2.35]) box(f, 0, f.L, top + h, top + h + 0.04, -0.02, 0.02, GN);
+      for (let s = 0.45; s < f.L; s += 0.45) box(f, s - 0.01, s + 0.01, top, top + 2.35, -0.01, 0.01, GN);
+      // 操場那側貼牆一圈另外畫平的（地形格子 2 m，牆邊會往路面陷下去）：跑道藍、跑道外緣綠、其他草地
+      if (i < 2) { const TR = C.areas.find((a) => a.kind === "track").poly, nearTr = (x, z) => [0, 1, 2, 3, 4, 5, 6, 7].some((q) => inPoly(x + 2.4 * Math.cos(q * 0.785), z + 2.4 * Math.sin(q * 0.785), TR)), g2 = i ? 0.6 : 0.3, n2 = Math.round(f.L / g2), y = lift(10) + 0.025;
+        for (let k = 0; k < n2; k++) for (let j = 0; j < Math.round(4.2 / g2); j++) { const s0 = (f.L * k) / n2, s1 = (f.L * (k + 1)) / n2, d0 = -dl * j * g2, d1 = -dl * (j + 1) * g2, c = f.P((s0 + s1) / 2, 0, (d0 + d1) / 2); if (i === 0 && s1 < 1.2) continue; W.quad(f.P(s0, y, d0), f.P(s1, y, d0), f.P(s1, y, d1), f.P(s0, y, d1), UP, inPoly(c[0], c[2], TR) ? 0x5aa3d3 : nearTr(c[0], c[2]) ? 0x559d7a : 0xabce80); } }
+    }
+  }
+  { // 女生宿舍門口（第三張照片）：斑駁的水泥圍牆＋尖刺欄杆、咖啡色雙開鐵門、藍色門牌
+    const y = lift(LOW_H), CC = 0x9a9890, DK = 0x4c4540, BR = 0x7d664c;
+    DORM_WALL.forEach(([a, b], i) => {
+      const f = frame(a, b);
+      if (i === 2) { // 大門
+        for (const s of [-0.2, f.L + 0.2]) box(f, s - 0.25, s + 0.25, y - 0.5, y + 2.3, -0.25, 0.25, 0xb3b1a8);
+        for (const h of [0.15, 1.1, 1.9]) box(f, 0.05, f.L - 0.05, y + h, y + h + 0.07, -0.03, 0.03, BR);
+        for (let s = 0.12; s < f.L; s += 0.2) box(f, s - 0.02, s + 0.02, y + 0.1, y + 2.1, -0.02, 0.02, BR);
+        box(f, f.L / 2 - 0.05, f.L / 2 + 0.05, y + 0.05, y + 2.15, -0.05, 0.05, BR); return;
+      }
+      box(f, 0, f.L, y - 0.6, y + 1.45, -0.12, 0.12, CC); box(f, -0.1, f.L + 0.1, y + 1.45, y + 1.58, -0.18, 0.18, 0xb3b1a8);
+      for (const h of [0.15, 0.75]) box(f, 0, f.L, y + 1.58 + h, y + 1.62 + h, -0.02, 0.02, DK);
+      for (let s = 0.1; s < f.L; s += 0.28) box(f, s - 0.015, s + 0.015, y + 1.58, y + 2.5, -0.015, 0.015, DK);
+      if (i === 1) { const out = f.n[0] * 0.476 - f.n[1] * 0.879 > 0 ? 1 : -1, d0 = out * 0.13, d1 = out * 0.2; box(f, f.L - 0.75, f.L - 0.4, y + 0.6, y + 1.5, Math.min(d0, d1), Math.max(d0, d1), 0x2f7fb5); box(f, f.L - 1.45, f.L - 0.95, y + 0.4, y + 1.4, Math.min(d0, d1), Math.max(d0, d1), 0xd98a3c); }
+    });
+  }
+  { // 風雨走廊：一節一節的綠色棚頂（細鋼柱、淺弧形頂），跟著坡往上墊高
     const GR = 0x6fae8f, GD = 0x4f8c72, ST = 0x9c9586, hw = 1.6;
     for (let i = 0; i < COVERWAY.length - 1; i++) {
       const A = COVERWAY[i], Bq = COVERWAY[i + 1], f = frame(A, Bq), n = Math.max(1, Math.round(f.L / 3.6)), bl = f.L / n;
@@ -504,6 +553,20 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
         W.quad(f.P(s0, A.hi + h, e), f.P(s1, B.hi + h, e), f.P(s1, B.hi + h, -e), f.P(s0, A.hi + h, -e), UP, CAP);
         W.quad(f.P(s0, A.hi - 0.04, e), f.P(s1, B.hi - 0.04, e), f.P(s1, B.hi + h, e), f.P(s0, A.hi + h, e), N3(f.n, A.dl), CAP, [0.85, 0.85, 0.95, 0.95]);
       }
+    }
+    { // 12/15 使用者空拍圖紫線：同一道牆沿車道接到彩虹大樓梯旁，牆後是跟行政大樓門口同高的花台
+      const lo = lift(14.9) - 0.4, hi = lift(17) + 0.3, h = 0.28;
+      for (let i = 0; i < QX_WALL2.length - 1; i++) {
+        const f = frame(QX_WALL2[i], QX_WALL2[i + 1]), n = Math.max(1, Math.ceil(f.L / 0.7)), m = f.P(f.L / 2, 0, 1), dl = inPoly(m[0], m[2], QX_BED) ? -1 : 1, d = dl * 0.24, e = d * 1.4;
+        for (let k = 0; k < n; k++) {
+          const s0 = (f.L * k) / n, s1 = (f.L * (k + 1)) / n, ym = (lo + hi) / 2;
+          for (const [a, b] of [[lo, ym], [ym, hi]]) { const c = 0.65 + rnd() * 0.45; W.quad(f.P(s0, a, d), f.P(s1, a, d), f.P(s1, b, d), f.P(s0, b, d), N3(f.n, dl), 0x4a4741, [c, c, c, c]); }
+        }
+        box(f, -0.08, f.L + 0.08, hi - 0.04, hi + h, -Math.abs(e), Math.abs(e), CAP);
+      }
+      flat(QX_BED, lift(17) + 0.12, 0x6f8f4c); // 花台的土和草
+      { const f = frame(QX_WALL2[QX_WALL2.length - 1], QX_BED_IN[QX_BED_IN.length - 1]); box(f, 0, f.L, lo, hi + h, -0.14, 0.14, CAP); } // 靠彩虹大樓梯那一端
+      const IN = [QX_WALL2[0], ...QX_BED_IN]; for (let i = 0; i < IN.length - 1; i++) { const f = frame(IN[i], IN[i + 1]); box(f, 0, f.L, lift(17) - 0.2, lift(17) + 0.4, -0.12, 0.12, 0xd8d2c5); } // 靠廣場那一邊的矮緣石
     }
     { // 人字形樓梯：頂端一小塊方形平台；朝車道那一面是一整片三角形磨石子牆（兩段樓梯從兩頭往中間爬）
       const TZ = 0x8e8e8a, y1 = lift(17), y0 = lift(14.9) - 0.3, z = -16.25 + 0.92, top = [-20.75, -19.25];
