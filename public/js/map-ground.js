@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_END, PLAZA, LIB_TERRACE, RED_LANDING, RED_TOP, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, XZ_PAVE, XZ_FRONT, QX_ASPHALT } from "./terrain.js";
+import { GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_END, PLAZA, LIB_TERRACE, RED_LANDING, RED_TOP, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, XZ_PAVE, XZ_FRONT, QX_ASPHALT } from "./terrain.js";
 
 const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -139,6 +139,8 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     }
     { // 12/14 影片：各段路的鋪面
       line(QX_LINK.map(([x, z]) => [x, z]), "#98989a", 7.5); // 車道繞過勤學樓東北角接復興坡
+      fill(QX_FRONT, "#98989a"); spray(QX_FRONT, 160, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓前整片柏油
+      fill([[-39.3, -40.2], [-41.7, -30.1], [-45.4, -25.8], [-57.9, -36], [-56, -37.2]], "#98989a"); // 12/15 紅框：校門沿圍牆到停車格那段也是柏油平地
       fill(QX_DRIVE, "#98989a"); spray(QX_DRIVE, 120, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓前柏油車道
       fill(QX_ASPHALT, "#98989a"); spray(QX_ASPHALT, 60, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓東北角到復興坡：整片柏油（對空拍圖，沒有草地）
       for (const p of [XZ_PAVE, XZ_FRONT]) { fill(p, "#c9c4b8"); tiles(p, [0.889, 0.459], 1.3, 1.3, 0.06, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad", "#dad6cb", "#c5c1b4"][Math.floor(r * 5)]); } // 行政大樓旁緩坡、樓梯頂：跟門口一樣的石板磚

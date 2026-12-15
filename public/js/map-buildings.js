@@ -144,7 +144,9 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
         const g = edges(ring).sort((p, q) => q.L - p.L)[0];
         for (const [s0, s1] of [[0.4, 3.8], [g.L - 3.8, g.L - 0.4]]) { box(g, s0, s1, b.top, b.top + 2.3, -1.4, -6.2, 0xf1efe9); keepOff(g, s0, s1, -6.2, -1.4); }
         const tw = [e.P(-0.6, 0, -5.6), e.P(L + 0.6, 0, -5.6), e.P(L + 0.6, 0, 1.6), e.P(-0.6, 0, 1.6)].map((p) => [p[0], p[2]]); // 入口塔（比屋頂高）
-        solar(ring, b.top + 0.02, { from: 1.4, pitch: 1.3, len: 1.9, tilt: 0.06, ends: 4.2, skip: (x, z) => inPoly(x, z, tw) });
+        // 12/15 使用者空拍照片：光電板鋪在主棟西半段和西翼，東半段只有中間一條；東翼、東端是素面屋頂
+        const east = (x, z) => { if ((x + 60.3) * 0.974 + (z + 19.2) * 0.227 <= 21.5) return false; const s = (x + 54.9) * 0.887 + (z + 27.6) * 0.462, n = -(x + 54.9) * 0.462 + (z + 27.6) * 0.887; return !(n > 3.4 && n < 6.6 && s < 35); }; // 東半段只留主棟中間一條
+        solar(ring, b.top + 0.02, { from: 1.4, pitch: 1.3, len: 1.9, tilt: 0.06, ends: 4.2, skip: (x, z) => inPoly(x, z, tw) || east(x, z) });
       }
       // 塔的側面（面對大門的右手邊）：兩排直長窗，兩旁夾混凝土直柱
       const p = e.P(0, 0, -4), q = e.P(0, 0, 1.08), g0 = frame([p[0], p[2]], [q[0], q[2]]), g1 = g0.n[0] * e.u[0] + g0.n[1] * e.u[1] < 0 ? g0 : frame([q[0], q[2]], [p[0], p[2]]);
