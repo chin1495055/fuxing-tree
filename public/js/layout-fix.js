@@ -27,6 +27,12 @@ export function applyLayoutFixes(C) {
   const dx = C.buildings.find((b) => b.name === "篤行樓");
   if (dx) dx.poly = dx.poly.map(([x, z]) => (Math.abs(x + 33.2) < 0.1 && Math.abs(z - 25.2) < 0.1) || (Math.abs(x + 27.5) < 0.1 && Math.abs(z - 15) < 0.1) ? [+(x - 1.75).toFixed(2), +(z - 0.97).toFixed(2)] : [x, z]);
 
+  // 12/15 使用者：女生宿舍往左（遠離操場）推一點，讓出路和擋土牆，不要壓到跑道
+  const gd = C.buildings.find((b) => b.name === "女生宿舍");
+  if (gd) gd.poly = gd.poly.map(([x, z]) => [+(x - 2.64).toFixed(2), +(z - 1.43).toFixed(2)]);
+  // 西端已經貼近圍牆，不能再整棟推：靠跑道那一端再往內縮 2 m（跑道優先）
+  if (gd) gd.poly = gd.poly.map(([x, z]) => (x > -62 ? [+(x - 1.76).toFixed(2), +(z - 0.95).toFixed(2)] : [x, z]));
+
   // 司令台當成一棟小建築（導航會繞過去、地圖上有名字）；細節在 map-buildings.js
   const { c, u, len, depth } = STAGE, n = [-u[1], u[0]];
   const P = (a, b) => [+(c[0] + u[0] * a + n[0] * b).toFixed(2), +(c[1] + u[1] * a + n[1] * b).toFixed(2)];
@@ -49,6 +55,8 @@ export function applyLayoutFixes(C) {
   roads.forEach(([, l]) => { const i = l.findIndex(([x, z]) => Math.abs(x + 43.2) < 0.1 && Math.abs(z - 42.5) < 0.1); if (i > 0 && Math.abs(l[i - 1][0] + 20.5) < 0.1) { l[i] = [-41.95, 43.33]; l.splice(i, 0, [-24.93, 17.91]); } });
   // 12/15：復興坡底原本最後一點往上衝進操場（操場比路高約 2.9 m、中間有擋土牆），拿掉；接下去的柏油路見 terrain.js 的 LOW_ROAD
   roads.forEach(([, l]) => { const q = l[l.length - 1]; if (Math.abs(q[0] + 40.8) < 0.1 && Math.abs(q[1] - 61.8) < 0.1) l.pop(); });
+  // 12/15 使用者：自強樓到女生宿舍這段要順、離跑道遠一點——坡底慢慢往西彎
+  roads.forEach(([, l]) => { const i = l.findIndex(([x, z]) => Math.abs(x + 44.6) < 0.1 && Math.abs(z - 53.8) < 0.1); if (i > 0) l.splice(i, l.length - i, [-44.2, 49], [-46.3, 53.5], [-47.3, 56.3], [-48, 59]); });
   C.roads = roads;
 
   // 清冊座標落在中正堂屋裡的 4 棵樹（3 棵小葉南洋杉、1 棵側柏）：移到正門口兩旁（12/11 使用者同意）。

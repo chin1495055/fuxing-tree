@@ -45,7 +45,9 @@ const P_RED = 12.03;   // 紅樓梯第一段（14 階）上去的平台、司令
 export const PLAZA = [[44.5, -43.5], [49, -40], [40, -24], [27, -15.5], [22, -17.5], [17, -28.5], [9, -31], [12, -40], [13.1, -39.6], [24.1, -60.7], [30.6, -59.4], [40.2, -54.9], [47, -50]];
 // 小路與平台（地面另外畫鋪面，所以匯出）
 export const RED_LANDING = [rsAt(4.2, -5.3), rsAt(5.6, -5.3), rsAt(5.6, 4.2), rsAt(4.2, 4.2)];
-export const RED_TOP = [[12, -10], [16, -10], [22.5, -11.2], [22, -15.5], [12, -17]];
+export const RED_TOP = [[12, -10], [16, -10], [22.5, -10.8], [22.5, -12.8], [18, -15.9], [12, -15.5]];
+// 12/15 使用者紅框：中正堂廣場到紅樓梯頂、左到復興坡、右到中正堂牆腳，整片柏油
+export const RED_ASPHALT = [[12.5, -30.5], [17, -29], [25, -19], [30.5, -15.5], [25.2, -7.8], rsAt(14.6, 6), rsAt(14.6, -2.9), rsAt(8.5, -3), [11.3, -9.6], [9, -13], [13, -14.5]];
 export const HEX_PATH = [rsAt(5.6, 2.4), hallAt(-4, 0.6), hallAt(31, 0.9), hallAt(31, 3.7), hallAt(-4, 4.2), rsAt(4.2, 2.4)];
 export const HEX_PATH2 = [[46.5, 16.9], [53.4, 18.9], [60, 20.6], [66.5, 23], [65.3, 26.2], [59, 24], [52.5, 22.6], [46.2, 19.4]];
 export const ZJ_FRONT = [zjAt(8.6, -0.3), zjAt(53, -0.3), zjAt(53, 3.4), zjAt(8.6, 3.4)];
@@ -58,12 +60,21 @@ export const FLAG_PAD = [fgAt(0, 1.8), fgAt(22, 1.8), fgAt(22, 5.5), fgAt(17.8, 
 export const ZJ_FENCE = [[30.57, 11.04], hallAt(28.3, 4.4), zjAt(1.4, 3.4), zjAt(28.8, 3.8), zjAt(29.2, 7.4), zjAt(38.8, 7.4), zjAt(39.2, 3.9), zjAt(43, 4.1), fgAt(0, 5.5)];
 // 12/15 使用者截圖紅框＋影片 7247 截圖：復興坡底往女生宿舍旁、再沿校界到科學館後面和宿舍後面，全是柏油路，比操場低約 2.9 m
 // dmAt(s, d)：沿女生宿舍靠操場那面牆往校界走 s、離牆 d；bdAt(t, d)：沿校界往科學館走 t、離校界 d
-export const dmAt = frameAt([-48.9, 66.3], [-0.476, 0.879], [0.879, 0.476]);
+export const dmAt = frameAt([-53.3, 63.92], [-0.476, 0.879], [0.879, 0.476]);
 export const bdAt = frameAt([-68, 91.2], [0.902, 0.431], [0.431, -0.902]);
 export const LOW_H = 7.1;
-export const LOW_WALL = [dmAt(-7, 5.3), dmAt(24, 5.3), bdAt(62, 6.5), [-2.9, 111.4]]; // 操場邊的擋土牆（白磁磚、上面綠色圍網）
-export const LOW_ROAD = [[-48, 56.5], [-42, 56.5], [-41.8, 60], dmAt(-7, 5.4), dmAt(24.1, 5.4), bdAt(62, 6.6), [-2.7, 111.4], bdAt(72, 7), bdAt(72, 0), [-68, 91.2], [-97.7, 75.2], [-91.2, 67], [-58.7, 84.4], [-48.9, 66.3], dmAt(-3.2, 0.9), dmAt(-3.2, -6), [-50.5, 57.5]];
-export const DORM_WALL = [[dmAt(7, 0.9), dmAt(-3.2, 0.9)], [dmAt(-3.2, 0.9), dmAt(-3.2, -2.3)], [dmAt(-3.2, -2.3), dmAt(-3.2, -5.6)], [dmAt(-3.2, -5.6), dmAt(-3.2, -14)]]; // 宿舍圍牆；第 3 段是大門
+// 操場邊的擋土牆：第一點接復興坡花台外緣的圍欄（SLOPE_DN），沿宿舍旁、校界到科學館（白磁磚、上面綠色圍網）
+export const LOW_WALL = [[-44.2, 59.6], dmAt(-4, 5.3), dmAt(24.1, 5.3), bdAt(62, 6.5), [-2.9, 111.4]];
+// 篤行樓門口、復興坡進操場的入口（照片 3 張＋清冊：這一段正好沒有樹）。slAt(t, d)：沿復興坡往下走 t、離路中心 d（操場那一側）
+export const slAt = frameAt([-24.5, 18.33], [-0.5605, 0.8282], [0.8282, 0.5605]);
+export const GATE_T = [2.6, 17.7];
+// 花台外緣的擋土牆＋圍欄（使用者紅線）：上段從紅樓梯旁到入口、下段從入口到女宿旁的擋土牆
+export const SLOPE_UP = [[10.5, -5.95], [2.5, -3], [-4.1, -1.75], [-13.4, 12.2], slAt(GATE_T[0], 7.2)];
+export const SLOPE_DN = [slAt(GATE_T[1], 7.2), [-36.3, 46.9], [-39.6, 52], [-42.2, 56.2], [-44.2, 59.6]];
+const LOW_REST = [dmAt(-4, 5.35), dmAt(24.1, 5.35), bdAt(62, 6.6), [-2.7, 111.4], bdAt(72, 7), bdAt(72, 0), [-68, 91.2], [-97.7, 75.2], [-93.84, 65.57], [-63.1, 82.02], dmAt(0, 0), dmAt(0, -6), dmAt(-3.2, -6)];
+export const LOW_ROAD = [[-53, 57.8], [-50.6, 56.4], [-48.7, 52.6], [-44, 52.6], [-43, 56.4], [-44.3, 59.6], ...LOW_REST]; // 鋪面：從坡道寬度慢慢張開接到宿舍前
+const LOW_PAD = [[-53, 59], [-44.5, 59], [-44.3, 59.6], ...LOW_REST]; // 平的部分：坡道結束（z＝59）才開始
+export const DORM_WALL = [[dmAt(-3.2, -2.3), dmAt(-3.2, -5.6)]]; // 12/15 使用者：女宿只保留門口柵欄，旁邊不要
 export const MEET_PIT = [rsAt(-7, -5.6), rsAt(-3.8, -5.6), rsAt(-3.8, -2.6), rsAt(-7, -2.6)];
 // 12/15 使用者在空拍圖上標：車道沿勤學樓北面往東，繞過勤學樓東北角，緩降接上復興坡；靠行政大樓那側是一道緩升石砌擋土牆
 export const QX_DRIVE = [[-28.6, -33.5], [-27.2, -27.5], [-24.9, -23.2], [-23.4, -19.6], [-23.4, -17], [-19.6, -16.4], [-16.9, -17.2], [-14.3, -10.4], [-21.0, -10.0], [-21.16, -10.37], [-26.5, -13.5], [-31, -20], [-40, -24.5], [-41, -31], [-31.5, -32]];
@@ -94,9 +105,9 @@ const PADS = [
   { name: "操場與球場", h: 10, poly: [[24, -8], [60, 20], [48, 32], [25, 67], [-13, 107], [-21, 104], [-33, 93], [-43, 77], [-43, 64], [-10, 15], [2, 8], [7, 0], [12, -3], [20, -6]] },
   // 12/11：中正堂門口廣場（深色鋪面、畫校徽），位置照空拍圖；行政大樓西移後空出來的地方也算進來。不能有路。
   // 12/12 坡度修正：中正堂廣場＝復興大樓穿堂入口＝圖書館前平台（比校門高約 3.8 m），復興坡在這裡才變平
-  { name: "中正堂門口廣場", h: 18.9, poly: PLAZA },
+  { name: "中正堂門口廣場", h: 18.9, poly: PLAZA.flatMap((p) => (p[0] === 27 && p[1] === -15.5 ? [[30, -15.5], [27.4, -20]] : p[0] === 22 ? [[25, -25]] : [p])) },
   { name: "復興大樓前花台", h: FX_PLANTER_H, poly: FX_PLANTER },
-  { name: "中正堂門口台階前", h: 18.9, poly: [[21.6, -17.2], [41.6, -50.7], [52.8, -44], [32.7, -10.5]] },
+  { name: "中正堂門口台階前", h: 18.9, poly: [[27, -20.2], [41.6, -50.7], [52.8, -44], [35.8, -15.7], [30, -15.7]] },
   // 12/12 照片「圖書館與圖書館樓梯」：行政大樓廣場走第一段灰色樓梯上來、右轉就到中正堂廣場（第二段白色樓梯才進圖書館）
   // 行政大樓靠復興坡那一側整片跟廣場同高（廣場比勤學樓高），靠路邊是擋土牆。
   // 12/12 使用者：之前做的「復興坡往行政大樓長樓梯」位置錯了，先拿掉，等照片再做
@@ -142,10 +153,12 @@ const PADS = [
   { name: "莊敬樓前", h: 9, poly: ZJ_FRONT },
   { name: "莊敬樓前小廣場", h: 9, poly: ZJ_YARD },
   { name: "升旗台", h: 10.9, poly: FLAG_PAD },
-  { name: "操場西側角落到擋土牆邊", h: 10, poly: [dmAt(-4, 5.3), [-41, 78], [-33, 93], [-21, 104], [-13, 107], [-9, 109], bdAt(60, 6.5), dmAt(24, 5.3)] },
-  { name: "女生宿舍旁到科學館後面（低地柏油路）", h: LOW_H, poly: LOW_ROAD },
-  { name: "低地柏油路擋土牆腳", h: LOW_H, poly: [dmAt(-7, 4), dmAt(-7, 6.9), dmAt(25, 6.9), bdAt(61, 8.1), bdAt(61, 5), dmAt(23, 4)] },
+  { name: "操場西側角落到擋土牆邊", h: 10, poly: [[-35.9, 47.3], [-39.3, 52.4], [-41.9, 56.6], [-44, 60], dmAt(-4, 5.4), dmAt(24, 5.4), bdAt(61.5, 6.6), [-13, 105], [-33, 90], [-41, 78], [-36, 66], [-31, 50]] },
+  { name: "復興坡進操場的入口", h: 10, poly: [slAt(GATE_T[0], 4.5), slAt(GATE_T[1], 4.5), slAt(GATE_T[1], 9.5), slAt(GATE_T[0], 9.5)] },
+  { name: "女生宿舍旁到科學館後面（低地柏油路）", h: LOW_H, poly: LOW_PAD },
   { name: "低地柏油路校界邊", h: LOW_H, poly: [bdAt(72, 1.5), bdAt(72, -2.5), bdAt(-1, -2.5), [-99, 77.7], [-97, 74], bdAt(0, 1.5)] },
+  { name: "女生宿舍西端", h: LOW_H, poly: [[-100.5, 76.5], [-95.5, 64], [-91.5, 65], [-94, 77]] },
+  { name: "跑道靠復興坡上段的一角", h: 10, final: true, poly: [slAt(2.7, 7.3), [-13, 12.8], [-8, 5.2], [-2, 6], [1, 11], [-8, 22], slAt(2.7, 12)] },
   { name: "升旗台地基", h: 10.9, final: true, poly: [fgAt(-0.4, 1.8), fgAt(22.4, 1.8), fgAt(22.4, 6.8), fgAt(19, 6.8), fgAt(19, 11.8), fgAt(4.6, 11.8), fgAt(4.6, 6.8), fgAt(2.9, 6.8), fgAt(2.9, 5.9), fgAt(-0.4, 5.9)] }, // 格子 2 m：背面往下掉，平台要多壓一圈才會整片平
   // 紅樓梯紅磚牆那一側往下通到地下會議室（只做外觀）
   // 12/12 照片「穿堂到敬業樓」：穿堂北口跟復興大樓一樓同高，出去要再爬一段樓梯才到中庭
@@ -212,12 +225,15 @@ const STAIRS = [
   // 12/15 使用者截圖紅框：從平台後段左邊橫著往莊敬樓那頭下去（跟跑道平行，貼在前段背面）
   { name: "升旗台側樓梯", a: fgAt(0.5, 6.6), b: fgAt(4.8, 6.6), ha: 9, hb: 10.9, w: 1.8, n: 10, pink: true, noRail: true },
   // 平台上走路用的平面（不畫）：樓梯旁的格點壓低了，平台靠那一角要自己撐平
+  // 篤行樓門口的入口：5 階灰色方磚台階，上面一塊平地接復興坡（路是斜的，平地是平的）
+  { name: "復興坡進操場台階", a: slAt(6.25, 6.9), b: slAt(6.25, 5.3), ha: 10, hb: 10.7, w: 6.7, n: 5, noRail: true, flat: true },
+  { name: "復興坡入口平地", a: slAt(2.9, 4.2), b: slAt(9.6, 4.2), ha: 10.7, hb: 10.7, w: 2.2, n: 1, hidden: true, flat: true },
   { name: "小路平面", a: hallAt(14.2, 2.45), b: hallAt(28.2, 2.45), ha: P_RED, hb: P_RED, w: 3.9, n: 1, hidden: true },
   { name: "升旗台前段", a: fgAt(0.1, 3.65), b: fgAt(21.9, 3.65), ha: 10.9, hb: 10.9, w: 3.6, n: 1, hidden: true },
   { name: "升旗台後段", a: fgAt(4.9, 7.8), b: fgAt(7.2, 7.8), ha: 10.9, hb: 10.9, w: 4.7, n: 1, hidden: true },
   // 12/14 使用者：進樓的樓梯當學生找樹的定位點（只做自強、篤行、勤學）
   // 12/14 對空拍圖：兩棟的走廊都在北側；樓梯從人行道沿走廊方向往西爬，上去就是一樓走廊東端
-  { name: "自強樓入口", a: [-42.88, 37.74], b: [-45.76, 36.13], ha: 8.5, hb: 10, w: 2.2, n: 11, rails2: true, entry: "自強樓", corridor: true },
+  { name: "自強樓入口", a: [-42.88, 37.74], b: [-45.76, 36.13], ha: 8.8, hb: 10, w: 2.2, n: 8, rails2: true, entry: "自強樓", corridor: true },
   { name: "篤行樓入口", a: [-28.14, 15.73], b: [-29.71, 14.86], ha: 11.7, hb: 12.6, w: 2.2, n: 6, rails2: true, canopy: true, entry: "篤行樓", corridor: true },
   { name: "勤學樓東翼走廊口", a: [-28.6, 0.42], b: [-27.75, -1.05], ha: 14.7, hb: 15.35, w: 2.4, n: 3, noRail: true }, // 12/14 影片：風雨走廊盡頭上 3 階進勤學樓東翼一樓走廊
   { name: "勤學樓入口", a: [-34.79, -24.83], b: [-35.22, -23.93], ha: 14.9, hb: 15.35, w: 3.6, n: 3, noRail: true, entry: "勤學樓" },
@@ -230,7 +246,7 @@ const RAMPS = [
   // 12/14：紅樓梯頂（16.1）接在坡上，再往北爬一段才上中正堂廣場（18.9）
   { name: "勤學樓車道接復興坡", w: 6.5, pts: QX_LINK },
   { name: "行政大樓無障礙坡道", w: 3, pts: XZ_RAMP },
-  { name: "復興坡", w: 6, pts: [[12.5, -29, 18.9], [13, -14.5, 16.1], [0, -9.8, 15.6], [-10, -6, 15.2], [-20, 9, 12.8], [-24.5, 18.33, 11.6], [-41.75, 43.83, 8], [-45, 54, 7.3], [-45, 59, LOW_H]] },  // 12/14 篤行、自強這段往操場側移 1.5 m（對空拍圖）
+  { name: "復興坡", w: 6, pts: [[12.5, -29, 18.9], [13, -14.5, 16.1], [0, -9.8, 15.6], [-10, -6, 15.2], [-20, 9, 12.8], [-24.5, 18.33, 11.6], [...slAt(8, 0), 10.73], [...slAt(16, 0), 9.92], [...slAt(24, 0), 9.05], [-41.75, 43.83, 8.39], [-44.2, 49, 7.9], [-46.3, 53.5, 7.51], [-47.3, 56.3, 7.28], [-48, 59, LOW_H]] },  // 12/14 篤行、自強這段往操場側移 1.5 m（對空拍圖）
   // 12/14 使用者：中正堂和復興大樓之間的路要讓角色走得過去：從中正堂廣場平平出去，再一路緩坡下到東邊（原本貼著中正堂牆腳、側邊很陡）
   { name: "中正堂與復興大樓之間", w: FX_WALK_D - FX_PLANTER_D, pts: [[...fxAt(-2, 6.6), 18.9], [...fxAt(8, 6.6), 18.9], [...fxAt(FX_END, 6.6), 16.4]] },
   // 12/14 影片 IMG_7084：側門往藝術大樓前是一條斜坡路，跟紅樓梯小路接的地方一樣高
@@ -238,7 +254,7 @@ const RAMPS = [
 ];
 
 // 12/14 影片 IMG_7078：復興坡靠操場那一側是跟路面同高的石板人行道＋花台，樹種在花台裡（從 (0,-9.8) 往下）
-export const SLOPE_PTS = RAMPS.find((r) => r.name === "復興坡").pts.slice(2);
+export const SLOPE_PTS = RAMPS.find((r) => r.name === "復興坡").pts.slice(2, -2); // 花台、人行道只到女宿路口前
 export const PLANTER_OFF = 5;   // 花台中心離路中心幾公尺（操場那一側）
 export function offsetLine(pts, d) {
   return pts.map((p, i) => {
@@ -246,7 +262,7 @@ export function offsetLine(pts, d) {
     return [+(p[0] + (dz / L) * d).toFixed(2), +(p[1] - (dx / L) * d).toFixed(2), ...p.slice(2)];
   });
 }
-RAMPS.push({ name: "復興坡花台", w: 4, pts: offsetLine(SLOPE_PTS, PLANTER_OFF) });
+RAMPS.push({ name: "復興坡花台", w: 4, pts: offsetLine([...SLOPE_PTS.slice(0, -1), [-45.4, 51.5, 7.7]], PLANTER_OFF) });
 
 /* ---------- 穿堂：一樓挖空、可以走過去（a→b 橫穿整棟，w＝寬度）---------- */
 const PASSAGES = [
@@ -265,7 +281,7 @@ const WALLS = [[[-22.6, -15.9], [-17.4, -15.9], [-17.4, -14.7], [-22.6, -14.7]],
   [fgAt(-0.6, 4.5), fgAt(4.4, 4.5), fgAt(4.4, 5.8), fgAt(-0.6, 5.8)], [fgAt(-0.9, 1.6), fgAt(0.5, 1.6), fgAt(0.5, 5.8), fgAt(-0.9, 5.8)], [fgAt(4, 7.6), fgAt(5.4, 7.6), fgAt(5.4, 10.8), fgAt(4, 10.8)],
   [fgAt(17.4, 4.7), fgAt(22.9, 4.7), fgAt(22.9, 6.1), fgAt(17.4, 6.1)], [fgAt(21.5, 1.6), fgAt(22.9, 1.6), fgAt(22.9, 6.1), fgAt(21.5, 6.1)], // 前段右端
   // 黃線圍欄：每段 1.5 m 寬的長條（導航一格 1 m，太窄會從對角穿過去）
-  ...[ZJ_FENCE, LOW_WALL, ...DORM_WALL].flatMap((line) => line.slice(1).map((q, i) => { const p = line[i], L = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], g = (s, d) => [p[0] + u[0] * s - u[1] * d, p[1] + u[1] * s + u[0] * d]; return [g(-0.4, -0.75), g(L + 0.4, -0.75), g(L + 0.4, 0.75), g(-0.4, 0.75)]; }))];
+  ...[ZJ_FENCE, LOW_WALL, SLOPE_UP, SLOPE_DN, ...DORM_WALL, [slAt(9.9, 5.6), slAt(12.6, 5.6)], [slAt(18, 6.2), slAt(19.6, 6.2)], [slAt(2.5, 3.6), slAt(2.5, 7)]].flatMap((line) => line.slice(1).map((q, i) => { const p = line[i], L = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], g = (s, d) => [p[0] + u[0] * s - u[1] * d, p[1] + u[1] * s + u[0] * d]; return [g(-0.4, -0.75), g(L + 0.4, -0.75), g(L + 0.4, 0.75), g(-0.4, 0.75)]; }))];
 
 /** 樓梯中間的平台：land（一個）或 lands（好幾個），k＝第幾階之後、len＝平台長 */
 const landsOf = (s) => s.lands || (s.land ? [s.land] : []);
@@ -408,15 +424,23 @@ export function createTerrain(C) {
 
   // 順序：草坪 → 坡道 → 平台 → 建築 → 樓梯（後面的蓋過前面的）
   (C.areas || []).filter((a) => a.kind === "park").forEach((a) => setPad(a.poly, lift(PARK_H)));
+  // 路面高度＝整條中心線上最近那一點的高度：轉折處才不會一階一階
+  const rampH = (pts, x, z) => {
+    let b = Infinity, h = 0;
+    for (let i = 0; i < pts.length - 1; i++) { const p = pts[i], q = pts[i + 1], dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))), d = Math.hypot(x - p[0] - dx * t, z - p[1] - dz * t); if (d < b) { b = d; h = lift(p[2]) + (lift(q[2]) - lift(p[2])) * t; } }
+    return h;
+  };
   RAMPS.forEach((r) => {
     for (let i = 0; i < r.pts.length - 1; i++) {
-      const [ax, az, ha0] = r.pts[i], [bx, bz, hb0] = r.pts[i + 1], ha = lift(ha0), hb = lift(hb0), q = rectOf([ax, az], [bx, bz], r.w);
+      const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], q = rectOf([ax, az], [bx, bz], r.w);
       // 兩端各多鋪半個路寬，轉彎處才不會缺一角
       const ext = rectOf([ax - q.ux * r.w / 2, az - q.uz * r.w / 2], [bx + q.ux * r.w / 2, bz + q.uz * r.w / 2], r.w);
-      raster(ext.poly, (k, x, z) => { const t = Math.max(0, Math.min(1, ((x - ax) * q.ux + (z - az) * q.uz) / q.L)); H[k] = ha + (hb - ha) * t; fix[k] = 1; });
+      raster(ext.poly, (k, x, z) => { H[k] = rampH(r.pts, x, z); fix[k] = 1; });
     }
   });
   PADS.forEach((p) => setPad(p.poly, lift(p.h)));
+  // 紅樓梯頂到中正堂廣場：整片均勻的緩坡，一直鋪到中正堂牆腳（t＝紅樓梯方向，跟旁邊復興坡同高）
+  raster([rsAt(14.3, -3.5), rsAt(14.3, 10), rsAt(24.6, 10), rsAt(24.6, -5)], (k, x, z) => { const t = (x - 9.8) * 0.595 - (z + 0.5) * 0.804; H[k] = lift(16.1) + (lift(18.9) - lift(16.1)) * Math.max(0, Math.min(1, (t - 16.4) / 8.1)); fix[k] = 1; });
   C.buildings.forEach((b) => setPad(b.poly, b.floor));
   const stairs = STAIRS.map((s) => {
     const r = rectOf(s.a, s.b, s.w);
@@ -479,7 +503,7 @@ export function createTerrain(C) {
     const b = C.buildings.find((q) => q.name === p.bldg);
     raster(rectOf(p.a, p.b, p.w + 7).poly, (k, x, z) => { if (pointInPoly(x, z, b.poly)) H[k] = b.floor; });
   });
-  stairs.forEach((s) => {
+  stairs.filter((s) => !s.flat).forEach((s) => {
     const at = (t) => [s.a[0] + s.ux * t, s.a[1] + s.uz * t];
     raster(rectOf(at(-2.4), at(0.8), s.w + 5).poly, (k) => { H[k] = Math.min(H[k], s.ha); });
     raster(s.poly, (k, x, z) => { H[k] = Math.min(H[k], Math.max(s.ha - 0.05, stairH(s, x, z) - ((x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz < s.L / 2 ? 0.8 : 0.1))); });
@@ -494,6 +518,7 @@ export function createTerrain(C) {
   raster([fgAt(-1.8, 3.6), fgAt(4.3, 3.6), fgAt(4.3, 10.6), fgAt(-1.8, 8.6)], (k) => { H[k] = Math.min(H[k], lift(9)); });
   // 小路圍欄外面壓平到操場高度（高低差由圍欄底下的牆擋住），跑道角落才不會翹起來
   raster([hallAt(14.5, 2.7), hallAt(27.6, 2.7), hallAt(26.6, 5), hallAt(24, 10), hallAt(14.5, 10)], (k) => { H[k] = Math.min(H[k], lift(10)); });
+  raster([slAt(2.4, 4.9), slAt(10, 4.9), slAt(10, 9.5), slAt(2.4, 9.5)], (k) => { H[k] = Math.min(H[k], lift(10)); }); // 入口台階底下
   // 前長台階底下和平台前緣的格點壓回跑道高度，跑道才不會從台階腳冒出來
   raster([fgAt(-1, -0.5), fgAt(23, -0.5), fgAt(23, 3.4), fgAt(-1, 3.4)], (k) => { H[k] = Math.min(H[k], lift(10)); });
 
@@ -506,7 +531,28 @@ export function createTerrain(C) {
     }
     return null;
   };
+  /* 沿擋土牆把地形切一刀：格子 2 m 一格，牆兩側的高低差會糊成斜坡（牆腳鼓起、牆後凹陷）。
+     離牆 3.4 m 以內改用「往自己那一側退 3.4 m」的高度，兩側就各自平平地貼到牆邊。 */
+  const CUTS = [[...SLOPE_DN, ...LOW_WALL.slice(1, 4)], [...SLOPE_UP.slice(0, -1), slAt(2.5, 7.2), slAt(2.5, 2.4)]], BAND = 3.4, cutCell = new Uint8Array(N);
+  const cutFind = (x, z) => {
+    let b = null;
+    CUTS.forEach((L) => { for (let i = 0; i < L.length - 1; i++) {
+      const p = L[i], q = L[i + 1], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz), t0 = ((x - p[0]) * dx + (z - p[1]) * dz) / (len * len);
+      if ((i === 0 && t0 < 0) || (i === L.length - 2 && t0 > 1)) continue; // 兩端以外不切
+      const t = Math.max(0, Math.min(1, t0)), c = [p[0] + dx * t, p[1] + dz * t], d = Math.hypot(x - c[0], z - c[1]), pr = ((x - p[0]) * -dz + (z - p[1]) * dx) / len;
+      if (!b || d < b.d - 1e-4 || (d < b.d + 1e-4 && Math.abs(pr) > Math.abs(b.pr))) b = { d, pr, c, n: [-dz / len, dx / len] };
+    } });
+    return b;
+  };
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const b = cutFind(px(i) + 1, pz(j) + 1); if (b && b.d < BAND + 1.5) cutCell[j * nx + i] = 1; }
+  const cutAt = (x, z) => { const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL); return i >= 0 && j >= 0 && i < nx && j < nz && cutCell[j * nx + i] ? cutFind(x, z) : null; };
+  /** 靠牆某一側（s＝1 或 -1）的高度 */
+  const cutH = (b, x, z, s) => { const same = Math.sign(b.pr) === s && b.d > 0.15, n = same ? [(x - b.c[0]) / b.d, (z - b.c[1]) / b.d] : [b.n[0] * s, b.n[1] * s]; return rawH(b.c[0] + n[0] * BAND, b.c[1] + n[1] * BAND); };
   function gridH(x, z) {
+    const b = cutAt(x, z);
+    return b && b.d < BAND ? cutH(b, x, z, b.pr >= 0 ? 1 : -1) : rawH(x, z);
+  }
+  function rawH(x, z) {
     const fx = (x - x0) / CELL, fz = (z - z0) / CELL;
     if (fx < 0 || fz < 0 || fx >= nx - 1 || fz >= nz - 1) return H_FAR;
     const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j, k = j * nx + i;
@@ -531,5 +577,5 @@ export function createTerrain(C) {
     return m;
   }
 
-  return { h, gridH, slope, steep, onStair, baseOf, stairs, passages, pads: PADS, inPassage, far: H_FAR, grid: { x0, z0, cell: CELL, nx, nz, H, inside } };
+  return { cutAt, cutH, h, gridH, slope, steep, onStair, baseOf, stairs, passages, pads: PADS, inPassage, far: H_FAR, grid: { x0, z0, cell: CELL, nx, nz, H, inside } };
 }

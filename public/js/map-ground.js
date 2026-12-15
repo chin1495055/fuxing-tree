@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_END, PLAZA, LIB_TERRACE, RED_LANDING, RED_TOP, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt } from "./terrain.js";
+import { GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_END, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN } from "./terrain.js";
 
 const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -95,9 +95,9 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     clip(campus, () => {
       // 陡坡、擋土牆：越陡越像石頭色
       const st = 1.5;
-      for (let z = IN.z0; z < IN.z1; z += st) for (let x = IN.x0; x < IN.x1; x += st) { const s = steepAt(x, z); if (s > 0.55 && inPoly(x, z, campus) && rimAt(x, z).d > 4) arc(x, z, 1.5, s > 1 ? "rgba(170,160,142,.6)" : `rgba(150,137,108,${Math.min(0.45, (s - 0.5) * 0.7)})`); }
+      for (let z = IN.z0; z < IN.z1; z += st) for (let x = IN.x0; x < IN.x1; x += st) { const s = steepAt(x, z); if (s > 0.55 && inPoly(x, z, campus) && rimAt(x, z).d > 4 && !T.cutAt(x, z)) arc(x, z, 1.5, s > 1 ? "rgba(170,160,142,.6)" : `rgba(150,137,108,${Math.min(0.45, (s - 0.5) * 0.7)})`); }
       // 校內道路：先畫淺色路緣，再畫柏油
-      C.roads.forEach(([, l]) => line(l, "#ddd7c9", 5.3)); C.roads.forEach(([, l]) => line(l, "#a3a3a3", 4.5));
+      C.roads.forEach(([, l]) => line(l, "#ddd7c9", 5.3)); C.roads.forEach(([, l]) => line(l, "#9b9b9d", 4.5));
     });
     // 操場：深綠外圍、藍色跑道、白色分道線
     C.areas.forEach((a) => {
@@ -118,10 +118,10 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     }
     paintCourts({ g, fill, line, arc, clip });
     // 校門口：柏油地面；上面是方石板廣場，縫裡長草（照片「圖書館正面」）
-    fill(GATE_PAD, "#98989a"); spray(GATE_PAD, 260, ["#a5a5a6", "#8c8c8f"], 0.5, 2.4, 0.2); line(GATE_PAD, "#ddd7c9", 0.4, true);
+    fill(GATE_PAD, "#9b9b9d"); spray(GATE_PAD, 260, ["#a5a5a6", "#8c8c8f"], 0.5, 2.4, 0.2); line(GATE_PAD, "#ddd7c9", 0.4, true);
     { // 停車格（12/12 使用者截圖紅框）：勤學樓西南側，那排黃椰子和圍牆之間的柏油地，4 格、車頭朝圍牆
       const a = [-60.3, -33.2], u = [-0.622, 0.783], n = [0.783, 0.622], P = (s, d) => [a[0] + u[0] * s + n[0] * d, a[1] + u[1] * s + n[1] * d];
-      fill([P(0.6, 0.3), P(14.6, 0.3), P(14.6, 5.2), P(0.6, 5.2)], "#98989a");
+      fill([P(0.6, 0.3), P(14.6, 0.3), P(14.6, 5.2), P(0.6, 5.2)], "#9b9b9d");
       for (let s = 2.4; s <= 12.5; s += 2.5) line([P(s, 0.5), P(s, 4.9)], "#f1eee6", 0.12);
       line([P(2.4, 4.9), P(12.4, 4.9)], "#f1eee6", 0.12);
     }
@@ -134,23 +134,30 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     { // 敬業樓和男生宿舍之間的通道（12/12 照片）：靠男生宿舍石板步道、旁邊柏油路、靠敬業樓一條草地
       const q = (s0, s1, d0, d1) => [laneAt(s0, d0), laneAt(s1, d0), laneAt(s1, d1), laneAt(s0, d1)], walk = q(-2, LANE_END, 0, 5.2);
       fill(walk, "#c9c4b8"); tiles(walk, [0.5, -0.866], 1.2, 1.2, 0.05, true, (r) => ["#c9c4b8", "#bdb8ac", "#d3cec2", "#b4afa3"][Math.floor(r * 4)]);
-      fill(q(-2, LANE_END - 1, 5.2, 9), "#a3a3a3"); line([laneAt(-2, 5.2), laneAt(LANE_END, 5.2)], "#ddd7c9", 0.25);
+      fill(q(-2, LANE_END - 1, 5.2, 9), "#9b9b9d"); line([laneAt(-2, 5.2), laneAt(LANE_END, 5.2)], "#ddd7c9", 0.25);
       fill(q(LANE_END + 2.3, LANE_END + 9, -0.5, 11), "#b5afa4"); // 樓梯上面棚子底下的水泥地
     }
     { // 12/14 影片：各段路的鋪面
-      line(QX_LINK.map(([x, z]) => [x, z]), "#98989a", 7.5); // 車道繞過勤學樓東北角接復興坡
-      fill(QX_WEST, "#98989a"); spray(QX_WEST, 80, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓西端外到圍牆：柏油
-      fill(QX_FRONT, "#98989a"); spray(QX_FRONT, 160, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓前整片柏油
-      fill([[-39.3, -40.2], [-41.7, -30.1], [-45.4, -25.8], [-57.9, -36], [-56, -37.2]], "#98989a"); // 12/15 紅框：校門沿圍牆到停車格那段也是柏油平地
-      fill(QX_DRIVE, "#98989a"); spray(QX_DRIVE, 120, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓前柏油車道
-      fill([[-28.4, -33.2], [-29.4, -35.6], [-30.5, -35.5], [-41.5, -38.6], [-41.2, -36.5], [-31.5, -31], [-28.2, -31.5]], "#98989a"); // 校門柏油和車道的接縫：同一片柏油，不要白線和草
-      fill(QX_ASPHALT, "#98989a"); spray(QX_ASPHALT, 60, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓東北角到復興坡：整片柏油（對空拍圖，沒有草地）
+      line(QX_LINK.map(([x, z]) => [x, z]), "#9b9b9d", 7.5); // 車道繞過勤學樓東北角接復興坡
+      fill(QX_WEST, "#9b9b9d"); spray(QX_WEST, 80, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓西端外到圍牆：柏油
+      fill(QX_FRONT, "#9b9b9d"); spray(QX_FRONT, 160, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓前整片柏油
+      fill([[-39.3, -40.2], [-41.7, -30.1], [-45.4, -25.8], [-57.9, -36], [-56, -37.2]], "#9b9b9d"); // 12/15 紅框：校門沿圍牆到停車格那段也是柏油平地
+      fill(QX_DRIVE, "#9b9b9d"); spray(QX_DRIVE, 120, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓前柏油車道
+      fill([[-28.4, -33.2], [-29.4, -35.6], [-30.5, -35.5], [-41.5, -38.6], [-41.2, -36.5], [-31.5, -31], [-28.2, -31.5]], "#9b9b9d"); // 校門柏油和車道的接縫：同一片柏油，不要白線和草
+      fill(QX_ASPHALT, "#9b9b9d"); spray(QX_ASPHALT, 60, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 勤學樓東北角到復興坡：整片柏油（對空拍圖，沒有草地）
       for (const p of [XZ_PAVE, XZ_FRONT]) { fill(p, "#c9c4b8"); tiles(p, [0.889, 0.459], 1.3, 1.3, 0.06, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad", "#dad6cb", "#c5c1b4"][Math.floor(r * 5)]); } // 行政大樓旁緩坡、樓梯頂：跟門口一樣的石板磚
-      fill(LOW_ROAD, "#8f8f92"); spray(LOW_ROAD, 420, ["#9c9c9e", "#7f7f83", "#88888b"], 0.5, 2.4, 0.22); line([dmAt(-5.2, 0.9), dmAt(-5.2, 5.2)], "#55585a", 0.55); // 女生宿舍旁到科學館後面的柏油路、路口一條截水溝
+      fill(LOW_ROAD, "#9b9b9d"); spray(LOW_ROAD, 420, ["#a5a5a6", "#8c8c8f"], 0.5, 2.4, 0.2); line([dmAt(-5.2, -2), dmAt(-5.2, 5.2)], "#55585a", 0.55); // 女生宿舍旁到科學館後面的柏油路、路口一條截水溝
       const SL = (d) => offsetLine(SLOPE_PTS, d).map((p) => [p[0], p[1]]);
-      line(SL(3.65), "#cfc9bc", 1.3); line(SL(5.75), "#7f9a55", 2.6); line(SL(7.05), "#b9b2a2", 0.3); // 復興坡：石板人行道、花台
+      const SP = (d) => offsetLine(SLOPE_PTS.slice(0, -2), d).map((p) => [p[0], p[1]]);
+      line(SL(2.3), "#9b9b9d", 1.6); line(SL(3.65), "#cfc9bc", 1.3); line(SP(5.75), "#7f9a55", 2.6); line(SP(7.05), "#b9b2a2", 0.3);
+      fill([...SLOPE_DN, [-42.95, 60.4], [-40.95, 57], [-38.3, 52.8], [-35.2, 47.6], slAt(GATE_T[1], 7.9)], "#a9c978"); // 圍欄外面是操場邊的草地 // 復興坡：石板人行道、花台
+      { // 12/15 篤行樓門口進操場的入口：綠色球場地面鋪到路邊、台階頂的平地是灰方磚、台階腳一條截水溝
+        const q = (t0, t1, d0, d1) => [slAt(t0, d0), slAt(t1, d0), slAt(t1, d1), slAt(t0, d1)];
+        fill(q(GATE_T[0], GATE_T[1], 4, 9), "#5f9c7c"); fill(q(GATE_T[0], GATE_T[1], 1.5, 4.2), "#9b9b9d"); line([slAt(GATE_T[0], 7.25), slAt(GATE_T[1], 7.25)], "#4d5250", 0.4);
+      }
       const brick = (p, u) => { fill(p, "#a97f6d"); tiles(p, u, 0.8, 0.4, 0.03, true, (r) => ["#c9907c", "#bd8472", "#d39f8b", "#c48b78"][Math.floor(r * 4)]); };
-      brick(RED_LANDING, [0.804, 0.595]); brick(RED_TOP, [0.804, 0.595]); // 紅樓梯平台：紅磚
+      brick(RED_LANDING, [0.804, 0.595]); // 紅樓梯平台：紅磚
+      fill(RED_ASPHALT, "#9b9b9d"); spray(RED_ASPHALT, 90, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 紅樓梯頂到廣場：整片柏油
       for (const [p, u] of [[HEX_PATH, [0.858, 0.514]], [HEX_PATH2, [0.95, 0.31]]]) { fill(p, "#86655a"); tiles(p, u, 0.52, 0.45, 0.035, true, (r) => ["#9b7464", "#8d695a", "#a47d6c", "#94705f"][Math.floor(r * 4)]); } // 咖啡紅六角磚小路
       for (const p of [ZJ_FRONT, ZJ_YARD]) fill(p, "#bdb8ad"); for (let s = 9; s < 53; s += 3) line([zjAt(s, -0.3), zjAt(s, 3.4)], "#a8705c", 0.14); line([zjAt(8.6, 1.7), zjAt(53, 1.7)], "#a8705c", 0.14); // 莊敬樓前：水泥地嵌紅磚線
       fill(FLAG_PAD, "#eeece6"); tiles(FLAG_PAD, [-0.513, 0.859], 0.6, 0.6, 0.025, false, (r) => ["#f1efea", "#e9e7e1", "#f4f2ee"][Math.floor(r * 3)]); // 升旗台：白方磁磚
@@ -236,10 +243,26 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
   function mesh(R, skip, map, fine) {
     const pos = [], uv = [], idx = [], at = new Map(), key = (x, z) => Math.round(x * 4) * 100003 + Math.round(z * 4);
     const vert = (x, z) => { const k = key(x, z); let i = at.get(k); if (i === undefined) { i = pos.length / 3; at.set(k, i); pos.push(x, hDraw(x, z), z); uv.push((x - R.x0) / (R.x1 - R.x0), (z - R.z0) / (R.z1 - R.z0)); } return i; };
+    const drop = (x, z) => { const q = [hDraw(x, z), hDraw(x + cell, z), hDraw(x, z + cell), hDraw(x + cell, z + cell)]; return Math.max(...q) - Math.min(...q) > 0.4; }; // 圍牆兩側有高低差的格子要細分，不然會切成鋸齒
+    // 跨過擋土牆的三角形：沿牆切成兩半，各用自己那一側的高度（T.cutAt）
+    const tri = (...v) => {
+      const P = v.map((i) => [pos[i * 3], pos[i * 3 + 2]]), B = P.map(([x, z]) => T.cutAt(x, z));
+      if (B.some((b) => !b || b.d > 1) || B.every((b) => b.pr >= 0) || B.every((b) => b.pr < 0)) { idx.push(...v); return; }
+      for (const s of [1, -1]) {
+        const out = [];
+        for (let i = 0; i < 3; i++) {
+          const j = (i + 1) % 3, di = B[i].pr * s, dj = B[j].pr * s;
+          if (di >= 0) out.push([...P[i], T.cutH(B[i], ...P[i], s)]);
+          if ((di >= 0) !== (dj >= 0)) { const t = di / (di - dj), x = P[i][0] + (P[j][0] - P[i][0]) * t, z = P[i][1] + (P[j][1] - P[i][1]) * t; out.push([x, z, T.cutH({ ...B[i], c: [x, z], d: 0 }, x, z, s)]); }
+        }
+        const k0 = pos.length / 3; out.forEach(([x, z, y]) => { pos.push(x, y, z); uv.push((x - R.x0) / (R.x1 - R.x0), (z - R.z0) / (R.z1 - R.z0)); });
+        for (let i = 1; i < out.length - 1; i++) idx.push(k0, k0 + i, k0 + i + 1);
+      }
+    };
     for (let z = R.z0; z < R.z1 - 0.1; z += cell) for (let x = R.x0; x < R.x1 - 0.1; x += cell) {
       if (skip && x >= IN.x0 && x < IN.x1 && z >= IN.z0 && z < IN.z1) continue;
-      const n = fine && (near(x + 1, z + 1, 2.2) || (steepAt(x + 1, z + 1) > 0.25 && rimAt(x + 1, z + 1).d < 1.5)) ? 4 : 1, s = cell / n;
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = vert(x + i * s, z + j * s), b = vert(x + (i + 1) * s, z + j * s), c = vert(x + i * s, z + (j + 1) * s), d = vert(x + (i + 1) * s, z + (j + 1) * s); idx.push(a, c, b, b, c, d); }
+      const ct = fine && T.cutAt(x + 1, z + 1), cutN = ct && ct.d < 2, n = fine && (ct || near(x + 1, z + 1, 2.2) || (rimAt(x + 1, z + 1).d < 1.7 && (steepAt(x + 1, z + 1) > 0.25 || drop(x, z)))) ? 4 : 1, s = cell / n;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = vert(x + i * s, z + j * s), b = vert(x + (i + 1) * s, z + j * s), c = vert(x + i * s, z + (j + 1) * s), d = vert(x + (i + 1) * s, z + (j + 1) * s); if (cutN) { tri(a, c, b); tri(b, c, d); } else idx.push(a, c, b, b, c, d); }
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
     const o = new THREE.Mesh(geo, matOf(map, fine)); o.receiveShadow = shadow; scene.add(o); return o;
