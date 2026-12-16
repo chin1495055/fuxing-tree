@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { nxAt, NX_BED, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN } from "./terrain.js";
+import { nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN } from "./terrain.js";
 
 const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -117,6 +117,10 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       fill(yard, "#c9c4b8"); tiles(yard, [0.5, -0.866], 1.5, 1.1, 0.06, true, (r) => ["#c9c4b8", "#bdb8ac", "#d3cec2", "#b4afa3"][Math.floor(r * 4)]);
       line([laneAt(-4.2, 7.75), laneAt(-27, 6.7)], "#97989a", 0.3);
       clip(yard, () => spots.forEach(({ x, z }) => { if ((x - 17.4) * 0.448 - (z + 83.7) * 0.894 < NX_BED.w + 0.6) return; arc(x, z, 1.05, "#a8a397"); arc(x, z, 0.9, "#93a868"); }));
+    }
+    { // 男宿圍牆：牆內草地、牆前鋪樹皮的花圃（照片左邊）
+      fill([laneAt(-5.3, -4.4), laneAt(0.5, -4.4), laneAt(1.9, -16.6), laneAt(-5.1, -16.6)], "#93a868");
+      for (const p of PLANTERS.filter((q) => q.kind === "mulch")) { const b = [...p.rim, ...p.inner]; fill(b, "#8d634a"); spray(b, 900, ["#a37456", "#734c38", "#b58a68"], 0.08, 0.28, 0.6); }
     }
     for (const [s0, s1] of [[NX_BED.s0 - 0.3, 82], [-7.5, NX_BED.west[1] + 0.3]]) { const b = [nxAt(s0, -1), nxAt(s1, -1), nxAt(s1, NX_BED.w), nxAt(s0, NX_BED.w)]; fill(b, "#7f8a55"); spray(b, 260, ["#6d5a42", "#8a9a5c", "#5f7a45"], 0.3, 0.9, 0.4); } // 北牆低地花臺：泥土和雜草
     { // 水塔：一圈圈的石板（照片「水塔」）
