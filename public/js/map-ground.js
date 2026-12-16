@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN } from "./terrain.js";
+import { nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, RED_BED, rsAt, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN, SIDE_PAD, fxAt, hkAt } from "./terrain.js";
 
 const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -166,13 +166,19 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
         fill(q(GATE_T[0], GATE_T[1], 4, 9), "#5f9c7c"); fill(q(GATE_T[0], GATE_T[1], 1.5, 4.2), "#9b9b9d"); line([slAt(GATE_T[0], 7.25), slAt(GATE_T[1], 7.25)], "#4d5250", 0.4);
       }
       const brick = (p, u) => { fill(p, "#a97f6d"); tiles(p, u, 0.8, 0.4, 0.03, true, (r) => ["#c9907c", "#bd8472", "#d39f8b", "#c48b78"][Math.floor(r * 4)]); };
-      brick(RED_LANDING, [0.804, 0.595]); // 紅樓梯平台：紅磚
-      fill(RED_ASPHALT, "#9b9b9d"); spray(RED_ASPHALT, 90, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); // 紅樓梯頂到廣場：整片柏油
+      brick(RED_LANDING, [0.703, 0.711]); // 紅樓梯平台：紅磚
+      fill(RED_ASPHALT, "#9b9b9d"); spray(RED_ASPHALT, 90, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); fill([rsAt(-1.2, -3), [2.6, -2.6], [-0.5, 2.5], [-1.5, 9.6], [6.6, 9.4], [8, 5.2], [12, -0.8], rsAt(-1.2, 4.7)], "#5f9c7c"); /* 樓梯腳到跑道：綠色球場地面（照片） */ fill(RED_BED, "#7f9a55"); spray(RED_BED, 60, ["#8fae5a", "#6f8a48", "#b5b04e"], 0.3, 0.9, 0.5); // 紅樓梯頂到廣場：整片柏油；樓梯左邊長花臺
       for (const [p, u] of [[HEX_PATH, [0.858, 0.514]], [HEX_PATH2, [0.95, 0.31]]]) { fill(p, "#86655a"); tiles(p, u, 0.52, 0.45, 0.035, true, (r) => ["#9b7464", "#8d695a", "#a47d6c", "#94705f"][Math.floor(r * 4)]); } // 咖啡紅六角磚小路
       for (const p of [ZJ_FRONT, ZJ_YARD]) fill(p, "#bdb8ad"); for (let s = 9; s < 53; s += 3) line([zjAt(s, -0.3), zjAt(s, 3.4)], "#a8705c", 0.14); line([zjAt(8.6, 1.7), zjAt(53, 1.7)], "#a8705c", 0.14); // 莊敬樓前：水泥地嵌紅磚線
       fill(FLAG_PAD, "#eeece6"); tiles(FLAG_PAD, [-0.513, 0.859], 0.6, 0.6, 0.025, false, (r) => ["#f1efea", "#e9e7e1", "#f4f2ee"][Math.floor(r * 3)]); // 升旗台：白方磁磚
       line(COVERWAY, "#cfc9bc", 3.2); line(COVERWAY, "#c6c0b3", 0.08); // 風雨走廊底下的步道
       fill(FX_WALK, "#b0aca4"); tiles(FX_WALK, [0.9, 0.437], 1.2, 1.2, 0.04, false, (r) => ["#b4b0a8", "#aaa69e", "#bab6ae"][Math.floor(r * 3)]); // 中正堂與復興大樓之間的走道
+      { // 東側門前：一整片柏油，鐵門裡面地上畫黃色網狀線（照片）
+        fill(SIDE_PAD, "#9b9b9d"); spray(SIDE_PAD, 160, ["#a5a5a6", "#8c8c8f"], 0.5, 2.2, 0.2); line([hkAt(23.7, 9.1), hkAt(20, 8.8), [79.6, -8.1]], "#9b9b9d", 5);
+        { const E = [fxAt(54.2, 6.7), fxAt(55.2, 5.6), fxAt(57, 4.9), fxAt(60, 4.8), fxAt(63, 5), fxAt(65, 4.4), [103.6, -28.3]], V = [...E, [101.5, -28.4], fxAt(62, 2.2), fxAt(54.2, 0.9)]; fill(V, "#a09a74"); spray(V, 150, ["#b3a77c", "#8d9560", "#8f8468"], 0.15, 0.5, 0.6); line(E, "#c4c0b6", 0.5); line(E, "#c2604a", 0.14); } // 牌子牆前的草地、路緣、紅線
+        const q = [fxAt(50, 7.2), fxAt(53.6, 7.2), fxAt(53.6, 11.2), fxAt(50, 11.2)], Y = "#e0b23c"; fill(q, "#9b9b9d"); line(q, Y, 0.13, true);
+        clip(q, () => { for (let k = -8; k < 8; k++) { line([fxAt(50 + k, 7.2), fxAt(54 + k, 11.2)], Y, 0.09); line([fxAt(50 + k, 11.2), fxAt(54 + k, 7.2)], Y, 0.09); } });
+      }
       fill(FX_PLANTER, "#6f8f4c"); spray(FX_PLANTER, 90, ["#7d9c57", "#62803f"], 0.4, 1.6, 0.3); // 復興大樓前花台
     }
     fill(STONE_PAD, "#93a573"); tiles(STONE_PAD, [0.889, 0.459], 1.3, 1.3, 0.06, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad", "#dad6cb", "#c5c1b4"][Math.floor(r * 5)]); line(STONE_PAD, "#e6e0d3", 0.45, true);

@@ -2,10 +2,13 @@
 // 依據：使用者在手機截圖上的標註、115 學年度鳥瞰圖、空拍正射圖、空拍影片。座標：公尺，x 東、z 南。
 
 // 行政大樓往西移，貼齊空拍圖上的實際屋頂（12/11 使用者：照空拍圖的位置），中正堂門口空出廣場
+import { SIDE, hkAt, fxAt } from "./terrain.js";
+
 export const ADMIN_SHIFT = [-5.8, 0];
 
 // 司令台：操場北端跑道邊的一層白色小平台（中正堂在它後面高一層的坡上）
-const STAGE = { c: [22.8, 10.2], u: [0.84, 0.54], len: 14, depth: 7 };
+// 12/16 對空照圖：往大紅樓梯那邊移約 9 m、加長到 19 m（原本整座躲在中正堂後面）
+const STAGE = { c: [17.63, 6.81], u: [0.84, 0.54], len: 19, depth: 7 };
 
 export function applyLayoutFixes(C) {
   const admin = C.buildings.find((b) => b.name === "行政大樓");
@@ -51,7 +54,7 @@ export function applyLayoutFixes(C) {
     const k = line.findIndex(([x, z]) => Math.abs(x - 9.5) < 0.2 && Math.abs(z + 10.6) < 0.2);
     if (i < 0 || k < 0) { roads.push([kind, line]); return; }
     roads.push([kind, line.slice(0, i + 1)]);
-    roads.push([kind, [[12.5, -29], [13, -14.5], ...line.slice(k + 1)]]); // 12/14：復興坡從廣場西南角往南下到紅樓梯頂，再往西下坡
+    roads.push([kind, [[12.5, -29], [10.3, -16.1], ...line.slice(k + 1)]]); // 12/14：復興坡從廣場西南角往南下到紅樓梯頂，再往西下坡
   });
   // 12/14 對空拍圖：復興坡在篤行、自強這一段往操場那側移 1.5 m，對齊實際柏油路，路跟大樓之間留人行道
   roads.forEach(([, l]) => { const i = l.findIndex(([x, z]) => Math.abs(x + 43.2) < 0.1 && Math.abs(z - 42.5) < 0.1); if (i > 0 && Math.abs(l[i - 1][0] + 20.5) < 0.1) { l[i] = [-41.95, 43.33]; l.splice(i, 0, [-24.93, 17.91]); } });
@@ -59,12 +62,20 @@ export function applyLayoutFixes(C) {
   roads.forEach(([, l]) => { const q = l[l.length - 1]; if (Math.abs(q[0] + 40.8) < 0.1 && Math.abs(q[1] - 61.8) < 0.1) l.pop(); });
   // 12/15 使用者：自強樓到女生宿舍這段要順、離跑道遠一點——坡底慢慢往西彎
   roads.forEach(([, l]) => { const i = l.findIndex(([x, z]) => Math.abs(x + 44.6) < 0.1 && Math.abs(z - 53.8) < 0.1); if (i > 0) l.splice(i, l.length - i, [-44.2, 49], [-46.3, 53.5], [-47.3, 56.3], [-48, 59]); });
+  // 12/16 東側門（照片＋空照圖）：校界改成沿著鐵門、伸縮門、舞者牆走；外面兩條路在門前的柏油空地會合
+  const near = (p, x, z) => Math.abs(p[0] - x) < 0.1 && Math.abs(p[1] - z) < 0.1;
+  { const B = C.boundary, i = B.findIndex((p) => near(p, 92, -7.1)), k = B.findIndex((p) => near(p, 106.2, -31.7)); if (i >= 0 && k > i) B.splice(i + 1, k - i - 1, SIDE.fence[0], SIDE.AL, SIDE.AR, ...SIDE.wall.slice(0, -1)); }
+  roads.forEach(([, l]) => {
+    const i = l.findIndex((p) => near(p, 84.2, -11.9)); if (i > 0) l.splice(i - 2, 3, [95, -20.5], hkAt(23.7, 9.1), hkAt(20, 8.8), [79.6, -8.1]);
+    const k = l.findIndex((p) => near(p, 90.3, -26.4)); if (k > 0) l.splice(k - 1, 2, [95, -20.5], fxAt(54, 9), fxAt(40, 6.6));
+  });
   C.roads = roads;
 
   // 清冊座標落在中正堂屋裡的 4 棵樹（3 棵小葉南洋杉、1 棵側柏）：移到正門口兩旁（12/11 使用者同意）。
+  // 12/16 大門跟著空照圖往操場方向移 9.4 m，門口的樹一起移；507314 在大紅樓梯頂、靠復興坡那側的花臺。
   // 這裡改的是樹的座標本身，所以地圖上的位置、走過去、定位解鎖 5 公尺的判斷都一起跟著移。
   const door = (along, out) => [+(50.9 + 0.514 * along + 0.858 * out).toFixed(1), +(-13.65 - 0.858 * along + 0.514 * out).toFixed(1)];
-  const MOVE = { 507300: door(13.4, -24), 507305: door(15, -23.7), /* 12/16 照片：兩棵緊靠在一起，就在門口台階左邊 */ 507309: door(-9, -22.5), 507314: door(-11.5, -22) };
+  const MOVE = { 507300: door(4, -24), 507305: door(5.6, -23.7), /* 12/16 照片：兩棵緊靠在一起，就在門口台階左邊 */ 507309: door(-10.4, -21.6), 507314: [19.9, -21.5] };
   C.trees.forEach((t) => { if (MOVE[t[0]]) [t[4], t[5]] = MOVE[t[0]]; });
   return C;
 }

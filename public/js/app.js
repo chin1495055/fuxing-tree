@@ -1491,7 +1491,7 @@ function onboard() {
   catch (e) { console.error(e); throw new Error("3D 引擎載入失敗。請確認網路連線（校園 Wi-Fi 不穩時可以換行動網路），再重新整理。"); }
   bootSpin();   // 不用等
   await say("整理校園地圖…", 0.45);
-  nav = createNav(C.boundary, C.buildings, { blocked: terrain.steep, inPassage: terrain.inPassage });
+  nav = createNav(C.boundary, C.buildings, { blocked: terrain.steep, inPassage: terrain.inPassage, yards: terrain.yards });
   await say("種下校園的樹…", 0.7);   // 2026-12-09 使用者：載入畫面不顯示樹木總數
   world = mod.createWorld($("#stage"), {
     C, trees, featured: FEATURED, quality, reduced, terrain, nav,

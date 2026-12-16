@@ -8,8 +8,8 @@ export function pointInPoly(x, z, poly) {
   return inside;
 }
 
-// blocked(x, z)：地形太陡（擋土牆、邊坡）走不過去；inPassage(x, z)：建築的穿堂，雖然在建築範圍內也可以走
-export function createNav(boundary, buildings, { cell = 1, grow = 1.03, blocked = null, inPassage = null } = {}) {
+// blocked(x, z)：地形太陡（擋土牆、邊坡）走不過去；inPassage(x, z)：建築的穿堂，雖然在建築範圍內也可以走；yards：校界外也能走的空地（側門前）
+export function createNav(boundary, buildings, { cell = 1, grow = 1.03, blocked = null, inPassage = null, yards = [] } = {}) {
   const outer = boundary.map(([x, z]) => [x * grow, z * grow]);
   const xs = outer.map((p) => p[0]), zs = outer.map((p) => p[1]);
   const minX = Math.floor(Math.min(...xs)) - 2, minZ = Math.floor(Math.min(...zs)) - 2;
@@ -22,7 +22,7 @@ export function createNav(boundary, buildings, { cell = 1, grow = 1.03, blocked 
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
       const x = minX + (i + 0.5) * cell, z = minZ + (j + 0.5) * cell;
-      if (!pointInPoly(x, z, outer)) continue;
+      if (!pointInPoly(x, z, outer) && !yards.some((p) => pointInPoly(x, z, p))) continue;
       let wall = false;
       if (!inPassage?.(x, z)) {
         for (const [x0, x1, z0, z1, poly] of bboxes) {
