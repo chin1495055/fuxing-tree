@@ -18,6 +18,8 @@ export function applyLayoutFixes(C) {
   // 12/12 使用者：敬業樓和復興大樓在東端是連在一起的（OSM 中間空了約 6 m）：敬業樓往南補一段接到復興大樓北牆
   const jy = C.buildings.find((b) => b.name === "敬業樓");
   if (jy) { const i = jy.poly.findIndex(([x, z]) => Math.abs(x - 103.6) < 0.1 && Math.abs(z + 47.1) < 0.1); if (i >= 0) jy.poly.splice(i + 1, 0, [103.3, -40.6], [96.1, -44.2]); }
+  // 12/16 照片：敬業樓和男生宿舍之間要放得下石板坡道、藍色樓梯和花台（OSM 最窄只有 2.5 m）：敬業樓西端往內收 5.5 m
+  if (jy) jy.poly = jy.poly.map(([x, z]) => [[63.9, -94.5], [61.5, -88.8], [58.8, -84.1]].some(([a, b]) => Math.abs(x - a) < 0.1 && Math.abs(z - b) < 0.1) ? [+(x + 4.86).toFixed(2), +(z + 2.57).toFixed(2)] : [x, z]);
 
   // 12/14 影片：中正堂南角跟莊敬樓北端之間有一條小路通到藝術大樓前，莊敬樓北端往南收 1.4 m 讓出路
   const zj = C.buildings.find((b) => b.name === "莊敬樓");
@@ -62,7 +64,7 @@ export function applyLayoutFixes(C) {
   // 清冊座標落在中正堂屋裡的 4 棵樹（3 棵小葉南洋杉、1 棵側柏）：移到正門口兩旁（12/11 使用者同意）。
   // 這裡改的是樹的座標本身，所以地圖上的位置、走過去、定位解鎖 5 公尺的判斷都一起跟著移。
   const door = (along, out) => [+(50.9 + 0.514 * along + 0.858 * out).toFixed(1), +(-13.65 - 0.858 * along + 0.514 * out).toFixed(1)];
-  const MOVE = { 507300: door(16.2, -24.5), 507305: door(20.5, -24), 507309: door(-9, -22.5), 507314: door(-11.5, -22) };
+  const MOVE = { 507300: door(13.4, -24), 507305: door(15, -23.7), /* 12/16 照片：兩棵緊靠在一起，就在門口台階左邊 */ 507309: door(-9, -22.5), 507314: door(-11.5, -22) };
   C.trees.forEach((t) => { if (MOVE[t[0]]) [t[4], t[5]] = MOVE[t[0]]; });
   return C;
 }

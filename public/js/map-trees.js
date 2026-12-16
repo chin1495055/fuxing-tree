@@ -136,7 +136,7 @@ export function createForest({ scene, trees, shrubs, gh, fit, quality, material,
   trees.forEach((t) => {
     const k = shapeOf(t.sp);
     let s = (t.big ? 1.35 : 1) * (0.88 + r() * 0.3);
-    s *= fit(t.x, t.z, CROWN[k] * s, k);
+    s = t.s || s * fit(t.x, t.z, CROWN[k] * s, k); // t.s＝指定大小（花台上的樹緊靠牆，不自動縮小）
     const tint = 0.92 + r() * 0.16, ry = r() * 6.28, warm = r();
     const o = { id: t.id, x: t.x, y: gh(t.x, t.z) - 0.05, z: t.z, s, ry, col: new THREE.Color(tint * (0.96 + warm * 0.1), tint, tint * (1.02 - warm * 0.1)), boost: 0 };
     add(k, o); byId.set(t.id, o);

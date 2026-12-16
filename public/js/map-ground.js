@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_END, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN } from "./terrain.js";
+import { GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN } from "./terrain.js";
 
 const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -131,11 +131,13 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       line([P(-2.8, 1.3), P(-2.8, 2.6), P(2.8, 2.6), P(2.8, 1.3)], "#4f9fd6", 0.14, false);
       for (let s = -2.4; s < 2.8; s += 0.8) line([P(s, 1.4), P(s + 0.7, 2.5)], "#4f9fd6", 0.1);
     }
-    { // 敬業樓和男生宿舍之間的通道（12/12 照片）：靠男生宿舍石板步道、旁邊柏油路、靠敬業樓一條草地
-      const q = (s0, s1, d0, d1) => [laneAt(s0, d0), laneAt(s1, d0), laneAt(s1, d1), laneAt(s0, d1)], walk = q(-2, LANE_END, 0, 5.2);
-      fill(walk, "#c9c4b8"); tiles(walk, [0.5, -0.866], 1.2, 1.2, 0.05, true, (r) => ["#c9c4b8", "#bdb8ac", "#d3cec2", "#b4afa3"][Math.floor(r * 4)]);
-      fill(q(-2, LANE_END - 1, 5.2, 9), "#9b9b9d"); line([laneAt(-2, 5.2), laneAt(LANE_END, 5.2)], "#ddd7c9", 0.25);
-      fill(q(LANE_END + 2.3, LANE_END + 9, -0.5, 11), "#b5afa4"); // 樓梯上面棚子底下的水泥地
+    { // 敬業樓和男生宿舍之間（12/16 照片）：石板坡道接中庭步道、右邊水泥地、花台旁的碎石空地、樓梯上面的水泥地
+      const q = (s0, s1, d0, d1) => [laneAt(s0, d0), laneAt(s1, d0), laneAt(s1, d1), laneAt(s0, d1)];
+      fill(q(-9, -4, 4.7, 9.5), "#a9a8a2"); fill(q(-4.3, 3.6, 4.7, 9.5), "#8f8a76"); spray(q(-4.3, 3.4, 6.2, 9), 60, ["#7f9a58", "#a59d8c", "#b5826a"], 0.2, 0.6, 0.6);
+      const walk = [laneAt(LANE_TOP, 0.1), laneAt(-9, 0.1), laneAt(-18.5, -7), laneAt(-20.5, -3.5), laneAt(-12, 4.7), laneAt(LANE_TOP, 4.7)];
+      fill(walk, "#c9c4b8"); tiles(walk, [0.5, -0.866], 1.5, 1.1, 0.06, true, (r) => ["#c9c4b8", "#bdb8ac", "#d3cec2", "#b4afa3"][Math.floor(r * 4)]);
+      line([laneAt(-9, 4.75), laneAt(-4.2, 4.75)], "#97989a", 0.35);
+      fill(q(LANE_TOP, 30, -0.5, 9), "#b5afa4"); line([laneAt(9, 7), laneAt(9.8, 24)], "#b5afa4", 3.4);
     }
     { // 12/14 影片：各段路的鋪面
       line(QX_LINK.map(([x, z]) => [x, z]), "#9b9b9d", 7.5); // 車道繞過勤學樓東北角接復興坡

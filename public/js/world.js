@@ -10,7 +10,7 @@ import { createAnimals } from "./map-animals.js";
 import { createForest } from "./map-trees.js";
 import { makeGround, SUN_DIR } from "./map-ground.js";
 import { makeBuildings, makeProps } from "./map-buildings.js";
-import { lift, QX_BED, QX_BED_TREES, QX_BED_LINE, SCULPTURE, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D } from "./terrain.js";
+import { lift, libAt, laneAt, QX_BED, PLANTERS, planterOf, QX_BED_TREES, QX_BED_LINE, SCULPTURE, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D } from "./terrain.js";
 
 const V3 = THREE.Vector3;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -124,6 +124,10 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     // 圍牆外的樹（南側一排山櫻花等）拉回圍牆內
     const inside = inPoly(C.boundary), e = near(C.boundary, true);
     if ((!inside || e.d < 1.6) && e.d > 0.01) { const s = (inside ? 1 : -1) / e.d; o.x = e.cx + (o.x - e.cx) * s * 1.6; o.z = e.cz + (o.z - e.cz) * s * 1.6; } // 往校內那一側離牆 1.6 m
+    // 12/16 使用者：圖書館前平台的兩棵龍柏跟野餐桌椅對調，樹在矮牆邊
+    { const at = { 507373: libAt(3.5, 4), 507371: libAt(6.3, 4), 507909: laneAt(-1.6, -2.2) /* 男宿圍牆裡面 */ }[o.id]; if (at) [o.x, o.z] = at; }
+    // 12/16 使用者照片：中正堂側面、勤學樓門口兩個花台上的樹
+    for (const p of PLANTERS) for (const [id, at, s] of p.trees) if (id === String(o.id)) { [o.x, o.z] = at; o.s = s; }
     return o;
   });
   const roofInfo = makeBuildings({ scene, C, T, mats, shadow });
@@ -131,7 +135,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   // 2026-12-12 使用者：地圖上只放清冊裡的 321 棵樹；灌木、造景植物先拿掉，草地用地面的綠色表示（要恢復灌木就把 [] 換回 hedgeSpots({ C, T })）
   // 紫線花台上的樹站在花台表面（地形格子 2 m，牆邊那幾格比花台低，直接用地形高度樹幹會埋進去）
   const inBed = (x, z) => { let c = false; for (let i = 0, j = QX_BED.length - 1; i < QX_BED.length; j = i++) if ((QX_BED[i][1] > z) !== (QX_BED[j][1] > z) && x < ((QX_BED[j][0] - QX_BED[i][0]) * (z - QX_BED[i][1])) / (QX_BED[j][1] - QX_BED[i][1]) + QX_BED[i][0]) c = !c; return c; };
-  const forest = createForest({ scene, trees: shown, shrubs: [], gh: (x, z) => (inBed(x, z) ? lift(17) + 0.12 : T.gridH(x, z)), fit, quality, material: solid, shadow });
+  const forest = createForest({ scene, trees: shown, shrubs: [], gh: (x, z) => (inBed(x, z) ? lift(17) + 0.12 : T.gridH(x, z) + (planterOf(x, z)?.h || 0)), fit, quality, material: solid, shadow });
   const terrainMeshes = makeGround({ scene, C, T, spots: forest.spots, quality, shadow, maxTex: renderer.capabilities.maxTextureSize }).meshes;
   // 校園裡的東西都不會動：不用每幀重算位置
   scene.traverse((o) => { if (o !== scene) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
