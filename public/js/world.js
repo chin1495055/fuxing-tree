@@ -10,7 +10,7 @@ import { createAnimals } from "./map-animals.js";
 import { createForest } from "./map-trees.js";
 import { makeGround, SUN_DIR } from "./map-ground.js";
 import { makeBuildings, makeProps } from "./map-buildings.js";
-import { lift, libAt, laneAt, QX_BED, PLANTERS, planterOf, QX_BED_TREES, QX_BED_LINE, SCULPTURE, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D } from "./terrain.js";
+import { lift, libAt, laneAt, nxAt, NX_BED, QX_BED, PLANTERS, planterOf, QX_BED_TREES, QX_BED_LINE, SCULPTURE, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D } from "./terrain.js";
 
 const V3 = THREE.Vector3;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -125,7 +125,9 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     const inside = inPoly(C.boundary), e = near(C.boundary, true);
     if ((!inside || e.d < 1.6) && e.d > 0.01) { const s = (inside ? 1 : -1) / e.d; o.x = e.cx + (o.x - e.cx) * s * 1.6; o.z = e.cz + (o.z - e.cz) * s * 1.6; } // 往校內那一側離牆 1.6 m
     // 12/16 使用者：圖書館前平台的兩棵龍柏跟野餐桌椅對調，樹在矮牆邊
-    { const at = { 507373: libAt(3.5, 4), 507371: libAt(6.3, 4), 507909: laneAt(-1.6, -2.2) /* 男宿圍牆裡面 */ }[o.id]; if (at) [o.x, o.z] = at; }
+    { const at = { 507373: libAt(3.5, 4), 507371: libAt(6.3, 4), 507909: laneAt(-1.4, -1.8) /* 男宿圍牆裡面 */, 507918: laneAt(-3.9, -2.2), 507925: laneAt(-1.8, -9) /* 讓出宿舍門口 */ }[o.id]; if (at) [o.x, o.z] = at; }
+    // 12/16 使用者：復興大樓和敬業樓之間，沒有 QR 的那排樹都種在北牆邊的低地花臺裡（清冊座標偏北幾公尺）；敬業樓牆邊有 QR 的 4 棵（離北牆 16 m 以上）留在草坪
+    { const O = nxAt(0, 0), dx = o.x - O[0], dz = o.z - O[1], s = dx * 0.894 + dz * 0.448, d = dx * 0.448 - dz * 0.894; if (s > 34 && s < 80 && d > -1 && d < 13.5) [o.x, o.z] = nxAt(Math.max(NX_BED.s0 + 2, Math.min(NX_BED.s1 - 2, s)), NX_BED.w / 2 + 0.2); }
     // 12/16 使用者照片：中正堂側面、勤學樓門口兩個花台上的樹
     for (const p of PLANTERS) for (const [id, at, s] of p.trees) if (id === String(o.id)) { [o.x, o.z] = at; o.s = s; }
     return o;

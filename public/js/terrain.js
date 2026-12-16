@@ -126,6 +126,9 @@ export const QX_ASPHALT = [[-21.04, -9.95], [-14.3, -10.4], [-12.6, -8.6], [-8.0
 // 12/16 使用者照片：從中庭往後是一條微微上坡的石板路，夾在兩棟之間上 6 階藍色樓梯到後面的棚子；右邊石砌花台，花台和敬業樓之間是低一截的空地
 const LANE = { a: [58.6, -90.4], u: [0.5, -0.866], n: [0.866, 0.5] };
 export const laneAt = (s, d) => [+(LANE.a[0] + LANE.u[0] * s + LANE.n[0] * d).toFixed(2), +(LANE.a[1] + LANE.u[1] * s + LANE.n[1] * d).toFixed(2)];
+export const nxAt = frameAt([17.4, -83.7], [0.894, 0.448], [0.448, -0.894]); // 復興大樓北牆（朝中庭）：s＝沿牆往東、d＝離牆往中庭
+// 12/16 使用者紅框：穿堂北口樓梯以東、沿北牆是一條低地花臺，地面和復興大樓一樓同高（比草坪低 13 階），草坪那側是擋土牆加矮牆，只能看不能走
+export const NX_BED = { s0: 35.4, s1: 80.5, w: 3.4 };
 export const LANE_FOOT = 1.2, LANE_TOP = 3.4; // 藍色樓梯的底、頂（s）
 export const LANE_BED = [laneAt(-4.2, 4.95), laneAt(3.4, 4.95), laneAt(3.4, 6.35), laneAt(-4.2, 6.35)]; // 樓梯右邊的石砌花台
 // 12/16 照片：藍色樓梯右邊的石砌花台（map-buildings 另外畫）；清冊的孔雀椰子就在這個位置
@@ -191,7 +194,10 @@ const PADS = [
   // 紅樓梯紅磚牆那一側往下通到地下會議室（只做外觀）
   // 12/12 照片「穿堂到敬業樓」：穿堂北口跟復興大樓一樓同高，出去要再爬一段樓梯才到中庭
   { name: "行政大樓門廊", h: 18, poly: [[-14.66, -26.28], [-8.74, -36.72], [-10.65, -37.8], [-16.57, -27.36]] },
-  { name: "穿堂北口", h: 20.1, poly: [[37.26, -66.94], [44.66, -63.64], [45.96, -71.74], [38.56, -74.84]] },
+  { name: "復興大樓北牆腳", h: 22.2, final: true, poly: [nxAt(4, -3), nxAt(24.4, -3), nxAt(24.4, 6), nxAt(4, 6)] }, // 樓梯西側靠牆不要凹一條溝
+  { name: "復興大樓北牆花臺", h: 20.1, final: true, poly: [nxAt(NX_BED.s0, -3), nxAt(82, -3), nxAt(82, NX_BED.w), nxAt(NX_BED.s0, NX_BED.w)] },
+  { name: "復興大樓與敬業樓之間草坪邊", h: 22.2, final: true, poly: [nxAt(NX_BED.s0, NX_BED.w), nxAt(80, NX_BED.w), nxAt(80, 8), nxAt(NX_BED.s0, 8)] },
+  { name: "穿堂北口", h: 20.1, poly: [nxAt(24.7, -6), nxAt(35.1, -6), nxAt(35.1, 1.6), nxAt(24.7, 1.6)] },
   { name: "敬業樓西端低地", h: 22.2, poly: [laneAt(-8, 4.7), laneAt(2.6, 4.7), laneAt(2.6, 9.5), laneAt(-8, 9.5)] },
   { name: "男宿後方棚子", h: 23.2, poly: [laneAt(LANE_TOP, -0.5), laneAt(30, -0.5), laneAt(30, 9), laneAt(LANE_TOP, 9)] },
   { name: "小南門", h: 0, poly: [[22, 122], [36, 122], [35, 128], [24, 128]] },
@@ -233,8 +239,8 @@ const STAIRS = [
   // 第二段白色樓梯進圖書館（正對灰色樓梯）
   { name: "圖書館入口", a: libAt(LIB_STAIR_S, 2), b: libAt(LIB_STAIR_S, -1), ha: 18.2, hb: 19.8, w: 3.2, n: 13 },
   { name: "圖書館旁小路往中正堂廣場", a: libAt(35, 1.8), b: libAt(38.2, 1.8), ha: 18.2, hb: 18.9, w: 3, n: 6 },
-  // 12/12 照片「穿堂到敬業樓」：7 階＋平台＋6 階，爬上中庭草坪
-  { name: "穿堂北口往中庭", a: [41.76, -72.54], b: [43.56, -76.74], ha: 20.1, hb: 22.2, w: 8, n: 13, land: { k: 8, len: 1 } },  // 照片：排水溝那階＋7 階、平台、5 階
+  // 12/12 照片「穿堂到敬業樓」：7 階＋平台＋6 階，爬上中庭（12/16 使用者綠線：往右移、垂直牆面、跟正門樓梯一樣寬）
+  { name: "穿堂北口往中庭", a: nxAt(29.9, 1.2), b: nxAt(29.9, 5.9), ha: 20.1, hb: 22.2, w: 9.8, n: 13, land: { k: 8, len: 1 } },  // 照片：排水溝那階＋7 階、平台、5 階
   // 12/12 使用者照片：從中正堂廣場上約 10 階進復興大樓穿堂（右側一道扶手、階面淺藍雲朵）
   // 12/14 使用者＋照片「復興大樓正面」：約 8 階，對正入口塔，兩側切齊入口塔牆面（寬 9.8 m）
   { name: "復興大樓穿堂南口", a: [34.21, -54.61], b: [35.32, -56.97], ha: 18.9, hb: 20.1, w: 9.8, n: 8, clouds: true, railR: true },
@@ -298,7 +304,7 @@ RAMPS.push({ name: "復興坡花台", w: 4, pts: offsetLine([...SLOPE_PTS.slice(
 /* ---------- 穿堂：一樓挖空、可以走過去（a→b 橫穿整棟，w＝寬度）---------- */
 const PASSAGES = [
   // 12/14 使用者：穿堂要對正入口塔（入口塔一樓整個打開、兩邊各一根 1.2 m 柱子），原本偏右約 1 m
-  { bldg: "復興大樓", a: [35.06, -56.44], b: [42.56, -74.44], w: 8 },
+  { bldg: "復興大樓", a: [35.06, -56.44], b: nxAt(29.9, 3), w: 8 },
 ];
 
 /* ---------- 繞過去的東西（水塔、雕塑…）：[x, z, 半徑] ---------- */
@@ -315,6 +321,8 @@ const WALLS = [[qxAt(QX_TOP[0] - 2.4, 1.95), qxAt(QX_TOP[1] + 2.4, 1.95), qxAt(Q
   // 12/16 使用者：大紅樓梯兩側擋起來，只能從上下兩端走；靠中正堂那側第一個平台留開口（轉進司令台後方小路）
   [rsAt(-0.2, -4), rsAt(15.9, -4), rsAt(15.9, -2.65), rsAt(-0.2, -2.65)],
   [rsAt(-0.2, 2.65), rsAt(3.9, 2.65), rsAt(3.9, 4.9), rsAt(-0.2, 4.9)], [rsAt(5.65, 2.65), rsAt(15.9, 2.65), rsAt(15.9, 4.9), rsAt(5.65, 4.9)],
+  ...[[23.9, 25.05], [34.75, 35.9]].map(([a, b]) => [nxAt(a, -0.5), nxAt(b, -0.5), nxAt(b, 5.3), nxAt(a, 5.3)]), // 穿堂北口樓梯兩側擋土牆
+  [nxAt(35, -0.5), nxAt(81, -0.5), nxAt(81, NX_BED.w + 0.6), nxAt(35, NX_BED.w + 0.6)], // 北牆低地花臺
   // 12/16 藍色樓梯旁：花台和敬業樓之間的低地、平台邊的石牆、男宿圍牆、棚子的木格柵
   [laneAt(-4.2, 4.8), laneAt(4.1, 4.8), laneAt(4.1, 9), laneAt(-4.2, 9)], [laneAt(1, 4.4), laneAt(4.9, 4.4), laneAt(4.9, 9), laneAt(1, 9)], [laneAt(-6.2, -1), laneAt(0, -1), laneAt(0, 0.25), laneAt(-6.2, 0.25)], [laneAt(6, -0.6), laneAt(7.3, -0.6), laneAt(7.3, 3.9), laneAt(6, 3.9)],
   // 升旗台：前段背牆、左端、後段左牆（只留側樓梯的口）
@@ -574,7 +582,7 @@ export function createTerrain(C) {
   };
   /* 沿擋土牆把地形切一刀：格子 2 m 一格，牆兩側的高低差會糊成斜坡（牆腳鼓起、牆後凹陷）。
      離牆 3.4 m 以內改用「往自己那一側退 3.4 m」的高度，兩側就各自平平地貼到牆邊。 */
-  const CUTS = [[...SLOPE_DN, ...LOW_WALL.slice(1, 4)], [...SLOPE_UP.slice(0, -1), slAt(2.5, 7.2), slAt(2.5, 2.4)], Object.assign(QX_CURVE.slice(), { band: 2.4 }), Object.assign([rsAt(5.4, -2.95), rsAt(15.6, -2.95)], { band: 2.4 }), [laneAt(3.92, -0.6), laneAt(3.92, 9)]], BAND = 3.4, cutCell = new Uint8Array(N);
+  const CUTS = [[...SLOPE_DN, ...LOW_WALL.slice(1, 4)], [...SLOPE_UP.slice(0, -1), slAt(2.5, 7.2), slAt(2.5, 2.4)], Object.assign(QX_CURVE.slice(), { band: 2.4 }), Object.assign([rsAt(5.4, -2.95), rsAt(15.6, -2.95)], { band: 2.4 }), [laneAt(3.92, -0.6), laneAt(3.92, 9)], [nxAt(35.15, NX_BED.w), nxAt(82, NX_BED.w)], ...[24.65, 35.15].map((s) => Object.assign([nxAt(s, -3.6), nxAt(s, 6.1)], { band: 2.4 }))], BAND = 3.4, cutCell = new Uint8Array(N);
   const cutFind = (x, z) => {
     let b = null;
     CUTS.forEach((L) => { for (let i = 0; i < L.length - 1; i++) {
