@@ -706,12 +706,16 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
   {
     const ring = orient(C.boundary);
     edges(ring).forEach((f) => { const n = Math.max(1, Math.ceil(f.L / 2)); for (let i = 0; i < n; i++) { const s0 = (f.L * i) / n, s1 = (f.L * (i + 1)) / n, a = f.P(s0, 0, -3.2), b = f.P(s1, 0, -3.2), o = f.P(s0, 0, 3.2), o2 = f.P(s1, 0, 3.2), ya = T.gridH(a[0], a[2]), yb = T.gridH(b[0], b[2]), la = Math.min(ya, T.gridH(o[0], o[2])) - 0.6, lb = Math.min(yb, T.gridH(o2[0], o2[2])) - 0.6;
-      if (Math.hypot((a[0] + b[0]) / 2 + 38, (a[2] + b[2]) / 2 + 48) < 7) continue; // 校門開口
+      if (Math.hypot((a[0] + b[0]) / 2 + 37.7, (a[2] + b[2]) / 2 + 48.6) < 7.6) continue; // 校門開口
       const Q = (s, y, d) => f.P(s, y, d); W.quad(Q(s0, la, 0.45), Q(s1, lb, 0.45), Q(s1, yb + 0.9, 0.45), Q(s0, ya + 0.9, 0.45), N3(f.n), 0xd6ccb9, [0.78, 0.78, 1, 1]); W.quad(Q(s0, ya - 0.5, -0.35), Q(s1, yb - 0.5, -0.35), Q(s1, yb + 0.9, -0.35), Q(s0, ya + 0.9, -0.35), N3(f.n, -1), 0xe2d8c5, [0.8, 0.8, 1, 1]); W.quad(Q(s0, ya + 0.9, -0.35), Q(s1, yb + 0.9, -0.35), Q(s1, yb + 0.9, 0.45), Q(s0, ya + 0.9, 0.45), UP, 0xf3ecde); } });
     const r2 = rng(97);
     C.context.forEach(([lv, poly]) => { const ring2 = orient(poly), h = lv ? lv * 3.2 : 9 + Math.floor(r2() * 4) * 3.2, y = Math.min(...ring2.map(([x, z]) => hAt(x, z))) - 0.5; edges(ring2).forEach((f) => W.quad(f.P(0, y), f.P(f.L, y), f.P(f.L, y + h), f.P(0, y + h), N3(f.n), 0xf4efe5, [0.84, 0.84, 1, 1])); flat(ring2, y + h, 0xf8f4eb); });
   }
 
+  { // 校門校名石的金字：位置跟 makeProps 裡的校門同一組座標（a＝8.9、d＝2.3）
+    const c = [-37.7, -48.64], F = { u: [0.417, -0.909], n: [-0.909, -0.417], P: (s, h, d) => [c[0] + 0.417 * s - 0.909 * d, h, c[1] - 0.909 * s - 0.417 * d] }, p = F.P(-8.9, 0, 2.3);
+    sign("臺北市立復興高級中學", F, -8.9, hAt(p[0], p[2]) + 1.22, 0.36, { color: "#e3bf62", d: 2.47 });
+  }
   flush();
   return { roofs, keep, keepLine };
 }
@@ -727,8 +731,39 @@ export function makeProps({ scene, C, T, mats, shadow }) {
   table(...libAt(4.9, 1.4), -0.46); // 12/16 使用者：桌椅在內側（靠圖書館），兩棵龍柏在矮牆邊（world.js）
   // 白色拱形雕塑：三條交會的弧線（照片 6、24）
   { const [x, z] = ARCH, y = hAt(x, z), k = 0.67; for (const [ry, r, t] of [[0.52, 2.7, 0.26], [1.25, 2.3, 0.22], [-0.2, 2.4, 0.22]]) W.geo(new THREE.TorusGeometry(r * k, t * k, 9, 26, Math.PI), 0xfdfaf2, M4(x, y, z, 0, ry, 0, 1, 0.95, 1)); W.geo(new THREE.CylinderGeometry(3.3 * k, 3.5 * k, 0.25, 30), 0xddd6c8, M4(x, y + 0.08, z)); } // 12/12 使用者：縮小約 1/3
-  // 校門：白色彎曲門柱、金色弧線、綠色伸縮門（照片 25）
-  { const u = [0.4, -0.916], c = [-38.4, -47.6], y = hAt(-36, -46), ry = -Math.atan2(u[1], u[0]); for (const s of [-1, 1]) { const x = c[0] + u[0] * s * 5.6, z = c[1] + u[1] * s * 5.6; W.geo(new THREE.TorusGeometry(2.3, 0.4, 10, 18, Math.PI * 0.72), 0xfdfaf2, M4(x, y + 0.2, z, 0, ry + (s > 0 ? Math.PI : 0), 0)); W.geo(new THREE.CylinderGeometry(0.45, 0.6, 2.4, 12), 0xfdfaf2, M4(x - u[0] * s * 2.2, y + 1.1, z - u[1] * s * 2.2)); W.geo(new THREE.TorusGeometry(1.7, 0.07, 6, 18, Math.PI * 0.8), 0xe0ad3e, M4(x, y + 1.2, z, 0, ry + (s > 0 ? Math.PI : 0), 0.2)); } for (let k = 0; k < 12; k++) { const s = -3 + k * 0.55; box(c[0] + u[0] * s, y, c[1] + u[1] * s, 0.07, 1.4, 0.35, ry, 0x53a27a); } box(c[0], y + 0.7, c[1], 6.4, 0.08, 0.12, ry, 0x6cb890); }
+  // 校門（12/16 使用者照片，從校外往裡看）：左邊兩根矮柱＋白色水滴、金色弧線；中間綠色伸縮門；右邊兩根柱子頂著一疊白色雲朵、金色線圈；最右邊黑色校名石
+  { // a＝從校外看由左到右（公尺，0 在伸縮門中間偏左）、d＝往校外
+    const u = [-0.417, 0.909], n = [-0.909, -0.417], c = [-37.7, -48.64], y = hAt(-36, -47), ry = -Math.atan2(u[1], u[0]), at = (a, d) => [c[0] + u[0] * a + n[0] * d, c[1] + u[1] * a + n[1] * d];
+    const CON = 0xc6c3bc, WH = 0xfdfbf5, GO = 0xc9a44c;
+    const gb = (a0, a1, y0, y1, d0, d1, col) => { const p = at((a0 + a1) / 2, (d0 + d1) / 2); W.geo(new THREE.BoxGeometry(a1 - a0, y1 - y0, d1 - d0), col, M4(p[0], y + (y0 + y1) / 2, p[1], 0, ry, 0)); };
+    const oval = (a, h, rx, rh, rd, d = 0, col = WH) => { const p = at(a, d); W.geo(new THREE.SphereGeometry(1, 20, 12), col, M4(p[0], y + h, p[1], 0, ry, 0, rx, rh, rd)); };
+    const tube = (pts, r, col, d = 0) => W.geo(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([a, h, e = 0]) => { const p = at(a, d + e); return new THREE.Vector3(p[0], y + h, p[1]); })), 26, r, 8, false), col, M4(0, 0, 0));
+    const stick = (a0, h0, a1, h1, w, dd, d, col) => { const p = at((a0 + a1) / 2, d), L = Math.hypot(a1 - a0, h1 - h0); W.geo(new THREE.BoxGeometry(L, w, dd), col, M4(p[0], y + (h0 + h1) / 2, p[1], 0, ry, Math.atan2(h1 - h0, a1 - a0))); };
+    // 柱子：洗石子柱身，正反兩面都有金色底、白色風帆
+    const pillar = (a0, a1, h) => {
+      gb(a0, a1, -0.5, h, -0.45, 0.45, CON); const w = a1 - a0 - 0.12, H = h - 0.3;
+      const s1 = new THREE.Shape(); s1.moveTo(0, 0); s1.lineTo(w, 0); s1.lineTo(w, H * 0.2); s1.quadraticCurveTo(w * 0.35, H * 0.26, 0, H * 0.55); s1.lineTo(0, 0);
+      const s2 = new THREE.Shape(); s2.moveTo(w * 0.1, H * 0.98); s2.quadraticCurveTo(w * 0.95, H * 0.85, w, H * 0.3); s2.quadraticCurveTo(w * 0.45, H * 0.42, w * 0.1, H * 0.98);
+      for (const k of [1, -1]) { gb(a0 + 0.06, a1 - 0.06, 0.15, h - 0.15, k > 0 ? 0.45 : -0.47, k > 0 ? 0.47 : -0.45, GO); for (const s of [s1, s2]) { const p = at(k > 0 ? a0 + 0.06 : a1 - 0.06, k * 0.47); W.geo(new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 8 }), WH, M4(p[0], y + 0.15, p[1], 0, k > 0 ? Math.atan2(n[0], n[1]) : Math.atan2(-n[0], -n[1]), 0)); } }
+    };
+    for (const [a0, a1, h] of [[-7.2, -6.05, 2.8], [-5.1, -4.05, 2.8], [3.75, 4.8, 3.3], [6.35, 7.35, 3.3]]) pillar(a0, a1, h);
+    // 兩扇小門：金色鏤空波浪片
+    for (const [a0, a1, h] of [[-6.05, -5.1, 1.95], [4.8, 6.35, 2.1]]) { gb(a0, a1, 0.08, h, -0.03, 0.03, 0x57472c); for (const s of [0.08, h]) gb(a0, a1, s - 0.04, s + 0.04, -0.07, 0.07, GO);
+      for (let r = 0, yy = 0.22; yy < h - 0.1; yy += 0.17, r++) for (let a = a0 + (r % 2 ? 0.02 : 0.2); a < a1 - 0.2; a += 0.42) stick(a, yy - 0.03, Math.min(a1 - 0.02, a + 0.34), yy + (r % 3 ? 0.04 : -0.06), 0.085, 0.12, 0, r % 2 ? GO : 0xb8923f); }
+    // 伸縮門：一排淺綠直桿、頂端彎勾、中間綠色交叉
+    for (let k = 0, a = -3.95; a < 3.7; a += 0.34, k++) { gb(a, a + 0.06, 0.05, 1.62, -0.16, -0.1, 0xd6ece1); gb(a + 0.12, a + 0.17, 0.05, 1.5, 0.1, 0.16, 0xa9d8bf); oval(a + 0.03, 1.66, 0.075, 0.075, 0.075, -0.13, 0xeaf6f0); if (a < 3.4) { const G1 = [0x3f9b63, 0x57b85f, 0x2f8a5c][k % 3]; for (const [h0, h1] of [[0.12, 0.72], [0.72, 1.32]]) { stick(a, h0, a + 0.4, h1, 0.05, 0.05, 0.03, G1); stick(a, h1, a + 0.4, h0, 0.05, 0.05, -0.03, 0x7ccf6a); } } }
+    // 左邊：白色大水滴拖著尾巴垂到地上、金色弧線跨到第二根柱子、地上兩顆白球
+    oval(-6.75, 3.02, 0.85, 0.3, 0.55, 0.05); tube([[-7.1, 3.02, 0], [-7.75, 2.62, 0.25], [-8.2, 1.9, 0.5], [-8.35, 1.1, 0.65], [-8.15, 0.25, 0.7]], 0.19, WH); oval(-8.13, 0.2, 0.24, 0.26, 0.24, 0.7);
+    oval(-4.6, 2.98, 0.72, 0.2, 0.5, 0); tube([[-6.4, 3.1], [-6.2, 3.85], [-5.8, 4.1], [-5.35, 3.8], [-5.1, 3.45], [-4.75, 3.1]], 0.055, 0xe0b548); oval(-9, 0.22, 0.26, 0.26, 0.26, 0.9); oval(-9.45, 0.14, 0.2, 0.2, 0.2, 0.75);
+    // 右邊：金色線圈上一疊白色雲朵，往右一片一片低下來
+    for (let k = 0; k < 4; k++) { const p = at(4.3, 0); W.geo(new THREE.TorusGeometry(0.36, 0.085, 8, 22), 0xd9ac43, M4(p[0], y + 3.4 + k * 0.14, p[1], Math.PI / 2, 0, 0)); } { const p = at(4.3, 0); W.geo(new THREE.CylinderGeometry(0.34, 0.34, 0.6, 14), 0xb88d34, M4(p[0], y + 3.6, p[1])); }
+    for (const [a, h, rx, rh, rd] of [[4.85, 4.05, 1.65, 0.23, 0.95], [3.9, 4.27, 0.65, 0.16, 0.55], [3.65, 4.46, 1.05, 0.2, 0.8], [6.05, 3.8, 0.9, 0.17, 0.7], [6.85, 3.5, 0.75, 0.15, 0.62]]) oval(a, h, rx, rh, rd);
+    // 校名石：黑色橢圓石板、金字、紅色腰線，兩個石墩
+    { const a = 8.9, d = 2.3, p = at(a, d), yg = hAt(...p) - y; for (const k of [-1.1, 1.1]) gb(a + k - 0.3, a + k + 0.3, yg - 0.4, yg + 0.55, d - 0.25, d + 0.25, 0xb9b6ae);
+      const s = new THREE.Shape(); s.moveTo(-2.15, 0); s.lineTo(2.15, 0); s.quadraticCurveTo(2.4, 0.5, 2.05, 0.95); s.quadraticCurveTo(0, 1.45, -2.05, 0.95); s.quadraticCurveTo(-2.4, 0.5, -2.15, 0);
+      const q = at(a, d - 0.15); W.geo(new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: false, curveSegments: 10 }), 0x23252b, M4(q[0], y + yg + 0.5, q[1], 0, Math.atan2(n[0], n[1]), 0));
+      gb(a - 2, a + 2, yg + 0.58, yg + 0.72, d + 0.14, d + 0.165, 0xb5503a); gb(a - 1.5, a + 1.5, yg + 0.95, yg + 0.97, d + 0.14, d + 0.165, 0xd9b45a); } // 金字在 makeBuildings 結尾（sign 在那裡才有）
+  }
   // 圖書館東側草坪的白色圍欄（照片 3）
   { const p = [[18.9, -48], [20.8, -46.6], [23.6, -47.6], [26, -52.6], [26.2, -56.6], [24.6, -59]]; for (let i = 0; i < p.length - 1; i++) { const [a, b] = [p[i], p[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ry = -Math.atan2(b[1] - a[1], b[0] - a[0]), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, y = hAt(mx, mz); for (const h of [0.35, 0.75, 1.1]) box(mx, y + h, mz, L, 0.06, 0.05, ry, 0xfaf6ec); for (let q = 0; q <= 2; q++) box(a[0] + ((b[0] - a[0]) * q) / 2, y - 0.1, a[1] + ((b[1] - a[1]) * q) / 2, 0.11, 1.35, 0.11, ry, 0xfaf6ec); } }
   // 籃架：籃柱、籃板、籃框（六組，對準地上畫的禁區）

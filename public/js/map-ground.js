@@ -129,7 +129,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     }
     paintCourts({ g, fill, line, arc, clip });
     // 校門口：柏油地面；上面是方石板廣場，縫裡長草（照片「圖書館正面」）
-    fill(GATE_PAD, "#9b9b9d"); spray(GATE_PAD, 260, ["#a5a5a6", "#8c8c8f"], 0.5, 2.4, 0.2); line(GATE_PAD, "#ddd7c9", 0.4, true);
+    fill(GATE_PAD, "#9b9b9d"); spray(GATE_PAD, 260, ["#a5a5a6", "#8c8c8f"], 0.5, 2.4, 0.2); line(GATE_PAD, "#ddd7c9", 0.4, true); fill([[-33.6, -54.4], [-37.2, -56], [-42.8, -43.8], [-39.1, -42.2]], "#9b9b9d"); // 大門開口：柏油一路接到馬路
     { // 停車格（12/12 使用者截圖紅框）：勤學樓西南側，那排黃椰子和圍牆之間的柏油地，4 格、車頭朝圍牆
       const a = [-60.3, -33.2], u = [-0.622, 0.783], n = [0.783, 0.622], P = (s, d) => [a[0] + u[0] * s + n[0] * d, a[1] + u[1] * s + n[1] * d];
       fill([P(0.6, 0.3), P(14.6, 0.3), P(14.6, 5.2), P(0.6, 5.2)], "#9b9b9d");
