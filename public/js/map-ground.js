@@ -31,7 +31,7 @@ export function courtsOf(C) {
 
 export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 }) {
   const { x0, z0, cell, nx, nz } = T.grid, hAt = T.gridH;
-  const near = (x, z, m) => T.stairs.some((s) => { const t = (x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz, n = Math.abs(-(x - s.a[0]) * s.uz + (z - s.a[1]) * s.ux); return t > 0.1 - m && t < s.L + 0.2 + m && n < s.w / 2 + 0.2 + m; });
+  const near = (x, z, m) => T.stairs.some((s) => { if (s.flush) return false; const t = (x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz, n = Math.abs(-(x - s.a[0]) * s.uz + (z - s.a[1]) * s.ux); return t > 0.1 - m && t < s.L + 0.2 + m && n < s.w / 2 + 0.2 + m; });
   const campus = ringOf(C.boundary);
   // 離校界最近的點、距離、朝外的方向：圍牆兩側的地面要在牆的位置一刀切開，不能斜斜地穿過牆
   const rimAt = (x, z) => {
@@ -242,7 +242,20 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
   /* ---------- 網格：2 公尺一格；樓梯、校界圍牆附近細分成半公尺，邊緣才會貼齊 ---------- */
   function mesh(R, skip, map, fine) {
     const pos = [], uv = [], idx = [], at = new Map(), key = (x, z) => Math.round(x * 4) * 100003 + Math.round(z * 4);
-    const vert = (x, z) => { const k = key(x, z); let i = at.get(k); if (i === undefined) { i = pos.length / 3; at.set(k, i); pos.push(x, hDraw(x, z), z); uv.push((x - R.x0) / (R.x1 - R.x0), (z - R.z0) / (R.z1 - R.z0)); } return i; };
+    // 細格子（4×4）和粗格子相鄰的那條邊：中間的點拉回直線上，兩邊才接得起來，不會漏出白色細縫
+    const memo = new Map(), fineAt = (x, z) => {
+      if (!fine || x < R.x0 - 0.1 || z < R.z0 - 0.1 || x > R.x1 - 0.1 || z > R.z1 - 0.1) return false;
+      const k = key(x, z); let v = memo.get(k);
+      if (v === undefined) { v = !!(T.cutAt(x + 1, z + 1) || near(x + 1, z + 1, 2.2) || (rimAt(x + 1, z + 1).d < 1.7 && (steepAt(x + 1, z + 1) > 0.25 || drop(x, z)))); memo.set(k, v); }
+      return v;
+    };
+    const yAt = (x, z) => {
+      const i = (x - R.x0) / cell, j = (z - R.z0) / cell, i0 = Math.floor(i + 1e-6), j0 = Math.floor(j + 1e-6), u = i - i0, v = j - j0, X = R.x0 + i0 * cell, Z = R.z0 + j0 * cell;
+      if (u < 1e-4 && v > 1e-4 && !(fineAt(X, Z) && fineAt(X - cell, Z))) return hDraw(X, Z) * (1 - v) + hDraw(X, Z + cell) * v;
+      if (v < 1e-4 && u > 1e-4 && !(fineAt(X, Z) && fineAt(X, Z - cell))) return hDraw(X, Z) * (1 - u) + hDraw(X + cell, Z) * u;
+      return hDraw(x, z);
+    };
+    const vert = (x, z) => { const k = key(x, z); let i = at.get(k); if (i === undefined) { i = pos.length / 3; at.set(k, i); pos.push(x, yAt(x, z), z); uv.push((x - R.x0) / (R.x1 - R.x0), (z - R.z0) / (R.z1 - R.z0)); } return i; };
     const drop = (x, z) => { const q = [hDraw(x, z), hDraw(x + cell, z), hDraw(x, z + cell), hDraw(x + cell, z + cell)]; return Math.max(...q) - Math.min(...q) > 0.4; }; // 圍牆兩側有高低差的格子要細分，不然會切成鋸齒
     // 跨過擋土牆的三角形：沿牆切成兩半，各用自己那一側的高度（T.cutAt）
     const tri = (...v) => {
@@ -261,7 +274,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     };
     for (let z = R.z0; z < R.z1 - 0.1; z += cell) for (let x = R.x0; x < R.x1 - 0.1; x += cell) {
       if (skip && x >= IN.x0 && x < IN.x1 && z >= IN.z0 && z < IN.z1) continue;
-      const ct = fine && T.cutAt(x + 1, z + 1), cutN = ct && ct.d < 2, n = fine && (ct || near(x + 1, z + 1, 2.2) || (rimAt(x + 1, z + 1).d < 1.7 && (steepAt(x + 1, z + 1) > 0.25 || drop(x, z)))) ? 4 : 1, s = cell / n;
+      const ct = fine && T.cutAt(x + 1, z + 1), cutN = ct && ct.d < 2, n = fineAt(x, z) ? 4 : 1, s = cell / n;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = vert(x + i * s, z + j * s), b = vert(x + (i + 1) * s, z + j * s), c = vert(x + i * s, z + (j + 1) * s), d = vert(x + (i + 1) * s, z + (j + 1) * s); if (cutN) { tri(a, c, b); tri(b, c, d); } else idx.push(a, c, b, b, c, d); }
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
