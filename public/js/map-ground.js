@@ -116,9 +116,9 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       const yard = [laneAt(-4.2, 7.75), laneAt(-27, 6.7), nxAt(0, -1), [17.4, -83.7], [21.6, -91.2], [27.9, -88.8], [33.8, -102.2], [37, -105], [40.8, -103.5], laneAt(0.3, 0), laneAt(LANE_TOP, 0.1), laneAt(LANE_TOP, 4.7), laneAt(-4.2, 4.7)];
       fill(yard, "#c9c4b8"); tiles(yard, [0.5, -0.866], 1.5, 1.1, 0.06, true, (r) => ["#c9c4b8", "#bdb8ac", "#d3cec2", "#b4afa3"][Math.floor(r * 4)]);
       line([laneAt(-4.2, 7.75), laneAt(-27, 6.7)], "#97989a", 0.3);
-      clip(yard, () => spots.forEach(({ x, z }) => { arc(x, z, 1.05, "#a8a397"); arc(x, z, 0.9, "#93a868"); }));
+      clip(yard, () => spots.forEach(({ x, z }) => { if ((x - 17.4) * 0.448 - (z + 83.7) * 0.894 < NX_BED.w + 0.6) return; arc(x, z, 1.05, "#a8a397"); arc(x, z, 0.9, "#93a868"); }));
     }
-    { const b = [nxAt(NX_BED.s0 - 0.3, -1), nxAt(82, -1), nxAt(82, NX_BED.w), nxAt(NX_BED.s0 - 0.3, NX_BED.w)]; fill(b, "#7f8a55"); spray(b, 260, ["#6d5a42", "#8a9a5c", "#5f7a45"], 0.3, 0.9, 0.4); } // 北牆低地花臺：泥土和雜草
+    for (const [s0, s1] of [[NX_BED.s0 - 0.3, 82], [-7.5, NX_BED.west[1] + 0.3]]) { const b = [nxAt(s0, -1), nxAt(s1, -1), nxAt(s1, NX_BED.w), nxAt(s0, NX_BED.w)]; fill(b, "#7f8a55"); spray(b, 260, ["#6d5a42", "#8a9a5c", "#5f7a45"], 0.3, 0.9, 0.4); } // 北牆低地花臺：泥土和雜草
     { // 水塔：一圈圈的石板（照片「水塔」）
       const [x, z] = WATER_TOWER; arc(x, z, 7.2, "#b9b4a8");
       for (const r of [4.4, 5.4, 6.4, 7.2]) arc(x, z, r, "#8f9a78", 0.12); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; line([[x + Math.cos(a) * 3.4, z + Math.sin(a) * 3.4], [x + Math.cos(a) * 7.2, z + Math.sin(a) * 7.2]], "#8f9a78", 0.1); }

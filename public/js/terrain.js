@@ -127,8 +127,8 @@ export const QX_ASPHALT = [[-21.04, -9.95], [-14.3, -10.4], [-12.6, -8.6], [-8.0
 const LANE = { a: [58.6, -90.4], u: [0.5, -0.866], n: [0.866, 0.5] };
 export const laneAt = (s, d) => [+(LANE.a[0] + LANE.u[0] * s + LANE.n[0] * d).toFixed(2), +(LANE.a[1] + LANE.u[1] * s + LANE.n[1] * d).toFixed(2)];
 export const nxAt = frameAt([17.4, -83.7], [0.894, 0.448], [0.448, -0.894]); // 復興大樓北牆（朝中庭）：s＝沿牆往東、d＝離牆往中庭
-// 12/16 使用者紅框：穿堂北口樓梯以東、沿北牆是一條低地花臺，地面和復興大樓一樓同高（比草坪低 13 階），草坪那側是擋土牆加矮牆，只能看不能走
-export const NX_BED = { s0: 35.4, s1: 80.5, w: 3.4 };
+// 12/16 使用者紅框：穿堂北口樓梯東西兩側、沿北牆各有一條低地花臺，地面和復興大樓一樓同高（比草坪低 13 階），草坪那側是擋土牆加矮牆，只能看不能走
+export const NX_BED = { s0: 35.4, s1: 80.5, w: 3.4, west: [-6.4, 24.4] }; // west：往水塔、到實踐樓牆角那一段
 export const LANE_FOOT = 1.2, LANE_TOP = 3.4; // 藍色樓梯的底、頂（s）
 export const LANE_BED = [laneAt(-4.2, 4.95), laneAt(3.4, 4.95), laneAt(3.4, 6.35), laneAt(-4.2, 6.35)]; // 樓梯右邊的石砌花台
 // 12/16 照片：藍色樓梯右邊的石砌花台（map-buildings 另外畫）；清冊的孔雀椰子就在這個位置
@@ -194,7 +194,8 @@ const PADS = [
   // 紅樓梯紅磚牆那一側往下通到地下會議室（只做外觀）
   // 12/12 照片「穿堂到敬業樓」：穿堂北口跟復興大樓一樓同高，出去要再爬一段樓梯才到中庭
   { name: "行政大樓門廊", h: 18, poly: [[-14.66, -26.28], [-8.74, -36.72], [-10.65, -37.8], [-16.57, -27.36]] },
-  { name: "復興大樓北牆腳", h: 22.2, final: true, poly: [nxAt(4, -3), nxAt(24.4, -3), nxAt(24.4, 6), nxAt(4, 6)] }, // 樓梯西側靠牆不要凹一條溝
+  { name: "復興大樓北牆花臺西側", h: 20.1, final: true, poly: [nxAt(-7, -3), nxAt(24.4, -3), nxAt(24.4, NX_BED.w), nxAt(-7, NX_BED.w)] },
+  { name: "復興大樓與水塔之間石板邊", h: 22.2, final: true, poly: [nxAt(-7, NX_BED.w), nxAt(24.4, NX_BED.w), nxAt(24.4, 8), nxAt(-7, 8)] },
   { name: "復興大樓北牆花臺", h: 20.1, final: true, poly: [nxAt(NX_BED.s0, -3), nxAt(82, -3), nxAt(82, NX_BED.w), nxAt(NX_BED.s0, NX_BED.w)] },
   { name: "復興大樓與敬業樓之間草坪邊", h: 22.2, final: true, poly: [nxAt(NX_BED.s0, NX_BED.w), nxAt(80, NX_BED.w), nxAt(80, 8), nxAt(NX_BED.s0, 8)] },
   { name: "穿堂北口", h: 20.1, poly: [nxAt(24.7, -6), nxAt(35.1, -6), nxAt(35.1, 1.6), nxAt(24.7, 1.6)] },
@@ -323,6 +324,7 @@ const WALLS = [[qxAt(QX_TOP[0] - 2.4, 1.95), qxAt(QX_TOP[1] + 2.4, 1.95), qxAt(Q
   [rsAt(-0.2, 2.65), rsAt(3.9, 2.65), rsAt(3.9, 4.9), rsAt(-0.2, 4.9)], [rsAt(5.65, 2.65), rsAt(15.9, 2.65), rsAt(15.9, 4.9), rsAt(5.65, 4.9)],
   ...[[23.9, 25.05], [34.75, 35.9]].map(([a, b]) => [nxAt(a, -0.5), nxAt(b, -0.5), nxAt(b, 5.3), nxAt(a, 5.3)]), // 穿堂北口樓梯兩側擋土牆
   [nxAt(35, -0.5), nxAt(81, -0.5), nxAt(81, NX_BED.w + 0.6), nxAt(35, NX_BED.w + 0.6)], // 北牆低地花臺
+  [nxAt(-7.5, -0.5), nxAt(24.8, -0.5), nxAt(24.8, NX_BED.w + 0.6), nxAt(-7.5, NX_BED.w + 0.6)], // 西側
   // 12/16 藍色樓梯旁：花台和敬業樓之間的低地、平台邊的石牆、男宿圍牆、棚子的木格柵
   [laneAt(-4.2, 4.8), laneAt(4.1, 4.8), laneAt(4.1, 9), laneAt(-4.2, 9)], [laneAt(1, 4.4), laneAt(4.9, 4.4), laneAt(4.9, 9), laneAt(1, 9)], [laneAt(-6.2, -1), laneAt(0, -1), laneAt(0, 0.25), laneAt(-6.2, 0.25)], [laneAt(6, -0.6), laneAt(7.3, -0.6), laneAt(7.3, 3.9), laneAt(6, 3.9)],
   // 升旗台：前段背牆、左端、後段左牆（只留側樓梯的口）
@@ -582,7 +584,7 @@ export function createTerrain(C) {
   };
   /* 沿擋土牆把地形切一刀：格子 2 m 一格，牆兩側的高低差會糊成斜坡（牆腳鼓起、牆後凹陷）。
      離牆 3.4 m 以內改用「往自己那一側退 3.4 m」的高度，兩側就各自平平地貼到牆邊。 */
-  const CUTS = [[...SLOPE_DN, ...LOW_WALL.slice(1, 4)], [...SLOPE_UP.slice(0, -1), slAt(2.5, 7.2), slAt(2.5, 2.4)], Object.assign(QX_CURVE.slice(), { band: 2.4 }), Object.assign([rsAt(5.4, -2.95), rsAt(15.6, -2.95)], { band: 2.4 }), [laneAt(3.92, -0.6), laneAt(3.92, 9)], [nxAt(35.15, NX_BED.w), nxAt(82, NX_BED.w)], ...[24.65, 35.15].map((s) => Object.assign([nxAt(s, -3.6), nxAt(s, 6.1)], { band: 2.4 }))], BAND = 3.4, cutCell = new Uint8Array(N);
+  const CUTS = [[...SLOPE_DN, ...LOW_WALL.slice(1, 4)], [...SLOPE_UP.slice(0, -1), slAt(2.5, 7.2), slAt(2.5, 2.4)], Object.assign(QX_CURVE.slice(), { band: 2.4 }), Object.assign([rsAt(5.4, -2.95), rsAt(15.6, -2.95)], { band: 2.4 }), [laneAt(3.92, -0.6), laneAt(3.92, 9)], [nxAt(35.15, NX_BED.w), nxAt(82, NX_BED.w)], [nxAt(-8, NX_BED.w), nxAt(24.65, NX_BED.w)], ...[24.65, 35.15].map((s) => Object.assign([nxAt(s, -3.6), nxAt(s, 6.1)], { band: 2.4 }))], BAND = 3.4, cutCell = new Uint8Array(N);
   const cutFind = (x, z) => {
     let b = null;
     CUTS.forEach((L) => { for (let i = 0; i < L.length - 1; i++) {

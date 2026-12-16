@@ -314,8 +314,9 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
     // 穿堂北口樓梯兩側：石砌擋土牆加矮欄杆，上面是中庭
     for (const s of [24.65, 35.15]) { const e = frame(nxAt(s, 0), nxAt(s, 6)); box(e, 0, e.L, lift(20.1) - 0.6, g0 + 0.15, -0.2, 0.2, STONE); box(e, 0, e.L, g0 + 0.15, g0 + 0.25, -0.26, 0.26, 0xe2dccf); for (const h of [0.6, 1.05]) box(e, 0.1, e.L - 0.1, g0 + h, g0 + h + 0.05, -0.03, 0.03, 0xd7dbdc); for (let q = 0.1; q < e.L; q += 1.15) box(e, q, q + 0.06, g0 + 0.25, g0 + 1.1, -0.03, 0.03, 0xd7dbdc); }
     { // 北牆低地花臺：草坪這側的擋土牆，牆頂高出草坪一點的矮牆（照片：長滿青苔的水泥矮牆）
-      const e = frame(nxAt(35.15, NX_BED.w), nxAt(NX_BED.s1, NX_BED.w)); box(e, 0, e.L, lift(20.1) - 0.6, g0 + 0.4, -0.16, 0.16, 0xb5ab98); box(e, 0, e.L, g0 + 0.4, g0 + 0.5, -0.22, 0.22, 0xcfc5ae);
-      const k = frame(nxAt(35.3, NX_BED.w - 0.3), nxAt(35.3, 6.1)); box(k, 0, k.L, lift(20.1) - 0.6, g0 + 0.4, -0.3, 0.3, 0xb5ab98); box(k, -0.05, k.L + 0.05, g0 + 0.4, g0 + 0.5, -0.36, 0.36, 0xcfc5ae); const c = frame(nxAt(35.75, NX_BED.w - 0.2), nxAt(35.75, NX_BED.w + 1.4)); box(c, 0, c.L, lift(20.1) - 0.6, g0 + 0.4, -0.75, 0.75, 0xb5ab98); box(c, -0.06, c.L + 0.06, g0 + 0.4, g0 + 0.5, -0.81, 0.81, 0xcfc5ae); // 和樓梯側牆接起來的轉角
+      const yb = lift(20.1) - 0.6, W1 = 0xb5ab98, W2 = 0xcfc5ae, wall = (e, r) => { box(e, 0, e.L, yb, g0 + 0.4, -r, r, W1); box(e, -0.05, e.L + 0.05, g0 + 0.4, g0 + 0.5, -r - 0.06, r + 0.06, W2); };
+      // 東側 mid 35.15、西側 mid 24.65：長牆、和樓梯側牆接起來的轉角、轉角石柱
+      for (const [a, b, k, c] of [[35.15, NX_BED.s1, 35.3, 35.75], [NX_BED.west[0], 24.65, 24.5, 24.05]]) { wall(frame(nxAt(a, NX_BED.w), nxAt(b, NX_BED.w)), 0.16); wall(frame(nxAt(k, NX_BED.w - 0.3), nxAt(k, 6.1)), 0.3); wall(frame(nxAt(c, NX_BED.w - 0.2), nxAt(c, NX_BED.w + 1.4)), 0.75); }
     }
     { // 宿舍大門（12/16 使用者紅線）：在朝中庭那面牆、靠右邊牆角；咖啡色磁磚門柱、深色鐵門、雨庇
       const c = laneAt(0.6, -5.3), e = nearest(orient(ns.poly), ...laneAt(1.2, -11)), m = (c[0] - e.a[0]) * e.u[0] + (c[1] - e.a[1]) * e.u[1], y = g0;

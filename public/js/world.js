@@ -127,7 +127,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     // 12/16 使用者：圖書館前平台的兩棵龍柏跟野餐桌椅對調，樹在矮牆邊
     { const at = { 507373: libAt(3.5, 4), 507371: libAt(6.3, 4), 507909: laneAt(-1.4, -1.8) /* 男宿圍牆裡面 */, 507918: laneAt(-3.9, -2.2), 507925: laneAt(-1.8, -9) /* 讓出宿舍門口 */ }[o.id]; if (at) [o.x, o.z] = at; }
     // 12/16 使用者：復興大樓和敬業樓之間，沒有 QR 的那排樹都種在北牆邊的低地花臺裡（清冊座標偏北幾公尺）；敬業樓牆邊有 QR 的 4 棵（離北牆 16 m 以上）留在草坪
-    { const O = nxAt(0, 0), dx = o.x - O[0], dz = o.z - O[1], s = dx * 0.894 + dz * 0.448, d = dx * 0.448 - dz * 0.894; if (s > 34 && s < 80 && d > -1 && d < 13.5) [o.x, o.z] = nxAt(Math.max(NX_BED.s0 + 2, Math.min(NX_BED.s1 - 2, s)), NX_BED.w / 2 + 0.2); }
+    { const O = nxAt(0, 0), dx = o.x - O[0], dz = o.z - O[1], s = dx * 0.894 + dz * 0.448, d = dx * 0.448 - dz * 0.894; if (s > -4 && s < 26 && d > -1 && d < 9.5) [o.x, o.z] = nxAt(Math.min(NX_BED.west[1] - 0.9, s), NX_BED.w / 2 + 0.2); /* 西側：黃椰子 4 棵、血桐 1 棵 */ if (s > 34 && s < 80 && d > -1 && d < 13.5) [o.x, o.z] = nxAt(Math.max(NX_BED.s0 + 2, Math.min(NX_BED.s1 - 2, s)), NX_BED.w / 2 + 0.2); }
     // 12/16 使用者照片：中正堂側面、勤學樓門口兩個花台上的樹
     for (const p of PLANTERS) for (const [id, at, s] of p.trees) if (id === String(o.id)) { [o.x, o.z] = at; o.s = s; }
     return o;
