@@ -220,9 +220,11 @@ function treeCard(id) {
     : `<span class="badge lock">${mi("i-lock")} 還沒解鎖</span>`;
   const how = u ? "" : `<p class="howto">站到這棵樹旁邊（5 公尺內），按地圖右下角的綠色定位按鈕（準星圖示）就能解鎖。${f ? "這是主角樹，GPS 不準時也可以用手機相機掃樹上的 QR 樹牌。" : ""}</p>`;
   // 2026-12-09 使用者：樹卡不顯示「主角樹」和樹木編號、已解鎖不寫用什麼方式
+  // 12/17 使用者：要核對樹的位置和大小，本機和測試站顯示清冊編號；正式站（和連不上伺服器、分不出是哪一站時）不顯示
+  const no = stage === "local" || stage === "test" ? `<span class="badge">423301-${esc(id)}</span>` : "";
   const head = `
     <h2>${esc(t.sp)}</h2>
-    <div class="badges">${badge(t.origin)}${t.status === "正常" ? "" : `<span class="badge warn">${esc(t.status)}</span>`}${status}</div>
+    <div class="badges">${no}${badge(t.origin)}${t.status === "正常" ? "" : `<span class="badge warn">${esc(t.status)}</span>`}${status}</div>
     <p class="visits" id="visits" aria-live="polite">${visitsText(visitCache.get(id)?.v)}</p>`;
   const facts = `
     <dl class="facts">
