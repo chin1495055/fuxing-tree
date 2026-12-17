@@ -148,7 +148,9 @@ let carbon = null;
 // 最近一次定位：澆水要「人在樹旁」，用最近 3 分鐘內的定位判斷（位置只留在手機上）
 let lastFix = null;
 const FIX_TTL = 3 * 60e3;
-const nearByFix = (t) => lastFix && Date.now() - lastFix.t < FIX_TTL && canUnlock(Math.hypot(t.x - lastFix.x, t.z - lastFix.z), lastFix.acc);
+// 12/17：花臺裡的樹照使用者的照片種，跟清冊座標可能差好幾公尺：離「清冊座標」或「地圖上的位置」近的那個算數
+const treeDist = (t, x, z) => { const d = Math.hypot(t.x - x, t.z - z), p = world?.treeAt(t.id); return p?.planted ? Math.min(d, Math.hypot(p.x - x, p.z - z)) : d; };
+const nearByFix = (t) => lastFix && Date.now() - lastFix.t < FIX_TTL && canUnlock(treeDist(t, lastFix.x, lastFix.z), lastFix.acc);
 let stage = "production"; // local（本機預覽）／test（測試站）／production（正式站）；開發者工具只在非正式站顯示
 const unlockedSpecies = () => new Set(Object.keys(unlocks).map((id) => treeById[id]?.sp).filter(Boolean));
 // 測試用「全開」（2026-12-12）：只改這支手機的畫面，圖鑑全部看得到、造型全部能穿；不改伺服器上的解鎖紀錄、不加經驗值。正式站不會生效。
@@ -293,13 +295,13 @@ function openSheet(id) {
 /* ================= 地圖：移動 ================= */
 function savePos() { store.set("pos", world.me); }
 function walkToTree(id) {
-  const t = treeById[id];
+  const t = world.treeAt(id) || treeById[id]; // 走到畫面上那棵樹旁邊
   const me = world.me;
   const d = Math.hypot(me.x - t.x, me.z - t.z);
   world.select(id);
   if (d < 4.5) return openSheet(id);
   const k = 3 / (d || 1);
-  const target = nav.nearestWalkable(t.x + (me.x - t.x) * k, t.z + (me.z - t.z) * k);
+  const target = t.stand ? nav.nearestWalkable(...t.stand) : nav.nearestWalkable(t.x + (me.x - t.x) * k, t.z + (me.z - t.z) * k);
   const path = target && nav.findPath([me.x, me.z], target);
   if (!path) { toast("走不到那棵樹，先幫你打開資料"); return openSheet(id); }
   closeSheet();
@@ -728,7 +730,7 @@ async function locate() {
     lastFix = { x: pos.x, z: pos.z, acc: pos.acc, t: Date.now() };
     $("#toast").classList.remove("show");
     const near = trees
-      .map((t) => ({ t, d: Math.hypot(t.x - pos.x, t.z - pos.z) }))
+      .map((t) => ({ t, d: treeDist(t, pos.x, pos.z) }))
       .sort((a, b) => a.d - b.d);
     const cands = near.filter(({ t, d }) => canUnlock(d, pos.acc) && !unlocks[t.id]).slice(0, 6);
     // 附近沒有新樹可以解鎖時，看看能不能幫認識的樹澆水（有新樹時先解鎖，解鎖完的樹卡片上也有澆水鈕）

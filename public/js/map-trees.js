@@ -178,7 +178,8 @@ export function createForest({ scene, trees, shrubs, gh, fit, quality, material,
       for (const o of list) {
         sp.center.set(o.x, o.y + o.b.cy * o.s, o.z); sp.radius = o.rad;
         if (!fr.intersectsSphere(sp)) continue;
-        if (hide && o.id && hide(o)) { if (ns < 64) stump.setMatrixAt(ns++, place(o)); continue; }
+        o.hid = !!(hide && o.id && hide(o));
+        if (o.hid) { if (ns < 64) stump.setMatrixAt(ns++, place(o)); continue; }
         if (sp.center.distanceToSquared(eye) < near * near) write(hi, a++, o, place(o)); else write(lo, b++, o, place(o));
       }
       done(hi, a); done(lo, b);
@@ -189,6 +190,7 @@ export function createForest({ scene, trees, shrubs, gh, fit, quality, material,
   function pick(ray) {
     let best = null, bt = Infinity;
     byId.forEach((o) => {
+      if (o.hid) return; // 樹冠收起來了就不擋點擊，才點得到底下的路
       const rx = Math.max(0.9, o.b.rx * o.s * 0.92), ky = rx / (o.b.ry * o.s), cy = o.y + o.b.cy * o.s;
       const px = ray.origin.x - o.x, py = (ray.origin.y - cy) * ky, pz = ray.origin.z - o.z, dx = ray.direction.x, dy = ray.direction.y * ky, dz = ray.direction.z;
       const A = dx * dx + dy * dy + dz * dz, B = px * dx + py * dy + pz * dz, D = B * B - A * (px * px + py * py + pz * pz - rx * rx);

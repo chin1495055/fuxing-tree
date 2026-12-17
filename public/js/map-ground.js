@@ -99,11 +99,11 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       // 校內道路：先畫淺色路緣，再畫柏油
       C.roads.forEach(([, l]) => line(l, "#ddd7c9", 5.3)); C.roads.forEach(([, l]) => line(l, "#9b9b9d", 4.5));
     });
-    // 操場：深綠外圍、藍色跑道、白色分道線
+    // 操場：外圍是草地綠（12/17 使用者：操場旁只有一種綠）、藍色跑道、白色分道線
     C.areas.forEach((a) => {
       const p = ringOf(a.poly);
       if (a.kind === "track") {
-        line(p, "#5f9c7c", 5, true); fill(p, "#5ea9d6");
+        line(p, "#a9c978", 5, true); fill(p, "#5ea9d6");
         // 分道線：沿著球場外緣一圈一圈往外推（畫粗線再蓋掉中間），彎道才會平行
         const q = C.areas.find((o) => o.kind === "pitch");
         if (q) clip(p, () => { const r = ringOf(q.poly); for (let i = 5; i > 0; i--) { line(r, "#d8ecf5", 2.44 * i + 0.14, true); line(r, "#5ea9d6", 2.44 * i - 0.14, true); } });
@@ -163,11 +163,11 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       fill([...SLOPE_DN, [-42.95, 60.4], [-40.95, 57], [-38.3, 52.8], [-35.2, 47.6], slAt(GATE_T[1], 7.9)], "#a9c978"); // 圍欄外面是操場邊的草地 // 復興坡：石板人行道、花台
       { // 12/15 篤行樓門口進操場的入口：綠色球場地面鋪到路邊、台階頂的平地是灰方磚、台階腳一條截水溝
         const q = (t0, t1, d0, d1) => [slAt(t0, d0), slAt(t1, d0), slAt(t1, d1), slAt(t0, d1)];
-        fill(q(GATE_T[0], GATE_T[1], 4, 9), "#5f9c7c"); fill(q(GATE_T[0], GATE_T[1], 1.5, 4.2), "#9b9b9d"); line([slAt(GATE_T[0], 7.25), slAt(GATE_T[1], 7.25)], "#4d5250", 0.4);
+        fill(q(GATE_T[0], GATE_T[1], 4, 9), "#a9c978"); fill(q(GATE_T[0], GATE_T[1], 1.5, 4.2), "#9b9b9d"); line([slAt(GATE_T[0], 7.25), slAt(GATE_T[1], 7.25)], "#4d5250", 0.4);
       }
       const brick = (p, u) => { fill(p, "#a97f6d"); tiles(p, u, 0.8, 0.4, 0.03, true, (r) => ["#c9907c", "#bd8472", "#d39f8b", "#c48b78"][Math.floor(r * 4)]); };
       brick(RED_LANDING, [0.703, 0.711]); // 紅樓梯平台：紅磚
-      fill(RED_ASPHALT, "#9b9b9d"); fill([rsAt(-1.2, -3), [2.6, -2.6], [-0.5, 2.5], [-1.5, 9.6], [6.6, 9.4], [8, 5.2], [12, -0.8], rsAt(-1.2, 4.7)], "#5f9c7c"); /* 樓梯腳到跑道：綠色球場地面（照片） */ fill(RED_BED, "#7f9a55"); spray(RED_BED, 60, ["#8fae5a", "#6f8a48", "#b5b04e"], 0.3, 0.9, 0.5); // 紅樓梯頂到廣場：整片柏油；樓梯左邊長花臺
+      fill(RED_ASPHALT, "#9b9b9d"); fill([rsAt(-1.2, -3), [2.6, -2.6], [-0.5, 2.5], [-1.5, 9.6], [6.6, 9.4], [8, 5.2], [12, -0.8], rsAt(-1.2, 4.7)], "#a9c978"); /* 樓梯腳到跑道：草地綠 */ fill(RED_BED, "#7f9a55"); spray(RED_BED, 60, ["#8fae5a", "#6f8a48", "#b5b04e"], 0.3, 0.9, 0.5); // 紅樓梯頂到廣場：整片柏油；樓梯左邊長花臺
       for (const [p, u] of [[HEX_PATH, [0.858, 0.514]], [HEX_PATH2, [0.95, 0.31]]]) { fill(p, "#86655a"); tiles(p, u, 0.52, 0.45, 0.035, true, (r) => ["#9b7464", "#8d695a", "#a47d6c", "#94705f"][Math.floor(r * 4)]); } // 咖啡紅六角磚小路
       for (const p of [ZJ_FRONT, ZJ_YARD]) fill(p, "#bdb8ad"); for (let s = 9; s < 53; s += 3) line([zjAt(s, -0.3), zjAt(s, 3.4)], "#a8705c", 0.14); line([zjAt(8.6, 1.7), zjAt(53, 1.7)], "#a8705c", 0.14); // 莊敬樓前：水泥地嵌紅磚線
       fill(FLAG_PAD, "#eeece6"); tiles(FLAG_PAD, [-0.513, 0.859], 0.6, 0.6, 0.025, false, (r) => ["#f1efea", "#e9e7e1", "#f4f2ee"][Math.floor(r * 3)]); // 升旗台：白方磁磚

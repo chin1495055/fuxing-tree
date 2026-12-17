@@ -10,7 +10,7 @@ import { createAnimals } from "./map-animals.js";
 import { createForest } from "./map-trees.js";
 import { makeGround, SUN_DIR } from "./map-ground.js";
 import { makeBuildings, makeProps } from "./map-buildings.js";
-import { qxBedH, libAt, laneAt, nxAt, NX_BED, QX_BED, PLANTERS, planterOf, QX_BED_TREES, QX_BED_LINE, SCULPTURE, rsAt, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D, fxAt } from "./terrain.js";
+import { qxBedAt, libAt, laneAt, nxAt, NX_BED, QX_BED, PLANTERS, planterOf, QX_BED_TREES, QX_BED_LINE, SCULPTURE, rsAt, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D, fxAt } from "./terrain.js";
 
 const V3 = THREE.Vector3;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -125,7 +125,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     const inside = inPoly(C.boundary), e = near(C.boundary, true);
     if ((!inside || e.d < 1.6) && e.d > 0.01) { const s = (inside ? 1 : -1) / e.d; o.x = e.cx + (o.x - e.cx) * s * 1.6; o.z = e.cz + (o.z - e.cz) * s * 1.6; } // 往校內那一側離牆 1.6 m
     // 12/16 使用者：圖書館前平台的兩棵龍柏跟野餐桌椅對調，樹在矮牆邊
-    { const at = { 507749: fxAt(61, 3.5) /* 東側門牌子牆右前方的草地，在門外 */, 507255: [-39.6, -40.2, 0.55], 507258: [-40.5, -38.7, 0.7] /* 校門右邊兩棵榕樹縮小，不要蓋住門柱上的白色雲朵 */, /* 大紅樓梯靠復興坡那側的長花臺、樓梯腳左邊的花台 */ 507313: rsAt(11.6, -4.1), 507810: rsAt(8.6, -4.1), 507860: rsAt(5.4, -4), 507723: [7.2, -18.6], 507732: [7.7, -20.8], 507707: [4.95, -9.9], 507711: [6.3, -10.5], 507910: [8.35, -9.9], 507921: [5.95, -8.16], 507932: [3.55, -6.7], 507373: libAt(3.5, 4), 507371: libAt(6.3, 4), /* 男宿門內不能有樹（12/16 照片）：移到左邊圍牆後面；圍牆後的龍眼放大到和宿舍差不多高；龍眼 507893、垂榕 507897 在石板路旁的花臺（PLANTERS） */ 507909: laneAt(-1.3, -6.2), 507918: [...laneAt(-2.4, -9), 1.6], 507925: [...laneAt(-2.4, -12), 1.5], 507926: [...laneAt(-2, -15), 1.4], 507929: laneAt(-4, -13.5) }[o.id]; if (at) { [o.x, o.z] = at; if (at[2]) o.s = at[2]; } }
+    { const at = { 507749: fxAt(61, 3.5) /* 東側門牌子牆右前方的草地，在門外 */, 507255: [-39.6, -40.2, 0.55], 507258: [-40.5, -38.7, 0.7] /* 校門右邊兩棵榕樹縮小，不要蓋住門柱上的白色雲朵 */, /* 大紅樓梯靠復興坡那側的長花臺、樓梯腳左邊的花台 */ 507313: rsAt(11.6, -4.1), 507810: rsAt(8.6, -4.1), 507860: rsAt(5.4, -4), 507723: [7.2, -18.6], 507732: [7.7, -20.8], 507707: [4.95, -9.9], 507711: [6.3, -10.5], 507910: [8.35, -9.9], 507921: [5.95, -8.16], 507932: [3.55, -6.7], 507373: libAt(3.5, 4), 507371: libAt(6.3, 4), 507388: libAt(-3.2, 0) /* 芒果樹讓出警衛室的位置 */, /* 男宿門內不能有樹（12/16 照片）：移到左邊圍牆後面；圍牆後的龍眼放大到和宿舍差不多高；龍眼 507893、垂榕 507897 在石板路旁的花臺（PLANTERS） */ 507909: laneAt(-1.3, -6.2), 507918: [...laneAt(-2.4, -9), 1.6], 507925: [...laneAt(-2.4, -12), 1.5], 507926: [...laneAt(-2, -15), 1.4], 507929: laneAt(-4, -13.5) }[o.id]; if (at) { [o.x, o.z] = at; if (at[2]) o.s = at[2]; } }
     // 12/16 使用者：復興大樓和敬業樓之間，沒有 QR 的那排樹都種在北牆邊的低地花臺裡（清冊座標偏北幾公尺）；敬業樓牆邊有 QR 的 4 棵（離北牆 16 m 以上）留在草坪
     { const O = nxAt(0, 0), dx = o.x - O[0], dz = o.z - O[1], s = dx * 0.894 + dz * 0.448, d = dx * 0.448 - dz * 0.894; if (s > -4 && s < 26 && d > -1 && d < 9.5) [o.x, o.z] = nxAt(Math.min(NX_BED.west[1] - 0.9, s), NX_BED.w / 2 + 0.2); /* 西側：黃椰子 4 棵、血桐 1 棵 */ if (s > 34 && s < 80 && d > -1 && d < 13.5) [o.x, o.z] = nxAt(Math.max(NX_BED.s0 + 2, Math.min(NX_BED.s1 - 2, s)), NX_BED.w / 2 + 0.2); }
     // 12/16 使用者照片：中正堂側面、勤學樓門口兩個花台上的樹
@@ -137,7 +137,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   // 2026-12-12 使用者：地圖上只放清冊裡的 321 棵樹；灌木、造景植物先拿掉，草地用地面的綠色表示（要恢復灌木就把 [] 換回 hedgeSpots({ C, T })）
   // 紫線花台上的樹站在花台表面（地形格子 2 m，牆邊那幾格比花台低，直接用地形高度樹幹會埋進去）
   const inBed = (x, z) => { let c = false; for (let i = 0, j = QX_BED.length - 1; i < QX_BED.length; j = i++) if ((QX_BED[i][1] > z) !== (QX_BED[j][1] > z) && x < ((QX_BED[j][0] - QX_BED[i][0]) * (z - QX_BED[i][1])) / (QX_BED[j][1] - QX_BED[i][1]) + QX_BED[i][0]) c = !c; return c; };
-  const forest = createForest({ scene, trees: shown, shrubs: [], gh: (x, z) => (inBed(x, z) ? qxBedH(z) + 0.1 : T.gridH(x, z) + (planterOf(x, z)?.h || 0)), fit, quality, material: solid, shadow });
+  const forest = createForest({ scene, trees: shown, shrubs: [], gh: (x, z) => (inBed(x, z) ? qxBedAt(x, z) + 0.1 : ((p) => (p?.y ? p.y(x, z) : T.gridH(x, z)) + (p?.h || 0))(planterOf(x, z))), fit, quality, material: solid, shadow });
   const terrainMeshes = makeGround({ scene, C, T, spots: forest.spots, quality, shadow, maxTex: renderer.capabilities.maxTextureSize }).meshes;
   // 校園裡的東西都不會動：不用每幀重算位置
   scene.traverse((o) => { if (o !== scene) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
@@ -331,11 +331,19 @@ void main() {
   let sightHide = null;
   function clearView(ax, az, bx, bz, near) {
     const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
-    sightHide = near ? (o) => {
+    // 12/17：走進樹蔭底下（例如往水塔的石板路）時，蓋住小人的樹冠也收起來，不管鏡頭多高
+    const c = camera.position, hx = me.x - c.x, hy = me.y + 1 - c.y, hz = me.z - c.z, over = (o) => {
+      const rx = o.b.rx * o.s, k = rx / (o.b.ry * o.s), px = c.x - o.x, py = (c.y - o.y - o.b.cy * o.s) * k, pz = c.z - o.z, dy = hy * k;
+      const A = hx * hx + dy * dy + hz * hz || 1, u = Math.max(0, Math.min(1, -(px * hx + py * dy + pz * hz) / A));
+      return Math.hypot(px + hx * u, py + dy * u, pz + hz * u) < rx * 0.95;
+    };
+    if (!near) { sightHide = cam.d < 70 ? over : null; return; }
+    sightHide = (o) => {
+      if (over(o)) return true;
       if (featuredIds.has(o.id)) return false;
       const u = Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / L));
       return u < 0.95 && Math.hypot(o.x - ax - dx * u, o.z - az - dz * u) < 3.2; // u < 0.95：小人身後的樹不用藏
-    } : null;
+    };
   }
 
   // 已解鎖的一般樹頭上的葉子標記：2026-12-12 使用者要求先拿掉（解鎖狀態照樣記錄，只是地圖上不標）
@@ -983,6 +991,8 @@ void main() { gl_FragColor = vec4(0.88, 0.92, 0.96, uAlpha * vA); }`,
   return {
     renderer,
     get me() { return { x: me.x, z: me.z }; },
+    /** 樹在地圖上實際種的位置（有些照照片移進花台，跟清冊座標差幾公尺）；stand＝走過去要站的地方 */
+    treeAt(id) { const o = forest.get(id); const p = o && planterOf(o.x, o.z); return o && { x: o.x, z: o.z, stand: p?.stand, planted: !!p }; },
     setAvatar, setUnlocked, setDaily, featuredPos, select, walk, stop, teleport, focus, setActive, setWeather,
     get weather() { return wxKind; },
     place(x, z) { me.x = x; me.z = z; placeAvatar(); labelsDirty = true; wake(); },
