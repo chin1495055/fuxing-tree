@@ -10,7 +10,7 @@ import { createAnimals } from "./map-animals.js";
 import { createForest } from "./map-trees.js";
 import { makeGround, SUN_DIR } from "./map-ground.js";
 import { makeBuildings, makeProps } from "./map-buildings.js";
-import { qxBedAt, libAt, laneAt, nxAt, NX_BED, QX_BED, PLANTERS, planterOf, QX_BED_TREES, QX_BED_LINE, SCULPTURE, rsAt, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D, fxAt } from "./terrain.js";
+import { suAt, qxBedAt, libAt, laneAt, nxAt, NX_BED, QX_BED, PLANTERS, planterOf, QX_BED_TREES, QX_BED_LINE, SCULPTURE, rsAt, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D, fxAt } from "./terrain.js";
 
 const V3 = THREE.Vector3;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -125,7 +125,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
     const inside = inPoly(C.boundary), e = near(C.boundary, true);
     if ((!inside || e.d < 1.6) && e.d > 0.01) { const s = (inside ? 1 : -1) / e.d; o.x = e.cx + (o.x - e.cx) * s * 1.6; o.z = e.cz + (o.z - e.cz) * s * 1.6; } // 往校內那一側離牆 1.6 m
     // 12/16 使用者：圖書館前平台的兩棵龍柏跟野餐桌椅對調，樹在矮牆邊
-    { const at = { 507749: fxAt(61, 3.5) /* 東側門牌子牆右前方的草地，在門外 */, 507255: [-39.6, -40.2, 0.55], 507258: [-40.5, -38.7, 0.7] /* 校門右邊兩棵榕樹縮小，不要蓋住門柱上的白色雲朵 */, /* 大紅樓梯靠復興坡那側的長花臺、樓梯腳左邊的花台 */ 507313: rsAt(11.6, -4.1), 507810: rsAt(8.6, -4.1), 507860: rsAt(5.4, -4), 507723: [7.2, -18.6], 507732: [7.7, -20.8], 507707: [4.95, -9.9], 507711: [6.3, -10.5], 507910: [8.35, -9.9], 507921: [5.95, -8.16], 507932: [3.55, -6.7], 507373: libAt(3.5, 4), 507371: libAt(6.3, 4), 507388: libAt(-3.2, 0) /* 芒果樹讓出警衛室的位置 */, /* 男宿門內不能有樹（12/16 照片）：移到左邊圍牆後面；圍牆後的龍眼放大到和宿舍差不多高；龍眼 507893、垂榕 507897 在石板路旁的花臺（PLANTERS） */ 507909: laneAt(-1.3, -6.2), 507918: [...laneAt(-2.4, -9), 1.6], 507925: [...laneAt(-2.4, -12), 1.5], 507926: [...laneAt(-2, -15), 1.4], 507929: laneAt(-4, -13.5) }[o.id]; if (at) { [o.x, o.z] = at; if (at[2]) o.s = at[2]; } }
+    { const at = { 507749: fxAt(61, 3.5) /* 東側門牌子牆右前方的草地，在門外 */, 507255: [-39.6, -40.2, 0.55], 507258: [-40.5, -38.7, 0.7] /* 校門右邊兩棵榕樹縮小，不要蓋住門柱上的白色雲朵 */, /* 大紅樓梯靠復興坡那側的長花臺、樓梯腳左邊的花台 */ 507313: rsAt(11.6, -4.1), 507810: rsAt(8.6, -4.1), 507860: rsAt(5.4, -4), 507723: [7.2, -18.6], 507732: [7.7, -20.8], 507692: suAt(2.9, 4.5), 507707: suAt(4.6, 3.8), 507711: suAt(6.4, 3.8), 507717: suAt(8.9, 3.75), /* 12/17：路邊 4 棵龍柏種進花台 */ 507910: [8.35, -9.9], 507921: [5.95, -8.16], 507932: [3.55, -6.7], 507373: libAt(3.5, 4), 507371: libAt(6.3, 4), 507595: libAt(33.9, 6.9) /* 濕地松：照片裡就站在彩繪機房後面 */, 507388: libAt(-3.2, 0) /* 芒果樹讓出警衛室的位置 */, /* 男宿門內不能有樹（12/16 照片）：移到左邊圍牆後面；圍牆後的龍眼放大到和宿舍差不多高；龍眼 507893、垂榕 507897 在石板路旁的花臺（PLANTERS） */ 507909: laneAt(-1.3, -6.2), 507918: [...laneAt(-2.4, -9), 1.6], 507925: [...laneAt(-2.4, -12), 1.5], 507926: [...laneAt(-2, -15), 1.4], 507929: laneAt(-4, -13.5) }[o.id]; if (at) { [o.x, o.z] = at; if (at[2]) o.s = at[2]; } }
     // 12/16 使用者：復興大樓和敬業樓之間，沒有 QR 的那排樹都種在北牆邊的低地花臺裡（清冊座標偏北幾公尺）；敬業樓牆邊有 QR 的 4 棵（離北牆 16 m 以上）留在草坪
     { const O = nxAt(0, 0), dx = o.x - O[0], dz = o.z - O[1], s = dx * 0.894 + dz * 0.448, d = dx * 0.448 - dz * 0.894; if (s > -4 && s < 26 && d > -1 && d < 9.5) [o.x, o.z] = nxAt(Math.min(NX_BED.west[1] - 0.9, s), NX_BED.w / 2 + 0.2); /* 西側：黃椰子 4 棵、血桐 1 棵 */ if (s > 34 && s < 80 && d > -1 && d < 13.5) [o.x, o.z] = nxAt(Math.max(NX_BED.s0 + 2, Math.min(NX_BED.s1 - 2, s)), NX_BED.w / 2 + 0.2); }
     // 12/16 使用者照片：中正堂側面、勤學樓門口兩個花台上的樹

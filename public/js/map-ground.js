@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, RED_BED, rsAt, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN, SIDE_PAD, fxAt, hkAt } from "./terrain.js";
+import { suAt, SLOPE_TOP_WALL, LAWN, LAWN_RIM, LAWN_CONC, nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, RED_BED, rsAt, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN, SIDE_PAD, fxAt, hkAt } from "./terrain.js";
 
 const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -168,6 +168,12 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       const brick = (p, u) => { fill(p, "#a97f6d"); tiles(p, u, 0.8, 0.4, 0.03, true, (r) => ["#c9907c", "#bd8472", "#d39f8b", "#c48b78"][Math.floor(r * 4)]); };
       brick(RED_LANDING, [0.703, 0.711]); // 紅樓梯平台：紅磚
       fill(RED_ASPHALT, "#9b9b9d"); fill([rsAt(-1.2, -3), [2.6, -2.6], [-0.5, 2.5], [-1.5, 9.6], [6.6, 9.4], [8, 5.2], [12, -0.8], rsAt(-1.2, 4.7)], "#a9c978"); /* 樓梯腳到跑道：草地綠 */ fill(RED_BED, "#7f9a55"); spray(RED_BED, 60, ["#8fae5a", "#6f8a48", "#b5b04e"], 0.3, 0.9, 0.5); // 紅樓梯頂到廣場：整片柏油；樓梯左邊長花臺
+      { // 12/17 使用者紅圈：花台、石板邊一路接到大紅樓梯旁
+        const w = SLOPE_TOP_WALL, e = [SL(3)[0], suAt(2.6, 2.75), suAt(5.2, 2.6), suAt(12, 2.5)];
+        fill([[-3.6, -7.3], suAt(0, 0.8), suAt(12, 0.8), suAt(12, 2.9), suAt(5.2, 2.9), suAt(2.6, 3), SL(3.05)[0], [-2.65, -5.65]], "#9b9b9d");
+        fill([...w.slice(0, 4), rsAt(0, -4.6), rsAt(0, -3.1), [2.5, -3], SL(7.2)[0]], "#7f9a55"); spray([...w.slice(0, 4), rsAt(0, -3.1), [2.5, -3], SL(7.2)[0]], 70, ["#8fae5a", "#6f8a48", "#b5b04e"], 0.3, 0.9, 0.5);
+        fill([...e, ...w.slice(0, 4).reverse()], "#cfc9bc");
+      }
       for (const [p, u] of [[HEX_PATH, [0.858, 0.514]], [HEX_PATH2, [0.95, 0.31]]]) { fill(p, "#86655a"); tiles(p, u, 0.52, 0.45, 0.035, true, (r) => ["#9b7464", "#8d695a", "#a47d6c", "#94705f"][Math.floor(r * 4)]); } // 咖啡紅六角磚小路
       for (const p of [ZJ_FRONT, ZJ_YARD]) fill(p, "#bdb8ad"); for (let s = 9; s < 53; s += 3) line([zjAt(s, -0.3), zjAt(s, 3.4)], "#a8705c", 0.14); line([zjAt(8.6, 1.7), zjAt(53, 1.7)], "#a8705c", 0.14); // 莊敬樓前：水泥地嵌紅磚線
       fill(FLAG_PAD, "#eeece6"); tiles(FLAG_PAD, [-0.513, 0.859], 0.6, 0.6, 0.025, false, (r) => ["#f1efea", "#e9e7e1", "#f4f2ee"][Math.floor(r * 3)]); // 升旗台：白方磁磚
@@ -187,20 +193,24 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     fill(BRICK, "#a97f6d"); tiles(BRICK, [0.898, 0.44], 0.8, 0.4, 0.03, true, (r) => ["#c9907c", "#bd8472", "#d39f8b", "#b9a497", "#c48b78"][Math.floor(r * 5)]);
     // 中正堂門口（12/16 使用者空拍照）：柏油地上一朵四瓣花——四片深色石片花瓣、淺色水泥框，兩個交叉的梭形圍出中間的圓，圓裡是三角校徽
     fill(PZ, "#9b9b9d");
+    // 12/17 使用者：草坪外圍的洗石子水泥地（畫在四瓣花之前，花在上面）
+    fill(LAWN_CONC, "#b9b4a8"); spray(LAWN_CONC, 1500, ["#a49f93", "#cdc8bc", "#938e84", "#d8d4c9"], 0.04, 0.11, 0.6);
+    for (const [a, b] of [[[28.9, -56.5], [25.5, -56.6]], [[27.3, -52.2], [24.9, -52.5]], [[25.4, -49.2], [22.9, -49.2]], [[22, -46], [20.9, -47.4]], [[18.6, -43], [18.1, -44]]]) line([a, b], "#97928797", 0.07);
+    line(LAWN_RIM, "#dad6ca", 0.22);
     clip(PZ, () => {
-      const [lx, lz] = [27.1, -36.2], R = 7.6, at = ([a, b], r) => [lx + (-0.514 * a + 0.858 * b) * r, lz + (0.858 * a + 0.514 * b) * r], CON = "#c4c0b3"; // a＝照片的下、b＝照片的右（往中正堂）
+      const [lx, lz] = [25.55, -33.6] /* 12/17 使用者：往下移到白塔旁邊（空拍圖：圖騰上緣對到白塔中間） */, K = 0.84, R = 7.6 * K /* 12/17 使用者：圖騰縮小一點，跟洗石子地分開 */, at = ([a, b], r) => [lx + (-0.514 * a + 0.858 * b) * r, lz + (0.858 * a + 0.514 * b) * r], CON = "#c4c0b3"; // a＝照片的下、b＝照片的右（往中正堂）
       const q = (p, c, e) => Array.from({ length: 16 }, (_, i) => { const t = i / 16, m = 1 - t; return at([m * m * p[0] + 2 * m * t * c[0] + t * t * e[0], m * m * p[1] + 2 * m * t * c[1] + t * t * e[1]], R); });
       const N = [[-1, 0], [0, 1], [1, 0], [0, -1]], rim = N.flatMap((p, i) => { const e = N[(i + 1) % 4], k = [(p[0] + e[0]) * 1.1, (p[1] + e[1]) * 1.1], out = (u, v, n) => [(u[0] + v[0]) / 2 + n[0] * 0.24, (u[1] + v[1]) / 2 + n[1] * 0.24]; return [...q(p, out(p, k, p), k), ...q(k, out(k, e, e), e)]; });
       fill(rim, "#6f6f75"); tiles(rim, [0.514, -0.858], 0.62, 0.46, 0.035, true, (r) => ["#7b7b81", "#84848a", "#74747a", "#8b8a8f"][Math.floor(r * 4)]);
-      clip(rim, () => line(rim, CON, 2.1, true)); line(rim, "#dedacc", 0.16, true);
-      for (const [p, e, c] of [[N[0], N[2], [0, 0.98]], [N[0], N[2], [0, -0.98]], [N[3], N[1], [-0.98, 0]], [N[3], N[1], [0.98, 0]]]) { const l = [...q(p, c, e), at(e, R)]; line(l, "#dedacc", 1.02); line(l, CON, 0.8); }
+      clip(rim, () => line(rim, CON, 2.1 * K, true)); line(rim, "#dedacc", 0.16, true);
+      for (const [p, e, c] of [[N[0], N[2], [0, 0.98]], [N[0], N[2], [0, -0.98]], [N[3], N[1], [-0.98, 0]], [N[3], N[1], [0.98, 0]]]) { const l = [...q(p, c, e), at(e, R)]; line(l, "#dedacc", 0.8 * K + 0.22); line(l, CON, 0.8 * K); }
       arc(lx, lz, R * 0.5, CON);
       const tri = (r) => [Math.PI, Math.PI / 3, -Math.PI / 3].map((a) => at([Math.cos(a) + 0.08, Math.sin(a)], r));
-      line(tri(2.35), "#77767a", 1.35, true); line(tri(2.35), "#f6f4ee", 0.95, true); fill(tri(2.35), "#f6f4ee"); // 灰框、白底
-      EMBLEM.forEach(([c, ...ps]) => ps.forEach((p) => { const o = p.map((v) => at([v[0] + 0.05, v[1]], 3.1)); fill(o, c); line(o, c, 0.05, true); }));
+      const tr = tri(2.35 * K); line(tr, "#77767a", 1.35 * K, true); line(tr, "#f6f4ee", 0.95 * K, true); fill(tr, "#f6f4ee"); // 灰框、白底
+      EMBLEM.forEach(([c, ...ps]) => ps.forEach((p) => { const o = p.map((v) => at([v[0] + 0.05, v[1]], 3.1 * K)); fill(o, c); line(o, c, 0.05, true); }));
     });
     // 12/12 使用者：圖書館東側白色圍欄圍起來的地方鋪草地
-    fill([[18.9, -48], [20.8, -46.6], [23.6, -47.6], [26, -52.6], [26.2, -56.6], [24.6, -59], [23.4, -59.5], [17.4, -48.4]], "#a9c978");
+    fill(LAWN, "#a9c978");
     // 柔和暗部：建築牆腳一圈、樹底下一圈（等於把環境光遮蔽畫死在貼圖上，手機不用即時算）
     const ao = quality < 2 ? [7, 5.4, 4, 2.8, 1.7, 0.8] : [6, 3.6, 1.8], aa = quality < 2 ? 0.075 : 0.12;
     const hall = [[-26.75, -18.5], [-26.75, 18.5], [26.75, 18.5], [26.75, -18.5]].map(([L, s]) => [50.9 + 0.514 * L + 0.858 * s, -13.65 - 0.858 * L + 0.514 * s]);
@@ -212,7 +222,8 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.3; g.drawImage(s.cv, 0, 0, cv.width, cv.height); g.restore(); s.cv.width = s.cv.height = 1;
     }
     g.save(); // 12/16 使用者：柏油都要同一色——牆腳的暗部不畫在柏油上
-    for (const a of [LOW_ROAD, QX_FRONT, QX_DRIVE, QX_WEST, QX_ASPHALT, GATE_PAD, RED_ASPHALT, SIDE_PAD, PZ]) { g.beginPath(); g.rect(IN.x0 - 9, IN.z0 - 9, IN.x1 - IN.x0 + 18, IN.z1 - IN.z0 + 18); a.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.clip("evenodd"); }
+    const FXP = [[12.5, -29], [10.3, -16.1], ...SLOPE_PTS], FXR = [...offsetLine(FXP, -2.3), ...offsetLine(FXP, 2.6).reverse()]; // 復興坡路面
+    for (const a of [LOW_ROAD, QX_FRONT, QX_DRIVE, QX_WEST, QX_ASPHALT, GATE_PAD, RED_ASPHALT, SIDE_PAD, PZ, FXR]) { g.beginPath(); g.rect(IN.x0 - 9, IN.z0 - 9, IN.x1 - IN.x0 + 18, IN.z1 - IN.z0 + 18); a.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.clip("evenodd"); }
     houses.forEach(({ p }) => ao.forEach((w) => line(p, `rgba(62,58,84,${aa})`, w, true)));
     g.restore();
     spots.forEach(({ x, z, r }) => { const q = g.createRadialGradient(x, z, 0, x, z, r * 1.15); q.addColorStop(0, "rgba(44,62,52,.42)"); q.addColorStop(0.6, "rgba(44,62,52,.2)"); q.addColorStop(1, "rgba(44,62,52,0)"); g.fillStyle = q; g.beginPath(); g.arc(x, z, r * 1.15, 0, 6.3); g.fill(); });
