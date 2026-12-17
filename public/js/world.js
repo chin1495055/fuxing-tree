@@ -10,7 +10,7 @@ import { createAnimals } from "./map-animals.js";
 import { createForest } from "./map-trees.js";
 import { makeGround, SUN_DIR } from "./map-ground.js";
 import { makeBuildings, makeProps } from "./map-buildings.js";
-import { lift, libAt, laneAt, nxAt, NX_BED, QX_BED, PLANTERS, planterOf, QX_BED_TREES, QX_BED_LINE, SCULPTURE, rsAt, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D, fxAt } from "./terrain.js";
+import { qxBedH, libAt, laneAt, nxAt, NX_BED, QX_BED, PLANTERS, planterOf, QX_BED_TREES, QX_BED_LINE, SCULPTURE, rsAt, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D, fxAt } from "./terrain.js";
 
 const V3 = THREE.Vector3;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -137,7 +137,7 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   // 2026-12-12 使用者：地圖上只放清冊裡的 321 棵樹；灌木、造景植物先拿掉，草地用地面的綠色表示（要恢復灌木就把 [] 換回 hedgeSpots({ C, T })）
   // 紫線花台上的樹站在花台表面（地形格子 2 m，牆邊那幾格比花台低，直接用地形高度樹幹會埋進去）
   const inBed = (x, z) => { let c = false; for (let i = 0, j = QX_BED.length - 1; i < QX_BED.length; j = i++) if ((QX_BED[i][1] > z) !== (QX_BED[j][1] > z) && x < ((QX_BED[j][0] - QX_BED[i][0]) * (z - QX_BED[i][1])) / (QX_BED[j][1] - QX_BED[i][1]) + QX_BED[i][0]) c = !c; return c; };
-  const forest = createForest({ scene, trees: shown, shrubs: [], gh: (x, z) => (inBed(x, z) ? lift(17) + 0.12 : T.gridH(x, z) + (planterOf(x, z)?.h || 0)), fit, quality, material: solid, shadow });
+  const forest = createForest({ scene, trees: shown, shrubs: [], gh: (x, z) => (inBed(x, z) ? qxBedH(z) + 0.1 : T.gridH(x, z) + (planterOf(x, z)?.h || 0)), fit, quality, material: solid, shadow });
   const terrainMeshes = makeGround({ scene, C, T, spots: forest.spots, quality, shadow, maxTex: renderer.capabilities.maxTextureSize }).meshes;
   // 校園裡的東西都不會動：不用每幀重算位置
   scene.traverse((o) => { if (o !== scene) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
