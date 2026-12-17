@@ -27,6 +27,7 @@ import { SHIRTS, PANTS, SKINS, HATS, SHOES, HAIRS, HAIR_COLORS, BACKS, HANDS, SH
   REWARDS, rewardFor, rewardName, rewardOpen as rewardOpenIn, openRewards as openRewardsIn } from "./rewards.js";
 import { isKind as isWxKind } from "./weather.js";
 import { CARBON_TASKS } from "./carbon.js";
+import { REPORT_KINDS, REPORT_NOTE_MAX, REPORT_ZONES, isUrgent } from "./tree-report.js";
 import { BADGE_FIELDS, badgeSvg, badgeOptionSvg, badgeGrowth } from "./badge.js";// 小圖示：彩色徽章（b-）或跟著文字顏色的線條圖示（i-）
 const mi = (id) => `<svg class="mi ${id.startsWith("i-") ? "line" : ""}" aria-hidden="true"><use href="#${id}"/></svg>`;
 
@@ -212,6 +213,7 @@ document.querySelector(".nav").addEventListener("click", (e) => {
 const sheet = $("#sheet");
 function closeSheet() { sheet.classList.remove("open"); sheet.setAttribute("aria-hidden", "true"); world?.select(null); }
 $("#sheet-close").addEventListener("click", closeSheet);
+$("#sheet-report").addEventListener("click", () => { if (sheetId) openReport(sheetId); });
 
 function treeCard(id) {
   const t = treeById[id], f = featuredById[id], u = unlocks[id];
@@ -681,6 +683,76 @@ async function sendCarbon(id, items, btn) {
   if (sheetId) openSheet(sheetId);
 }
 
+/* ================= 樹木回報 ================= */
+// 2026-12-17 使用者：發現有人砍樹、樹有狀況時通知管理員。主畫面不放按鈕，入口只有兩個：
+// 樹卡 ✕ 左邊的「回報」（自動帶樹的編號和位置）、「我的」頁的「回報樹木狀況」（不知道是哪棵樹時選區域）。
+// 緊急的（砍樹、倒樹）伺服器會推播 LINE；清單和檢查在 tree-report.js。
+const SAFE_TEXT = "請保持距離，不要靠近或上前阻止，馬上告訴附近的老師。";
+const planText = (p) => { const [, m, d] = p.until.split("-").map(Number); return `學校有安排這棵樹的修剪（到 ${m} 月 ${d} 日）`; };
+function openReport(id = null) {
+  const t = id ? treeById[id] : null;
+  const { body } = modal(`
+    <h2>回報樹木狀況</h2>
+    <p class="muted">${t ? `<b>${esc(t.sp)}</b>・${esc(whereText(t.x, t.z))}` : "知道是哪棵樹的話，在地圖點那棵樹再按「回報」，管理員比較好找。"}</p>
+    <form class="rp-form" id="rp-form">
+      ${t ? "" : `<label class="field"><span>在哪一區？</span><select name="zone" class="btn" required><option value="">請選擇</option>${REPORT_ZONES.map(([z, n]) => `<option value="${z}">${esc(n)}</option>`).join("")}</select></label>`}
+      <p class="rp-plan" id="rp-plan" hidden></p>
+      <div class="cb-items" role="radiogroup" aria-label="發生什麼事">${REPORT_KINDS.map(([k, n]) => `
+        <label class="cb-item"><input type="radio" name="kind" value="${k}" required><span>${esc(n)}</span></label>`).join("")}</div>
+      <p class="rp-warn" id="rp-warn" hidden>${SAFE_TEXT}</p>
+      <label class="field"><span>補充說明（可以不填，最多 ${REPORT_NOTE_MAX} 個字）</span><input name="note" maxlength="${REPORT_NOTE_MAX}" autocomplete="off"></label>
+      <p class="err" id="rp-err" role="alert"></p>
+      <p class="tiny muted">管理員會看到你的暱稱。請回報真的看到的狀況。</p>
+      <div class="row-btns"><button class="btn" data-close type="button">取消</button><button class="btn primary" type="submit">送出回報</button></div>
+    </form>`);
+  const form = body.querySelector("#rp-form"), err = body.querySelector("#rp-err");
+  let plan = null;
+  const refresh = () => {
+    const kind = form.elements.kind.value;
+    body.querySelector("#rp-warn").hidden = !isUrgent(kind);
+    form.elements.note.required = kind === "other";
+    const p = body.querySelector("#rp-plan");
+    p.hidden = !plan;
+    if (plan) p.textContent = planText(plan) + "。如果看起來不像修剪，還是可以回報。";
+  };
+  form.onchange = refresh;
+  api.treeReportInfo(id).then((info) => {
+    plan = info.plan;
+    if (!info.left) err.textContent = "你今天的回報次數用完了。有緊急狀況請直接告訴附近的老師。";
+    refresh();
+  }).catch(() => { /* 問不到就照常讓學生送，送出時伺服器會再檢查 */ });
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = e.submitter || form.querySelector("[type=submit]");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    err.textContent = "";
+    const report = { kind: form.elements.kind.value, note: form.elements.note.value.trim() };
+    if (t) Object.assign(report, { treeId: id, species: t.sp, place: whereText(t.x, t.z) });
+    else report.zone = form.elements.zone.value;
+    let res;
+    try { res = await api.sendTreeReport(report); }
+    catch (ex) {
+      err.textContent = ex.message + (isUrgent(report.kind) && !ex.message.includes("老師") ? "。請先直接告訴附近的老師" : "");
+      btn.disabled = false;
+      return;
+    }
+    if (form.isConnected) reportDone(res);
+  };
+}
+function reportDone(res) {
+  const line = res.plan ? `${planText(res.plan)}，已經幫你記下來，管理員在管理頁看得到。`
+    : res.notified ? "已經傳通知到管理員的手機。"
+    : res.urgent ? "已經記下來了，但手機通知沒有送到管理員，請一定要直接告訴附近的老師。"
+    : "已經送到管理頁，管理員會去看看。";
+  modal(`
+    <h1>${res.again ? "你已經回報過了" : "收到你的回報"}</h1>
+    <p>${esc(line)}</p>
+    ${res.urgent ? `<p class="rp-warn">${SAFE_TEXT}</p>` : ""}
+    <p class="muted">謝謝你幫忙照顧校園的樹。</p>
+    <button class="btn primary big" data-close type="button">好</button>`);
+}
+
 // 定位後：附近有已認識、今天還沒澆的樹，而且今天還有次數 → 問要不要澆水
 function offerWater(list, acc) {
   if (list.length === 1) {
@@ -1092,6 +1164,9 @@ function renderMe() {
         ? `<p class="code" id="rc">••••••••</p><button class="linkbtn" data-act="showrc" type="button">顯示恢復碼</button>`
         : `<p class="tiny">這支手機沒有存到恢復碼。如果你之前有抄下來，那組碼仍然有效。</p>`}
       <p class="tiny muted">在新手機第一次打開時，點「我有恢復碼」輸入這組碼。用恢復碼登入後，舊手機會自動登出。</p></div>
+    <div class="card"><h2>回報樹木狀況</h2>
+      <p class="tiny muted">看到有人在砍樹、樹倒了或樹生病，可以通知管理員。在地圖點那棵樹再按「回報」最快；不知道是哪棵樹，就從這裡回報。</p>
+      <button class="btn" data-act="report" type="button">回報樹木狀況</button></div>
     <div class="card"><h2>音效</h2>
       <div class="seg"><button class="${isMuted() ? "" : "on"}" data-snd="on" type="button">${mi("i-sound")} 開</button><button class="${isMuted() ? "on" : ""}" data-snd="off" type="button">${mi("i-mute")} 關</button></div>
       <p class="tiny muted">解鎖、升級時會有提示音。上課時可以先關掉。iPhone 沒聲音的話，確認側邊的靜音開關沒有打開。</p></div>
@@ -1100,7 +1175,7 @@ function renderMe() {
       <p class="tiny muted">手機發燙或卡頓時改成「低」。切換後會重新載入。</p></div>
     <div class="card"><h2>資料來源與隱私</h2>
       <p class="tiny">樹木資料：${esc(C.source.trees)}。<br>校舍輪廓：© ${esc(C.source.map)}，授權說明見 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a>。<br>樹的模型大小是示意，不代表實際樹高。</p>
-      <p class="tiny muted">我們不收姓名、學號。暱稱、解鎖紀錄和隊伍存在學校使用的雲端伺服器（Cloudflare）。定位只在你按「定位」時讀取，在手機上計算距離，不會上傳你的位置。</p></div>
+      <p class="tiny muted">我們不收姓名、學號。暱稱、解鎖紀錄和隊伍存在學校使用的雲端伺服器（Cloudflare）。定位只在你按「定位」時讀取，在手機上計算距離，不會上傳你的位置。回報樹木狀況時，會送出那棵樹（或你選的區域）、狀況和你寫的說明，管理員看得到是誰回報的。</p></div>
     <div class="card"><h2>刪除帳號</h2>
       <p class="tiny muted">刪除後，你的暱稱、解鎖紀錄會從伺服器上清除，也會退出隊伍，而且不能復原。</p>
       <button class="btn danger" data-act="delete" type="button">刪除我的帳號</button></div>
@@ -1168,6 +1243,7 @@ function renderMe() {
       }
     }
     if (a === "rename") renameDialog();
+    if (a === "report") openReport();
     if (a === "reset" && await confirmBox("清除所有資料？", "暱稱、解鎖紀錄、隊伍都會刪掉，而且不能復原。", "清除")) { await api.resetAll(); location.reload(); }
     if (a === "delete" && await confirmBox("刪除你的帳號？", "暱稱、解鎖紀錄會從伺服器上清除，也會退出隊伍。刪除後不能復原，恢復碼也會失效。", "刪除")) {
       try { await api.deleteMe(); location.reload(); } catch (err) { toast(err.message, 4000); }

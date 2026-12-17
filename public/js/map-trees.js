@@ -129,6 +129,18 @@ export const CROWN = { palm: 2.5, tiered: 3, column: 0.95, cloud: 2.2, blossom: 
 // 依畫質：葉片密度（近／遠）、多近才換成細緻的那一份（公尺）
 const LOD = [{ hi: 1, lo: 0.32, near: 60 }, { hi: 0.72, lo: 0.24, near: 42 }, { hi: 0.5, lo: 0.2, near: 24 }];
 
+/** 杜鵑花叢（造景，不在清冊、點不到）：list＝[x, y, z, 大小, 沿花台的方向] */
+export function addAzaleas({ scene, list, material, shadow, quality }) {
+  const m = maker(1217, quality < 2 ? 0.8 : 0.45, quality > 1), r = rng(87), PK = [0xe8579c, 0xf28bbb, 0xd93f86, 0xf7c3da].map(rgb), petal = new THREE.OctahedronGeometry(1);
+  list.forEach(([x, y, z, s, u], i) => {
+    const P = [[0, 0.72, 0, 0.82, 0.72], [0.62, 0.55, 0.12, 0.62, 0.56], [-0.6, 0.6, -0.1, 0.64, 0.6], [0.1, 0.5, 0.34, 0.6, 0.5]].map(([a, h, d, R, H]) => [x + (u[0] * a - u[1] * d) * s, y + h * s, z + (u[1] * a + u[0] * d) * s, R * s, H * s]);
+    P.forEach(([a, b, c, R, H], k) => {
+      m.puff(a, b, c, R, H, R, [0x7fae58, 0x8dba62, 0x76a552][(i + k) % 3], 26, 0.3);
+      for (let j = 0; j < 9; j++) { const t = r() * 6.28, v = 0.1 + r() * 0.85, w = Math.sqrt(1 - v * v), q = 0.09 + r() * 0.05; m.B.geo(petal, PK[(i + j) % 4], M4(a + Math.cos(t) * w * R * 1.02, b + v * H * 1.02, c + Math.sin(t) * w * R * 1.02, r() * 2, t, 0, q * 1.25, q * 0.8, q * 1.25)); } // 花
+    });
+  });
+  const o = new THREE.Mesh(m.B.build(), material); o.castShadow = shadow; o.receiveShadow = shadow; scene.add(o);
+}
 /** trees：校園的樹（有 id，點得到）；shrubs：灌木 [x, z, 大小, 顏色, 高度]；fit：離牆太近時縮小的比例 */
 export function createForest({ scene, trees, shrubs, gh, fit, quality, material, shadow }) {
   const Q = LOD[quality] || LOD[1], groups = {}, spots = [], items = [], byId = new Map(), r = rng(23);

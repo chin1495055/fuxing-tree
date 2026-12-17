@@ -2,6 +2,7 @@
 // 登入狀態存在 sessionStorage：關掉分頁就登出；伺服器端 12 小時後也會失效。
 
 import { GRADES, LIMITS, cleanFortune } from "../js/fortune.js";
+import { reportKindName } from "../js/tree-report.js";
 import { SLOTS, LEVELS, XP_NEW, XP_MORE, XP_WATER, REWARDS, NEED_TYPES, rewardName, rewardFor } from "../js/rewards.js";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -40,16 +41,17 @@ async function call(method, path, body) {
 }
 
 /* ---------------- 對話框 ---------------- */
-// ask({ title, body, label?, value?, okText, danger?, onOk(value) }) → onOk 丟錯時對話框不關、顯示錯誤
-function ask({ title, body = "", label = "", value = "", okText = "確定", danger = false, onOk }) {
+// ask({ title, body, label?, value?, type?, optional?, okText, danger?, onOk(value) }) → onOk 丟錯時對話框不關、顯示錯誤
+function ask({ title, body = "", label = "", value = "", type = "text", optional = false, okText = "確定", danger = false, onOk }) {
   const dlg = $("#dlg"), form = $("#dlg-form"), input = $("#dlg-input"), err = $("#dlg-err"), ok = $("#dlg-ok");
   $("#dlg-title").textContent = title;
   $("#dlg-body").textContent = body;
   $("#dlg-body").hidden = !body;
   $("#dlg-field").hidden = !label;
   $("#dlg-label").textContent = label;
+  input.type = type;
   input.value = value;
-  input.required = Boolean(label);
+  input.required = Boolean(label) && !optional;
   err.textContent = "";
   ok.textContent = okText;
   ok.className = "btn " + (danger ? "danger" : "primary");
@@ -62,9 +64,9 @@ function ask({ title, body = "", label = "", value = "", okText = "確定", dang
       try { await onOk(label ? input.value.trim() : true); dlg.close(); resolve(true); }
       catch (ex) { err.textContent = ex.message; ok.disabled = false; }
     };
-    dlg.onclose = () => resolve(false);
+    dlg.onclose = () => { if (!dlg.open) resolve(false); }; // 上一個對話框的 close 事件可能晚到，這時新的還開著，不能當成取消
     dlg.showModal();
-    if (label) { input.focus(); input.select(); }
+    if (label) { input.focus(); if (type === "text") input.select(); }
   });
 }
 
@@ -98,7 +100,7 @@ $("#logout").addEventListener("click", async () => {
 });
 
 /* ---------------- 主畫面與分頁 ---------------- */
-let tab = "overview";
+let tab = location.hash === "#trees" ? "trees" : "overview"; // LINE 通知裡的連結會直接開「樹木回報」
 const views = {};
 
 function showMain() {
@@ -122,8 +124,9 @@ async function go(name) {
   catch (ex) { view.innerHTML = `<p class="err">${esc(ex.message)}</p>`; }
 }
 
-function setReportCount(n) {
-  const c = $("#report-count");
+const setReportCount = (n) => setCount("#report-count", n);
+function setCount(sel, n) {
+  const c = $(sel);
   c.textContent = n;
   c.hidden = !n;
 }
@@ -132,6 +135,7 @@ function setReportCount(n) {
 views.overview = async (view) => {
   const { overview: o, carbon: cb, stage } = await call("GET", "/overview");
   setReportCount(o.openReports);
+  setCount("#tree-count", o.openTreeReports || 0);
   const chip = $("#stage-chip");
   chip.textContent = stage === "test" ? "測試站" : "正式站";
   chip.className = "chip" + (stage === "test" ? " warn" : "");
@@ -144,6 +148,7 @@ views.overview = async (view) => {
       ${stat(o.unlocks, "解鎖紀錄（棵次）")}
       ${stat(o.species, "已被找到的樹種")}
       ${stat(o.teams, "隊伍")}
+      ${stat(o.openTreeReports, "未完成的樹木回報")}
       ${stat(o.openReports, "待處理檢舉")}
       ${stat(o.suspended, "停權中")}
     </div>
@@ -187,6 +192,108 @@ function carbonCard(cb, stat) {
       <h3 class="tiny muted">各項被勾的次數（累積）</h3>
       <div class="cb-list">${rows}</div>
     </div>`;
+}
+
+/* ---- 樹木回報 ---- */
+// 緊急的（砍樹、倒樹）伺服器會傳 LINE；這裡看全部、改狀態、標記學校安排的修剪、設定 LINE 群組
+let treeFilter = "open";
+const CASE_TEXT = { open: "待處理", doing: "處理中", done: "已處理", false: "誤報" };
+const LINE_ERR = {
+  "no-config": "還沒在 Cloudflare 設定 LINE 金鑰", "no-target": "還沒綁定 LINE 群組", cap: "24 小時內推播太多件，先暫停推播", network: "連不上 LINE",
+  "line-400": "LINE 找不到這個群組，請重新綁定", "line-401": "LINE_TOKEN 不正確或已失效", "line-403": "這個 LINE 帳號不能傳訊息到群組", "line-429": "這個月的 LINE 免費則數用完了",
+};
+const lineErr = (c) => LINE_ERR[c] || `LINE 回覆錯誤（${c}）`;
+const taipeiDay = (add = 0) => new Date(Date.now() + 8 * 3600e3 + add * 864e5).toISOString().slice(0, 10);
+
+function lineCard(l) {
+  const head = `<h2>LINE 通知</h2>`;
+  if (!l.configured) return `<div class="card">${head}<p class="tiny">還沒設定：有人回報砍樹時，手機<b>不會</b>收到通知，只會出現在這一頁。請到 Cloudflare 設定 <code>LINE_TOKEN</code> 和 <code>LINE_SECRET</code>（步驟在專案的 README）。</p></div>`;
+  if (!l.target) return `<div class="card">${head}<p class="tiny">金鑰設定好了，還差綁定群組：先把官方帳號加進管理員的 LINE 群組，再按下面的按鈕。</p>
+    <div><button class="btn primary" data-act="lbind" type="button">產生綁定碼</button></div><div id="bindbox"></div></div>`;
+  return `<div class="card">${head}<p class="tiny">有人回報砍樹或樹倒時，會傳到「<b>${esc(l.target.name)}</b>」（${when(l.target.at)} 綁定）。</p>
+    <div class="row"><button class="btn" data-act="ltest" type="button">傳一則測試通知</button><button class="btn" data-act="lbind" type="button">換一個群組</button><button class="btn danger" data-act="lunbind" type="button">停止通知</button></div><div id="bindbox"></div></div>`;
+}
+
+views.trees = async (view) => {
+  const { cases, plans, line } = await call("GET", "/tree-reports?status=" + treeFilter);
+  const active = cases.filter((c) => c.status === "open" || c.status === "doing");
+  setCount("#tree-count", active.length);
+  const planned = new Set(plans.map((p) => p.tree_id));
+  const row = (c) => `<li class="item${c.urgent && c.status === "open" ? " urgent" : ""}">
+      <div class="row">
+        <span class="grow"><span class="name">${esc(reportKindName(c.kind))}</span>
+          ${c.urgent ? `<span class="chip danger">緊急</span>` : ""}
+          ${c.reports.length > 1 ? `<span class="chip warn">${c.reports.length} 次回報</span>` : ""}
+          ${c.tree_id && planned.has(c.tree_id) ? `<span class="chip">學校安排的修剪</span>` : ""}</span>
+        <span class="chip ${c.status === "open" ? "warn" : ""}">${CASE_TEXT[c.status]}</span>
+      </div>
+      <div>${c.tree_id ? `${esc(c.species)} <span class="tag">423301-${esc(c.tree_id)}</span>・` : ""}${esc(c.place)}</div>
+      <ul class="says">${c.reports.map((r) => `<li>${when(r.created_at)}・${r.nickname ? `${esc(r.nickname)} <span class="tag">#${esc(r.tag)}</span>` : "（帳號已刪除）"}${r.kind === c.kind ? "" : `・${esc(reportKindName(r.kind))}`}${r.note ? `：${esc(r.note)}` : ""}</li>`).join("")}</ul>
+      <div class="meta">${c.notified_at ? `LINE 已通知（${when(c.notified_at)}）` : c.notify_error ? `<span class="err">LINE 沒有送出：${esc(lineErr(c.notify_error))}</span>` : "沒有傳 LINE"}
+        ${c.handled_by ? `<br>${esc(c.handled_by)} 在 ${when(c.handled_at)} 標成「${CASE_TEXT[c.status]}」` : ""}${c.note ? `<br>說明：${esc(c.note)}` : ""}</div>
+      <div class="acts">${c.status === "open" ? `<button class="btn" data-act="cset" data-to="doing" data-id="${esc(c.id)}" type="button">處理中</button>` : ""}
+        ${c.status === "open" || c.status === "doing" ? `<button class="btn" data-act="cset" data-to="done" data-id="${esc(c.id)}" type="button">已處理</button>
+          <button class="btn" data-act="cset" data-to="false" data-id="${esc(c.id)}" type="button">誤報</button>
+          ${c.tree_id && c.kind === "cut" ? `<button class="btn" data-act="cplan" data-id="${esc(c.id)}" data-tree="${esc(c.tree_id)}" type="button">這是學校安排的修剪</button>` : ""}`
+          : `<button class="btn" data-act="cset" data-to="open" data-id="${esc(c.id)}" type="button">改回待處理</button>`}</div>
+    </li>`;
+  view.innerHTML = `
+    <div class="row">
+      <span class="grow tiny muted">學生在樹卡或「我的」頁回報。同一棵樹還沒處理完的回報會併在一起。</span>
+      <select id="tf" aria-label="顯示哪些回報"><option value="open">只看未完成</option><option value="all">全部（最近 100 件）</option></select>
+    </div>
+    ${cases.length ? `<ul class="list">${cases.map(row).join("")}</ul>` : `<p class="empty">${treeFilter === "open" ? "目前沒有未完成的樹木回報。" : "還沒有任何樹木回報。"}</p>`}
+    ${lineCard(line)}
+    <div class="card"><h2>學校安排的修剪</h2>
+      <p class="tiny muted">要修剪哪些樹，先在這裡登記。期限內學生回報「有人在砍樹」時，會看到這是學校安排的，也不會傳 LINE；回報還是會記在上面。</p>
+      <form id="planform" class="row">
+        <label class="field grow"><span>樹的編號（多棵用空白隔開）</span><input name="trees" placeholder="507462 507806" required></label>
+        <label class="field"><span>到哪一天（含當天）</span><input name="until" type="date" min="${taipeiDay()}" value="${taipeiDay()}" required></label>
+        <button class="btn primary" type="submit">登記</button>
+      </form>
+      <p class="err" id="plan-err" role="alert"></p>
+      ${plans.length ? `<div class="members">${plans.map((p) => `<span class="member">${esc(p.tree_id)} <span class="tag">到 ${esc(p.until_day)}</span><button data-act="pdel" data-tree="${esc(p.tree_id)}" type="button" aria-label="取消 ${esc(p.tree_id)} 的修剪登記" title="取消登記">✕</button></span>`).join("")}</div>` : `<p class="tiny muted">目前沒有登記。</p>`}
+    </div>`;
+  $("#tf").value = treeFilter;
+  $("#tf").onchange = (e) => { treeFilter = e.target.value; go("trees"); };
+  $("#planform").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    e.submitter.disabled = true;
+    try { const d = await call("POST", "/tree-plans/save", { treeIds: f.trees.value, until: f.until.value }); toast(`已登記 ${d.saved} 棵`); go("trees"); }
+    catch (ex) { $("#plan-err").textContent = ex.message; e.submitter.disabled = false; }
+  };
+  view.onclick = (e) => treeActions(e);
+};
+
+async function treeActions(e) {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const { act, id, to, tree } = b.dataset;
+  const after = (msg) => (ok) => ok && (toast(msg), go("trees"));
+  if (act === "cset") {
+    return ask({ title: `標成「${CASE_TEXT[to]}」`, label: "說明（可以不填）", optional: true, okText: "確定",
+      onOk: (note) => call("POST", "/tree-reports/status", { id, status: to, note }) }).then(after("已更新"));
+  }
+  if (act === "cplan") {
+    return ask({ title: "這是學校安排的修剪", body: "這筆回報會標成已處理。到下面這天為止，再有人回報這棵樹被砍，不會傳 LINE。", label: "到哪一天（含當天）", type: "date", value: taipeiDay(), okText: "登記",
+      onOk: async (until) => { await call("POST", "/tree-plans/save", { treeIds: tree, until }); await call("POST", "/tree-reports/status", { id, status: "done", note: "學校安排的修剪" }); } }).then(after("已登記"));
+  }
+  if (act === "lunbind") {
+    return ask({ title: "停止 LINE 通知？", body: "之後有人回報砍樹或樹倒，手機不會收到通知，只會出現在這一頁。要恢復得重新綁定群組。", okText: "停止通知", danger: true,
+      onOk: () => call("POST", "/line/unbind", {}) }).then(after("已停止通知"));
+  }
+  b.disabled = true;
+  try {
+    if (act === "pdel") { await call("POST", "/tree-plans/delete", { treeId: tree }); toast("已取消登記"); return go("trees"); }
+    if (act === "ltest") { const d = await call("POST", "/line/test", {}); toast(d.error_code ? "沒有送出：" + lineErr(d.error_code) : "已送出，請看 LINE 群組"); }
+    if (act === "lbind") {
+      const d = await call("POST", "/line/code", {});
+      $("#bindbox").innerHTML = `<p class="tiny">在 LINE 群組裡輸入下面這句（${when(d.expiresAt)} 前有效），官方帳號會回覆「綁定成功」：</p><p class="bindcode">綁定 ${esc(d.code)}</p><button class="btn" data-act="lcheck" type="button">我綁好了，重新整理</button>`;
+    }
+    if (act === "lcheck") return go("trees");
+  } catch (ex) { toast(ex.message); }
+  b.disabled = false;
 }
 
 /* ---- 檢舉 ---- */
@@ -498,6 +605,9 @@ const ACTIONS = {
   team_rename: "改隊名", team_remove_member: "移出隊員", team_delete: "解散隊伍",
   fortune_add: "新增靈籤", fortune_edit: "編輯靈籤", fortune_enable: "啟用靈籤", fortune_disable: "停用靈籤",
   fortune_move: "調整靈籤順序", fortune_delete: "刪除靈籤",
+  tree_open: "樹木回報改回待處理", tree_doing: "樹木回報標成處理中", tree_done: "樹木回報標成已處理", tree_false: "樹木回報標成誤報",
+  plan_add: "登記學校安排的修剪", plan_delete: "取消修剪登記",
+  line_code: "產生 LINE 綁定碼", line_bind: "綁定 LINE 群組", line_test: "傳 LINE 測試通知", line_unbind: "停止 LINE 通知",
 };
 
 /* ---- 造型獎勵（目前只能看；資料在 public/js/rewards.js，學生端讀同一份） ---- */

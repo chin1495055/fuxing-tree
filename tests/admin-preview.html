@@ -9,6 +9,7 @@
   用 sql.js 模擬資料庫，放幾位示範學生、隊伍、檢舉，把頁面的 /api/* 請求直接交給 src/ 的程式處理。
   開法：預覽設定 fuxing-api-test（port 8768），打開 http://localhost:8768/tests/admin-preview.html
   管理密碼：local-admin-password（只在這個本機預覽有效）
+  看 LINE 設定畫面：網址加 ?line（假的 LINE，不會真的傳訊息）
 -->
 <script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
 </head>
@@ -22,10 +23,13 @@ import { createFakeDb, makeD1 } from "./fake-d1.js";
 const db = await createFakeDb();
 const env = { DB: makeD1(db), STAGE: "test", QR_SECRET: "local-qr", ADMIN_PASSWORD: "local-admin-password" };
 
+if (new URLSearchParams(location.search).has("line")) Object.assign(env, { LINE_TOKEN: "fake", LINE_SECRET: "fake" });
+
 // 把頁面發出的 /api/* 交給 Worker 程式
 const realFetch = window.fetch.bind(window);
 window.fetch = (input, init) => {
   const url = new URL(typeof input === "string" ? input : input.url, location.href);
+  if (url.hostname === "api.line.me") return Promise.resolve(new Response("{}"));
   if (!url.pathname.startsWith("/api/")) return realFetch(input, init);
   const req = new Request(new URL(url.pathname + url.search, "https://local.test"), init);
   return url.pathname.startsWith("/api/admin/") ? handleAdmin(req, env) : handleApi(req, env);
@@ -59,6 +63,14 @@ for (let i = 0; i < 5; i++) await call("POST", "/carbon", { treeId: "5" + i + "0
 for (let d = 1; d <= 6; d++) db.run("INSERT INTO carbon (player_id, day, tree_id, items, created_at, updated_at) VALUES (?, ?, '500001', ?, 'x', 'x')",
   [ids[d % 4], new Date(Date.now() + 8 * 3600e3 - d * 864e5).toISOString().slice(0, 10), d % 2 ? "cup,walk" : "cup,light,bag"]);
 
+// 樹木回報示範
+const tr = (i, b) => call("POST", "/tree-reports", b, tokens[i]);
+await tr(0, { kind: "cut", treeId: "507462", species: "樟樹", place: "圖書館東側約 5 公尺", note: "有兩個人拿電鋸" });
+await tr(1, { kind: "cut", treeId: "507462", species: "樟樹", place: "圖書館東側約 5 公尺" });
+await tr(2, { kind: "sick", treeId: "507806", species: "山櫻花", place: "敬業樓北側旁", note: "葉子上很多白色的蟲" });
+await tr(3, { kind: "branch", zone: "z8" });
+
+window.__db = db;
 // 載入管理頁（把 public/admin/index.html 的內容放進這一頁，再載入 admin.js）
 const html = await (await realFetch("../public/admin/index.html", { cache: "no-store" })).text();
 const doc = new DOMParser().parseFromString(html, "text/html");

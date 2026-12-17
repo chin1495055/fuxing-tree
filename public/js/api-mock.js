@@ -8,6 +8,7 @@ import { puzzleOf, ZONES } from "./zones.js";
 import { BADGE_DEFAULT, cleanBadge } from "./badge.js";
 import { FORTUNES } from "./fortune.js";
 import { cleanCarbonItems } from "./carbon.js";
+import { REPORTS_PER_DAY, cleanTreeReport, isUrgent } from "./tree-report.js";
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const rid = (n = 12) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join("");
@@ -284,6 +285,24 @@ export const api = {
     list.push({ playerId, reason, at: new Date().toISOString() });
     store.set("reports", list);
     return true;
+  },
+
+  // 樹木回報（本機版）：只記在這支手機，不會真的通知任何人；畫面照「LINE 有送到」顯示
+  async treeReportInfo() {
+    await delay(60);
+    const today = taipeiDay(Date.now());
+    return { left: Math.max(0, REPORTS_PER_DAY - store.get("treeReports", []).filter((r) => r.day === today).length), plan: null };
+  },
+  async sendTreeReport(report) {
+    await delay();
+    requireMe();
+    const r = cleanTreeReport(report), today = taipeiDay(Date.now()), list = store.get("treeReports", []);
+    const again = list.some((x) => x.kind === r.kind && x.treeId === r.treeId && x.zone === r.zone);
+    if (!again) {
+      if (list.filter((x) => x.day === today).length >= REPORTS_PER_DAY) fail(`今天已經回報 ${REPORTS_PER_DAY} 次了。有緊急狀況請直接告訴附近的老師`);
+      store.set("treeReports", [...list, { ...r, day: today }]);
+    }
+    return { sent: true, again, urgent: isUrgent(r.kind), notified: isUrgent(r.kind), plan: null };
   },
 
   async deleteMe() { store.clearAll(); },

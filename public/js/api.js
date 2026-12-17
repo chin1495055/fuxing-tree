@@ -92,6 +92,11 @@ const realApi = {
 
   async reportNickname(playerId, reason) { await call("POST", "/reports", { playerId, reason }); return true; },
 
+  /** 打開回報視窗時問：{left 今天還能回報幾次, plan 學校安排的修剪 {until} 或 null} */
+  async treeReportInfo(treeId) { return (await call("GET", "/tree-reports/info" + (treeId ? "?id=" + encodeURIComponent(treeId) : ""))).info; },
+  /** 回報樹木狀況 {kind, note, treeId, species, place} 或 {kind, note, zone} → {again, urgent, notified, plan} */
+  async sendTreeReport(report) { return call("POST", "/tree-reports", report); },
+
   /** 刪除伺服器上的帳號，並清掉這支手機上的資料 */
   async deleteMe() { await call("DELETE", "/me"); store.clearAll(); },
 

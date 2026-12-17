@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { suAt, SLOPE_TOP_WALL, LAWN, LAWN_RIM, LAWN_CONC, nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, RED_BED, rsAt, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN, SIDE_PAD, fxAt, hkAt } from "./terrain.js";
+import { awAt, suAt, SLOPE_TOP_WALL, LAWN, LAWN_RIM, LAWN_CONC, nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, RED_BED, rsAt, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN, SIDE_PAD, fxAt, hkAt } from "./terrain.js";
 
 const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -168,6 +168,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       const brick = (p, u) => { fill(p, "#a97f6d"); tiles(p, u, 0.8, 0.4, 0.03, true, (r) => ["#c9907c", "#bd8472", "#d39f8b", "#c48b78"][Math.floor(r * 4)]); };
       brick(RED_LANDING, [0.703, 0.711]); // 紅樓梯平台：紅磚
       fill(RED_ASPHALT, "#9b9b9d"); fill([rsAt(-1.2, -3), [2.6, -2.6], [-0.5, 2.5], [-1.5, 9.6], [6.6, 9.4], [8, 5.2], [12, -0.8], rsAt(-1.2, 4.7)], "#a9c978"); /* 樓梯腳到跑道：草地綠 */ fill(RED_BED, "#7f9a55"); spray(RED_BED, 60, ["#8fae5a", "#6f8a48", "#b5b04e"], 0.3, 0.9, 0.5); // 紅樓梯頂到廣場：整片柏油；樓梯左邊長花臺
+      fill([awAt(-0.6, 0.4), awAt(20.4, 0.4), suAt(3.5, 0), suAt(12, 0), [12.5, -29]], "#9b9b9d"); // 行政大樓側面花台外緣到路面：柏油
       { // 12/17 使用者紅圈：花台、石板邊一路接到大紅樓梯旁
         const w = SLOPE_TOP_WALL, e = [SL(3)[0], suAt(2.6, 2.75), suAt(5.2, 2.6), suAt(12, 2.5)];
         fill([[-3.6, -7.3], suAt(0, 0.8), suAt(12, 0.8), suAt(12, 2.9), suAt(5.2, 2.9), suAt(2.6, 3), SL(3.05)[0], [-2.65, -5.65]], "#9b9b9d");
@@ -223,7 +224,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     }
     g.save(); // 12/16 使用者：柏油都要同一色——牆腳的暗部不畫在柏油上
     const FXP = [[12.5, -29], [10.3, -16.1], ...SLOPE_PTS], FXR = [...offsetLine(FXP, -2.3), ...offsetLine(FXP, 2.6).reverse()]; // 復興坡路面
-    for (const a of [LOW_ROAD, QX_FRONT, QX_DRIVE, QX_WEST, QX_ASPHALT, GATE_PAD, RED_ASPHALT, SIDE_PAD, PZ, FXR]) { g.beginPath(); g.rect(IN.x0 - 9, IN.z0 - 9, IN.x1 - IN.x0 + 18, IN.z1 - IN.z0 + 18); a.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.clip("evenodd"); }
+    for (const a of [LOW_ROAD, QX_FRONT, QX_DRIVE, QX_WEST, QX_ASPHALT, GATE_PAD, RED_ASPHALT, SIDE_PAD, PZ, FXR, [awAt(-0.6, 2.2), awAt(16.5, 2.2), awAt(19.8, 1), awAt(20.4, 0.4), [12.5, -29]]]) { g.beginPath(); g.rect(IN.x0 - 9, IN.z0 - 9, IN.x1 - IN.x0 + 18, IN.z1 - IN.z0 + 18); a.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.clip("evenodd"); }
     houses.forEach(({ p }) => ao.forEach((w) => line(p, `rgba(62,58,84,${aa})`, w, true)));
     g.restore();
     spots.forEach(({ x, z, r }) => { const q = g.createRadialGradient(x, z, 0, x, z, r * 1.15); q.addColorStop(0, "rgba(44,62,52,.42)"); q.addColorStop(0.6, "rgba(44,62,52,.2)"); q.addColorStop(1, "rgba(44,62,52,0)"); g.fillStyle = q; g.beginPath(); g.arc(x, z, r * 1.15, 0, 6.3); g.fill(); });

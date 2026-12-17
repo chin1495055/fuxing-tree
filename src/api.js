@@ -20,6 +20,9 @@
 //   POST   /api/teams/badge    隊長改隊徽 {shape, split, color, color2, pattern, icon, ribbon}（只能從 public/js/badge.js 的選項挑）→ {team}
 //   GET    /api/visits?id=     全校足跡：這棵樹最近 7 天、和全部有幾個人來過（只有人數，沒有名字和時間）
 //   POST   /api/reports        檢舉暱稱 {playerId, reason}
+//   GET    /api/tree-reports/info?id=  打開回報視窗時問：{info: {left 今天還能回報幾次, plan 學校安排的修剪 {until} 或 null}}
+//   POST   /api/tree-reports   回報樹木狀況 {kind, note?, treeId, species, place} 或 {kind, note?, zone} → {sent, again, urgent, notified, plan}（見 src/tree-report.js）
+//   POST   /api/line/webhook   LINE 官方帳號的 webhook，只用來綁定通知群組（見 src/line.js）
 //   GET    /api/fortunes       大樹靈籤：啟用中的籤（老師在管理頁編輯；不用登入）→ {fortunes: [...]}
 //   GET    /api/weather        地圖天氣（北投，中央氣象署資料，伺服器記 10 分鐘；不用登入）→ {weather: {kind, text, temp, rainNow, place, area, station, stationKm, at} | null}
 //   GET    /api/health         檢查資料庫連線，回傳 stage
@@ -35,6 +38,8 @@ import { puzzleOf } from "../public/js/zones.js";
 import { BADGE_DEFAULT, cleanBadge } from "../public/js/badge.js";
 import { SCHOOL, buildWeather } from "../public/js/weather.js";
 import { cleanCarbonItems } from "../public/js/carbon.js";
+import { sendTreeReport, treeReportInfo } from "./tree-report.js";
+import { lineConfigured, lineWebhook } from "./line.js";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 32 個字，去掉容易看錯的 0 O 1 I
 const MAX_TEAM = 5;
@@ -99,7 +104,7 @@ function publicPlayer(row) {
   };
 }
 
-async function auth(request, env) {
+export async function auth(request, env) {
   const m = (request.headers.get("authorization") || "").match(/^Bearer ([A-Z0-9]{20,64})$/);
   if (!m) fail(401, "請先建立角色");
   const row = await env.DB.prepare("SELECT * FROM players WHERE token_hash = ?").bind(await sha256(m[1])).first();
@@ -187,7 +192,8 @@ async function updateMe(request, env) {
 export async function deletePlayer(env, playerId) {
   await leaveTeamOf(env, playerId);
   // 新功能的資料表：資料庫還沒跑到那一版（沒有這張表）時跳過，刪帳號不能因此失敗
-  for (const sql of ["DELETE FROM cheers WHERE from_id = ?1 OR to_id = ?1", "DELETE FROM waterings WHERE player_id = ?1", "DELETE FROM carbon WHERE player_id = ?1"]) {
+  for (const sql of ["DELETE FROM cheers WHERE from_id = ?1 OR to_id = ?1", "DELETE FROM waterings WHERE player_id = ?1", "DELETE FROM carbon WHERE player_id = ?1",
+    "UPDATE tree_reports SET player_id = NULL WHERE player_id = ?1"]) { // 樹木回報保留內容，只拿掉是誰回報的
     try { await env.DB.prepare(sql).bind(playerId).run(); }
     catch (e) { if (!/no such table/i.test(String(e?.message || e))) throw e; }
   }
@@ -616,7 +622,7 @@ async function health(request, env) {
   const row = await env.DB.prepare("SELECT 1 AS ok").first();
   let schema = null;
   try { schema = (await env.DB.prepare("SELECT MAX(version) AS v FROM schema_version").first())?.v ?? null; } catch { /* 還沒建表 */ }
-  return { stage: env.STAGE || "production", db: row?.ok === 1, schema, qrSecret: Boolean(env.QR_SECRET), adminPassword: Boolean(env.ADMIN_PASSWORD), cwaKey: Boolean(env.CWA_KEY), waterPerDay: waterLimit(env), time: now() };
+  return { stage: env.STAGE || "production", db: row?.ok === 1, schema, qrSecret: Boolean(env.QR_SECRET), adminPassword: Boolean(env.ADMIN_PASSWORD), cwaKey: Boolean(env.CWA_KEY), line: lineConfigured(env), waterPerDay: waterLimit(env), time: now() };
 }
 
 async function devQrLinks(request, env, url) {
@@ -648,6 +654,9 @@ const ROUTES = {
   "POST /api/teams/badge": setBadge,
   "GET /api/visits": visits,
   "POST /api/reports": report,
+  "GET /api/tree-reports/info": treeReportInfo,
+  "POST /api/tree-reports": sendTreeReport,
+  "POST /api/line/webhook": lineWebhook,
   "GET /api/fortunes": getFortunes,
   "GET /api/weather": getWeather,
   "GET /api/health": health,

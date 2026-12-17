@@ -114,6 +114,9 @@
   .ft-rows dt { font-weight: 700; } .ft-rows dd { margin: 0; }
   .ft-task { background: #eef7e8; border-radius: 10px; padding: 6px 10px; } .ft-task p { margin: 2px 0 0; }
   .ft-color { margin: 0; } .ft-color i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #222; vertical-align: -2px; margin-right: 6px; }
+  .item.urgent { border-color: var(--danger); border-left-width: 5px; }
+  .says { margin: 0; padding-left: 1.2em; font-size: 14px; }
+  .bindcode { font-size: 26px; font-weight: 700; letter-spacing: .12em; margin: 0; }
   #toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
   #toast.show { opacity: 1; }
 </style>
@@ -140,6 +143,7 @@
       </header>
       <nav class="tabs" aria-label="管理分頁">
         <button data-tab="overview" class="on" type="button">總覽</button>
+        <button data-tab="trees" type="button">樹木回報<span class="count" id="tree-count" hidden></span></button>
         <button data-tab="reports" type="button">檢舉<span class="count" id="report-count" hidden></span></button>
         <button data-tab="players" type="button">玩家</button>
         <button data-tab="teams" type="button">隊伍</button>

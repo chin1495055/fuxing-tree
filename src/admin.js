@@ -23,8 +23,18 @@
 //   POST /api/admin/fortunes/move         {id, dir: -1|1}  往前／往後移一格
 //   POST /api/admin/fortunes/delete       {id}
 //   （至少要留一支啟用；字數規則在 public/js/fortune.js 的 cleanFortune）
+//   GET  /api/admin/tree-reports?status=open|all   樹木回報 {cases（每件附 reports）, plans 安排修剪, line LINE 綁定狀態}
+//   POST /api/admin/tree-reports/status   {id, status: "open"|"doing"|"done"|"false", note?}
+//   POST /api/admin/tree-plans/save       {treeIds: "507462 507806", until: "2026-12-20"} 標記學校安排的修剪
+//   POST /api/admin/tree-plans/delete     {treeId}
+//   POST /api/admin/line/code             產生綁定碼 → {code, expiresAt}
+//   POST /api/admin/line/test             傳一則測試通知 → {error_code}（null＝成功）
+//   POST /api/admin/line/unbind
 
-import { ApiError, fail, json, now, randCode, sha256, readBody, cleanName, leaveTeamOf, deletePlayer, fortuneOut, taipeiDay } from "./api.js";
+import { ApiError, fail, json, now, randCode, sha256, readBody, cleanName, leaveTeamOf, deletePlayer, fortuneOut, isUnique, taipeiDay } from "./api.js";
+import { noTable } from "./tree-report.js";
+import { lineStatus, newBindCode, pushLine, unbindLine } from "./line.js";
+import { reportKindName } from "../public/js/tree-report.js";
 import { cleanFortune } from "../public/js/fortune.js";
 import { CARBON_TASKS } from "../public/js/carbon.js";
 
@@ -123,7 +133,13 @@ async function overview(request, env) {
        (SELECT COUNT(*) FROM teams) AS teams,
        (SELECT COUNT(*) FROM reports WHERE status = 'open') AS openReports`
   ).bind(ago(7 * 86_400_000)).first();
-  return { overview: r, carbon: await carbonStats(env), stage: env.STAGE || "production" };
+  return { overview: { ...r, openTreeReports: await openTreeCases(env) }, carbon: await carbonStats(env), stage: env.STAGE || "production" };
+}
+
+/** 待處理＋處理中的樹木回報件數。資料庫還沒跑 0007 時回 null。 */
+async function openTreeCases(env) {
+  try { return (await env.DB.prepare("SELECT COUNT(*) AS n FROM tree_cases WHERE status IN ('open', 'doing')").first()).n; }
+  catch (e) { if (noTable(e)) return null; throw e; }
 }
 
 /** 減碳任務統計：總張數、參加人數、今天／最近 7 天張數、每一項被勾幾次。資料庫還沒跑 0006 時回 null。 */
@@ -387,6 +403,105 @@ async function deleteFortune(request, env, url, admin) {
   return { deleted: true };
 }
 
+/* ---------------- 樹木回報、LINE 通知 ---------------- */
+
+const NO_TREE_TABLE = "資料庫還沒有樹木回報的資料表，請先在 Cloudflare D1 Console 執行 db/migrations/0007_tree_reports.sql";
+async function treeTables(fn) {
+  try { return await fn(); }
+  catch (e) { if (noTable(e)) fail(500, NO_TREE_TABLE); throw e; }
+}
+const CASE_ACTIONS = { open: "tree_open", doing: "tree_doing", done: "tree_done", false: "tree_false" };
+const caseLabel = (c) => `${reportKindName(c.kind)}・${c.tree_id ? `${c.species}（423301-${c.tree_id}）` : c.place}`;
+
+async function listTreeReports(request, env, url) {
+  const all = url.searchParams.get("status") === "all";
+  return treeTables(async () => {
+    // 緊急的排前面，再看最近更新
+    const pick = `SELECT * FROM tree_cases WHERE (?1 = 1 OR status IN ('open', 'doing'))
+      ORDER BY status IN ('open', 'doing') DESC, urgent DESC, updated_at DESC LIMIT 100`;
+    const { results: cases } = await env.DB.prepare(pick).bind(all ? 1 : 0).all();
+    const { results: reports } = await env.DB.prepare(
+      `SELECT r.case_id, r.kind, r.note, r.created_at, p.nickname, p.tag FROM tree_reports r LEFT JOIN players p ON p.id = r.player_id
+       WHERE r.case_id IN (SELECT id FROM (${pick})) ORDER BY r.id DESC`
+    ).bind(all ? 1 : 0).all();
+    const { results: plans } = await env.DB.prepare("SELECT tree_id, until_day, created_by FROM tree_plans WHERE until_day >= ? ORDER BY until_day, tree_id").bind(taipeiDay()).all();
+    const by = {};
+    for (const { case_id, ...r } of reports) (by[case_id] ||= []).push(r);
+    return { cases: cases.map(({ target, ...c }) => ({ ...c, reports: by[c.id] || [] })), plans, line: await lineStatus(env) };
+  });
+}
+
+async function setTreeCase(request, env, url, admin) {
+  const body = await readBody(request);
+  const id = String(body.id ?? ""), status = String(body.status ?? "");
+  if (!/^c_[a-z0-9]{12}$/.test(id)) fail(400, "回報編號不正確");
+  if (!Object.hasOwn(CASE_ACTIONS, status)) fail(400, "處理結果不正確");
+  const note = String(body.note ?? "").trim().slice(0, 200) || null;
+  return treeTables(async () => {
+    const c = await env.DB.prepare("SELECT * FROM tree_cases WHERE id = ?").bind(id).first();
+    if (!c) fail(404, "找不到這筆回報");
+    try {
+      await env.DB.prepare("UPDATE tree_cases SET status = ?, handled_at = ?, handled_by = ?, note = COALESCE(?, note) WHERE id = ?")
+        .bind(status, now(), admin.label, note, id).run();
+    } catch (e) { if (isUnique(e)) fail(409, "這棵樹已經有另一筆待處理的回報，請直接處理那一筆"); throw e; }
+    await log(env, admin.label, CASE_ACTIONS[status], id, caseLabel(c) + (note ? `：${note}` : ""));
+    return { status };
+  });
+}
+
+/** 標記學校安排的修剪：這些樹到 until（含當天）為止，回報「有人在砍樹」不推播 */
+async function saveTreePlan(request, env, url, admin) {
+  const body = await readBody(request);
+  // 可以貼完整的清冊編號（423301-507462）或只有後面 6 碼，用空白、逗號、換行分開
+  const ids = [...new Set(String(body.treeIds ?? "").split(/[\s,，、;；]+/).filter(Boolean).map((s) => s.replace(/^423301-/, "")))];
+  if (!ids.length) fail(400, "請填樹的編號");
+  if (ids.length > 50) fail(400, "一次最多 50 棵");
+  const bad = ids.find((s) => !/^\d{6}$/.test(s));
+  if (bad) fail(400, `「${bad.slice(0, 20)}」不是樹的編號（6 個數字）`);
+  const until = String(body.until ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(until) || Number.isNaN(Date.parse(until))) fail(400, "請選結束日期");
+  if (until < taipeiDay()) fail(400, "結束日期不能是過去的日子");
+  if (until > taipeiDay(Date.now() + 366 * 86_400_000)) fail(400, "結束日期最多一年內");
+  return treeTables(async () => {
+    await env.DB.batch(ids.map((id) => env.DB.prepare(
+      `INSERT INTO tree_plans (tree_id, until_day, created_by, created_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (tree_id) DO UPDATE SET until_day = excluded.until_day, created_by = excluded.created_by, created_at = excluded.created_at`
+    ).bind(id, until, admin.label, now())));
+    await log(env, admin.label, "plan_add", null, `${ids.join("、")}，到 ${until}`);
+    return { saved: ids.length };
+  });
+}
+
+async function deleteTreePlan(request, env, url, admin) {
+  const id = String((await readBody(request)).treeId ?? "");
+  return treeTables(async () => {
+    const res = await env.DB.prepare("DELETE FROM tree_plans WHERE tree_id = ?").bind(id).run();
+    if (!res.meta?.changes) fail(404, "這棵樹沒有安排修剪");
+    await log(env, admin.label, "plan_delete", id, `423301-${id}`);
+    return { deleted: true };
+  });
+}
+
+async function lineCode(request, env, url, admin) {
+  return treeTables(async () => {
+    const out = await newBindCode(env);
+    await log(env, admin.label, "line_code");
+    return out;
+  });
+}
+async function lineTest(request, env, url, admin) {
+  const why = await pushLine(env, `${env.STAGE === "test" ? "【測試站】" : ""}復興大樹：這是測試通知，收到就代表設定好了。`);
+  await log(env, admin.label, "line_test", null, why ? `失敗（${why}）` : "成功");
+  return { error_code: why };
+}
+async function lineUnbind(request, env, url, admin) {
+  return treeTables(async () => {
+    await unbindLine(env);
+    await log(env, admin.label, "line_unbind");
+    return { unbound: true };
+  });
+}
+
 /* ---------------- 匯出、紀錄 ---------------- */
 
 const csvCell = (v) => {
@@ -452,6 +567,13 @@ const ROUTES = {
   "POST /api/admin/fortunes/enable": enableFortune,
   "POST /api/admin/fortunes/move": moveFortune,
   "POST /api/admin/fortunes/delete": deleteFortune,
+  "GET /api/admin/tree-reports": listTreeReports,
+  "POST /api/admin/tree-reports/status": setTreeCase,
+  "POST /api/admin/tree-plans/save": saveTreePlan,
+  "POST /api/admin/tree-plans/delete": deleteTreePlan,
+  "POST /api/admin/line/code": lineCode,
+  "POST /api/admin/line/test": lineTest,
+  "POST /api/admin/line/unbind": lineUnbind,
 };
 
 export async function handleAdmin(request, env, url = new URL(request.url)) {

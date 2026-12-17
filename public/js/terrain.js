@@ -152,6 +152,14 @@ export const lawnStep = (k) => { let far = 0; return LS.map((p, i) => { const a 
 const lawnStepH = (x, z) => { if (x < 13 || x > 27 || z < -52 || z > -40) return null; for (const k of [0, 1]) if (pointInPoly(x, z, [...lawnStep(k), ...lawnStep(k + 1).reverse()])) return lift(18.9) + (lawnRise(x, z) * (k + 1)) / 3; return null; };
 // 12/17 使用者藍框＋空拍圖：圖書館側門樓梯和行政大樓東北角之間的小機房（比實際小一點，路才不會窄），朝校徽廣場那面有彩繪。libAt 座標
 export const HUT = { s0: 35.3, s1: 40.9, d0: 4.15, d1: 8.05 };
+// 12/17 使用者紅框＋影片 IMG_7087：行政大樓朝中正堂那面牆前的花台，從彩繪機房到復興坡轉角（圓弧收尾），波浪頂的水泥矮牆，種一整排大棵杜鵑和龍柏
+// awAt(s, d)：s＝從機房那頭的牆角往復興坡、d＝離牆
+export const awAt = frameAt([11.8, -30.5], [-0.455, 0.89], [0.89, 0.455]);
+const AW_Y = [[-1, 20.98], [0, 20.97], [3, 20.68], [6, 20.14], [9, 19.64], [11, 19.5], [12, 19.4], [13, 19.15], [14, 18.78], [15, 18.34], [16, 18.06], [18, 17.82], [20, 17.58]];
+const awY = (x, z) => { const s = Math.max(-1, Math.min(19.99, (x - 11.8) * -0.455 + (z + 30.5) * 0.89)), i = AW_Y.findIndex((k, j) => j && s < k[0]), [p, q] = [AW_Y[i - 1], AW_Y[i]]; return p[1] + ((q[1] - p[1]) * (s - p[0])) / (q[0] - p[0]); };
+PLANTERS.push({ name: "行政大樓側面花台", kind: "wave", h: 0.42, y: awY, rim: bend([awAt(-0.6, 1.15), awAt(0.3, 1.9), awAt(1.4, 2.1), awAt(6, 2.1), awAt(11, 2.1), awAt(16.4, 2.1), awAt(18.2, 1.85), awAt(19.3, 1.2), awAt(19.75, -0.02)]), inner: [awAt(-0.6, -0.02)],
+  trees: [["507745", awAt(1.5, 1.05), 1.35], ["507732", awAt(10.2, 1.15), 1.2], ["507723", awAt(12.9, 1), 1.15], ["507717", awAt(15.1, 1.1), 1.25], ["507711", awAt(17.1, 1.15), 1.2], ["507707", awAt(18.6, 0.85), 1.25]] });
+export const AZALEA = [[3.1, 1.35], [4.8, 1.5], [6.6, 1.4], [8.4, 1.5], [11.6, 1.3], [14, 1.15], [16.1, 1.2], [17.9, 0.95]].map(([s, k]) => [...awAt(s, 1.05), k]); // 杜鵑 [x, z, 大小]
 export const planterOf = (x, z) => PLANTERS.find((p) => pointInPoly(x, z, [...p.rim, ...p.inner]));
 export const QX_BED_TREES = ["507318", "507323", "507327", "507331", "507333", "507338", "507342", "507343"]; // 從人字形樓梯往校門排
 export const QX_BED_LINE = [[-23, -20.8], [-23, -23.6], [-25.1, -28.4], [-26.3, -33], [-27.6, -34]];

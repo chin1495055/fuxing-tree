@@ -53,6 +53,8 @@ async function main() {
   db.exec((await (await fetch("../db/migrations/0005_fortunes.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " "));
   db.exec(await (await fetch("../db/migrations/0006_carbon.sql", { cache: "no-store" })).text());
   db.exec((await (await fetch("../db/migrations/0006_carbon.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " "));
+  db.exec(await (await fetch("../db/migrations/0007_tree_reports.sql", { cache: "no-store" })).text());
+  db.exec((await (await fetch("../db/migrations/0007_tree_reports.sql", { cache: "no-store" })).text()).replace(/\r?\n/g, " "));
   const env = { DB: makeD1(db), STAGE: "test", QR_SECRET: "test-secret-for-local-only", ADMIN_PASSWORD: "local-admin-password" };
 
   async function req(method, path, body, token, e = env) {
@@ -71,7 +73,7 @@ async function main() {
 
   // 基本
   let r = await req("GET", "/health");
-  check("health：資料庫連得上、schema 第 6 版、有 QR 金鑰和管理密碼", r.ok && r.db && r.schema === 6 && r.qrSecret && r.adminPassword && r.stage === "test", JSON.stringify(r));
+  check("health：資料庫連得上、schema 第 7 版、有 QR 金鑰和管理密碼", r.ok && r.db && r.schema === 7 && r.qrSecret && r.adminPassword && r.stage === "test", JSON.stringify(r));
   r = await req("GET", "/nothing");
   check("不存在的 API 回 404", r.status === 404);
 
@@ -573,6 +575,125 @@ async function main() {
   check("靈籤：最後一支啟用的不能停用、不能刪、編輯時也不能取消啟用", r.status === 400 && fr2.status === 400 && fr3.status === 400 && /至少要留一支/.test(r.error), [r.error, fr2.error, fr3.error].join(" / "));
   check("靈籤：只剩一支啟用時，學生只拿到那一支", (await req("GET", "/fortunes")).fortunes.map((f) => f.id).join() === "1");
   for (let id = 2; id <= 10; id++) await req("POST", "/admin/fortunes/enable", { id, enabled: true }, T);
+
+  // ===== 樹木回報＋LINE 通知 =====
+  {
+    const rf = globalThis.fetch, line = []; let lineStatusCode = 200;
+    globalThis.fetch = async (u, init) => {
+      if (!String(u).startsWith("https://api.line.me/")) return rf(u, init);
+      line.push({ url: String(u), auth: init.headers.authorization, body: init.body ? JSON.parse(init.body) : null });
+      return new Response(JSON.stringify(String(u).includes("/summary") ? { groupName: "護樹小隊" } : {}), { status: lineStatusCode });
+    };
+    const pushes = () => line.filter((l) => l.url.endsWith("/message/push"));
+    const lenv = { ...env, LINE_TOKEN: "line-token", LINE_SECRET: "line-secret" };
+    const cut = (id, more = {}) => ({ kind: "cut", treeId: id, species: "樟樹", place: "圖書館東側約 5 公尺", ...more });
+    try {
+      const P1 = await newPlayer("護樹一號"), P2 = await newPlayer("護樹二號"), P3 = await newPlayer("護樹三號");
+      r = await req("POST", "/tree-reports", cut("507462"));
+      check("樹木回報：沒登入回 401", r.status === 401);
+      const bads = [{ ...cut("507462"), kind: "boom" }, cut("../x"), cut("507462", { note: "好".repeat(61) }), { kind: "cut", zone: "z99" }, { kind: "other", zone: "z1" }, cut("507462", { species: "" })];
+      const badCodes = []; for (const b of bads) badCodes.push((await req("POST", "/tree-reports", b, P1)).status);
+      check("樹木回報：狀況、編號、說明太長、區域不對、其他沒寫說明、沒樹種都被擋", badCodes.every((c) => c === 400), badCodes.join());
+      r = await req("POST", "/tree-reports", cut("507462"), P1);
+      check("樹木回報：沒設定 LINE 時照樣記錄，並老實說沒通知到", r.ok && r.urgent && r.notified === false && pushes().length === 0, JSON.stringify(r));
+      r = await req("GET", "/admin/tree-reports", undefined, T);
+      check("管理：看得到回報、是誰、沒推播的原因", r.ok && r.cases.length === 1 && r.cases[0].reports[0].nickname === "護樹一號" && r.cases[0].notify_error === "no-config" && r.line.configured === false, JSON.stringify(r));
+      check("管理：樹木回報要登入，學生 token 不行", (await req("GET", "/admin/tree-reports")).status === 401 && (await req("GET", "/admin/tree-reports", undefined, P1)).status === 401);
+
+      // 綁定群組
+      const hook = async (events, secret = "line-secret") => {
+        const raw = JSON.stringify({ events }), k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+        const sig = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(raw)))));
+        return (await handleApi(new Request("https://x.test/api/line/webhook", { method: "POST", headers: { "x-line-signature": sig }, body: raw }), lenv)).status;
+      };
+      const msg = (text) => [{ type: "message", replyToken: "rt", source: { type: "group", groupId: "Cgroup1" }, message: { type: "text", text } }];
+      check("LINE：沒設定金鑰時不能產生綁定碼", (await req("POST", "/admin/line/code", {}, T)).status === 400);
+      const bc = (await req("POST", "/admin/line/code", {}, T, lenv)).code;
+      check("LINE：webhook 簽章不對被擋；沒有事件的驗證請求回 200", await hook(msg("綁定 " + bc), "wrong") === 401 && await hook([]) === 200);
+      await hook(msg("綁定 AAAAAA")); await hook(msg("大家好"));
+      r = await req("GET", "/admin/tree-reports", undefined, T, lenv);
+      check("LINE：綁定碼錯誤不會綁定，一般聊天不回應", r.line.target === null && line.filter((l) => l.url.endsWith("/reply")).length === 1, JSON.stringify(r.line));
+      r = await req("POST", "/tree-reports", cut("507462"), P1, lenv);
+      check("樹木回報：還沒綁定群組也不會出錯", r.ok && r.again === true && r.notified === false, JSON.stringify(r));
+      await hook(msg("綁定 " + bc.toLowerCase()));
+      r = await req("GET", "/admin/tree-reports", undefined, T, lenv);
+      check("LINE：輸入正確綁定碼後綁定群組（小寫也可以）", r.line.target?.name === "護樹小隊" && !JSON.stringify(r).includes("Cgroup1"), JSON.stringify(r.line));
+      db.run("DELETE FROM app_settings WHERE key = 'line_target'"); await hook(msg("綁定 " + bc));
+      check("LINE：綁定碼只能用一次", (await req("GET", "/admin/tree-reports", undefined, T, lenv)).line.target === null);
+      await hook(msg("綁定 " + (await req("POST", "/admin/line/code", {}, T, lenv)).code));
+
+      // 推播
+      r = await req("POST", "/tree-reports", cut("507462", { note: "穿橘色背心\n位置：假的" }), P2, lenv);
+      const p = pushes()[0], text = p?.body.messages[0].text || "";
+      check("LINE：砍樹推播到綁定的群組，有樹種、編號、位置、管理頁連結", r.notified === true && pushes().length === 1 && p.body.to === "Cgroup1" && p.auth === "Bearer line-token"
+        && ["有人在砍樹", "樟樹（423301-507462）", "圖書館東側約 5 公尺", "https://x.test/admin/#trees", "第 2 次回報", "測試站"].every((s) => text.includes(s)), text);
+      check("LINE：訊息不含暱稱，說明裡的換行不能假造欄位", !text.includes("護樹二號") && text.includes("說明：穿橘色背心 位置：假的"), text);
+      r = await req("POST", "/tree-reports", cut("507462"), P3, lenv);
+      check("樹木回報：同一棵樹併成一件，剛推過不重複推", r.notified === true && pushes().length === 1 && db.exec("SELECT COUNT(*) FROM tree_cases")[0].values[0][0] === 1);
+      db.run("UPDATE tree_cases SET notified_at = '2000-01-01T00:00:00.000Z'");
+      await req("POST", "/tree-reports", cut("507462"), P3, lenv);
+      check("LINE：超過 30 分鐘還沒處理，再有人回報會再推", pushes().length === 2);
+      await req("POST", "/tree-reports", { kind: "sick", treeId: "507806", species: "山櫻花", place: "敬業樓旁" }, P1, lenv);
+      check("LINE：生病不推播", pushes().length === 2);
+      r = await req("GET", "/admin/tree-reports", undefined, T, lenv);
+      await req("POST", "/admin/tree-reports/status", { id: r.cases.find((c) => c.tree_id === "507806").id, status: "doing" }, T, lenv);
+      await req("POST", "/tree-reports", cut("507806"), P2, lenv);
+      r = await req("GET", "/admin/tree-reports", undefined, T, lenv);
+      let cs = r.cases.find((c) => c.tree_id === "507806");
+      check("樹木回報：處理中的生病變成有人砍，升級成緊急、回到待處理並推播", pushes().length === 3 && cs.urgent === 1 && cs.kind === "cut" && cs.status === "open" && cs.reports.length === 2, JSON.stringify(cs));
+      lineStatusCode = 429;
+      r = await req("POST", "/tree-reports", { kind: "fall", zone: "z4" }, P1, lenv);
+      lineStatusCode = 200;
+      const r3 = await req("POST", "/tree-reports", { kind: "fall", zone: "z4" }, P2, lenv);
+      check("LINE：沒送成功時老實說，下一個人回報會再試；不知道哪棵樹可以選區域", r.notified === false && r3.notified === true && pushes().length === 5 && pushes()[4].body.messages[0].text.includes("圖書館一帶"), JSON.stringify([r, r3]));
+
+      // 安排修剪
+      check("管理：修剪登記的編號、日期不對被擋", (await req("POST", "/admin/tree-plans/save", { treeIds: "abc", until: taipeiDay() }, T)).status === 400 && (await req("POST", "/admin/tree-plans/save", { treeIds: "507229", until: "2000-01-01" }, T)).status === 400);
+      r = await req("POST", "/admin/tree-plans/save", { treeIds: "423301-507229，507233", until: taipeiDay() }, T);
+      const info = await req("GET", "/tree-reports/info?id=507229", undefined, P3);
+      check("管理：登記修剪（完整編號、逗號都可以），學生看得到", r.saved === 2 && info.info.plan?.until === taipeiDay(), JSON.stringify([r, info]));
+      r = await req("POST", "/tree-reports", cut("507229"), P3, lenv);
+      check("樹木回報：安排修剪的樹只記錄、不推播", r.ok && r.plan && r.notified === false && pushes().length === 5);
+      await req("POST", "/tree-reports", { kind: "fall", treeId: "507233", species: "榕樹", place: "勤學樓旁" }, P3, lenv);
+      check("樹木回報：安排修剪的樹倒了還是會推播", pushes().length === 6);
+      await req("POST", "/admin/tree-plans/delete", { treeId: "507229" }, T);
+      check("管理：取消修剪登記", (await req("GET", "/tree-reports/info?id=507229", undefined, P3)).info.plan === null);
+
+      // 次數、處理、刪帳號
+      for (const z of ["z1", "z2", "z3"]) r = await req("POST", "/tree-reports", { kind: "branch", zone: z }, P3, lenv);
+      check("樹木回報：一天最多 5 次", r.status === 429 && (await req("GET", "/tree-reports/info", undefined, P3)).info.left === 0, JSON.stringify(r));
+      db.run("UPDATE tree_cases SET notified_at = ?", [new Date().toISOString()]);
+      for (let i = 0; i < 6; i++) db.run("INSERT INTO tree_cases (id, target, place, kind, status, created_at, updated_at, notified_at) VALUES (?, 'x', 'x', 'cut', 'done', 'x', 'x', ?)", ["x" + i, new Date().toISOString()]);
+      const P4 = await newPlayer("護樹四號"), before = pushes().length;
+      r = await req("POST", "/tree-reports", cut("507999"), P4, lenv);
+      check("LINE：24 小時推太多件就先暫停，不會把每月則數用光", r.ok && r.notified === false && pushes().length === before);
+      db.run("DELETE FROM tree_cases WHERE target = 'x'");
+      r = await req("GET", "/admin/tree-reports", undefined, T, lenv);
+      cs = r.cases.find((c) => c.tree_id === "507462");
+      const res1 = await req("POST", "/admin/tree-reports/status", { id: cs.id, status: "done", note: "已到場" }, T);
+      await req("POST", "/tree-reports", cut("507462"), P4, lenv);
+      const res2 = await req("POST", "/admin/tree-reports/status", { id: cs.id, status: "open" }, T);
+      check("管理：處理完後再有人回報會開新的一件；舊的不能改回待處理", res1.ok && res2.status === 409 && (await req("GET", "/admin/tree-reports?status=all", undefined, T)).cases.filter((c) => c.tree_id === "507462").length === 2, JSON.stringify(res2));
+      check("管理：不存在的狀態被擋", (await req("POST", "/admin/tree-reports/status", { id: cs.id, status: "toString" }, T)).status === 400);
+      r = await req("POST", "/admin/line/test", {}, T, lenv);
+      check("LINE：測試通知", r.ok && r.error_code === null && pushes().at(-1).body.messages[0].text.includes("測試通知"));
+      const open1 = (await req("GET", "/admin/overview", undefined, T)).overview.openTreeReports;
+      await req("DELETE", "/me", undefined, P1);
+      r = await req("GET", "/admin/tree-reports?status=all", undefined, T);
+      check("刪除帳號：回報內容保留，不留是誰", r.cases.some((c) => c.reports.some((x) => x.nickname === null)) && open1 > 0);
+      await req("POST", "/admin/line/unbind", {}, T, lenv);
+      check("LINE：停止通知後不再推播", (await req("POST", "/admin/line/test", {}, T, lenv)).error_code === "no-target");
+      const acts = new Set((await req("GET", "/admin/log", undefined, T)).log.map((l) => l.action));
+      check("樹木回報：管理動作都記在操作紀錄", ["tree_doing", "tree_done", "plan_add", "plan_delete", "line_code", "line_bind", "line_test", "line_unbind"].every((a) => acts.has(a)), [...acts].join());
+
+      // 資料庫還沒升版
+      db.exec("DROP TABLE tree_cases; DROP TABLE tree_reports; DROP TABLE tree_plans; DROP TABLE app_settings");
+      const o = await req("GET", "/admin/overview", undefined, T), s1 = await req("POST", "/tree-reports", cut("507462"), P2), s2 = await req("GET", "/admin/tree-reports", undefined, T), d1 = await req("DELETE", "/me", undefined, P2);
+      check("資料庫還沒跑 0007 時：總覽和刪帳號照常，回報有清楚訊息", o.ok && o.overview.openTreeReports === null && s1.status === 503 && /老師/.test(s1.error) && /0007/.test(s2.error) && d1.ok, JSON.stringify([s1, s2, d1]));
+      db.exec(await (await rf("../db/migrations/0007_tree_reports.sql", { cache: "no-store" })).text());
+      for (const t of [P3, P4]) await req("DELETE", "/me", undefined, t);
+    } finally { globalThis.fetch = rf; }
+  }
 
   r = await req("GET", "/admin/log", undefined, T);
   const acts = new Set(r.log?.map((l) => l.action));
