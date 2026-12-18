@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { awAt, suAt, SLOPE_TOP_WALL, LAWN, LAWN_RIM, LAWN_CONC, nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, RED_BED, rsAt, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN, SIDE_PAD, fxAt, hkAt } from "./terrain.js";
+import { awAt, suAt, SLOPE_TOP_WALL, LAWN, LAWN_RIM, LAWN_CONC, nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, RED_BED, rsAt, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN, SIDE_PAD, fxAt, hkAt, zqAt, dxAt, bend } from "./terrain.js";
 
 const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -31,7 +31,7 @@ export function courtsOf(C) {
 
 export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 }) {
   const { x0, z0, cell, nx, nz } = T.grid, hAt = T.gridH;
-  const near = (x, z, m) => T.stairs.some((s) => { if (s.flush) return false; const t = (x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz, n = Math.abs(-(x - s.a[0]) * s.uz + (z - s.a[1]) * s.ux); return t > 0.1 - m && t < s.L + 0.2 + m && n < s.w / 2 + 0.2 + m; });
+  const near = (x, z, m) => T.stairs.some((s) => { if (s.flush || s.front) return false; const t = (x - s.a[0]) * s.ux + (z - s.a[1]) * s.uz, n = Math.abs(-(x - s.a[0]) * s.uz + (z - s.a[1]) * s.ux); return t > 0.1 - m && t < s.L + 0.2 + m && n < s.w / 2 + 0.2 + m; });
   const campus = ringOf(C.boundary);
   // 離校界最近的點、距離、朝外的方向：圍牆兩側的地面要在牆的位置一刀切開，不能斜斜地穿過牆
   const rimAt = (x, z) => {
@@ -179,6 +179,20 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       for (const [p, u] of [[HEX_PATH, [0.858, 0.514]], [HEX_PATH2, [0.95, 0.31]]]) { fill(p, "#86655a"); tiles(p, u, 0.52, 0.45, 0.035, true, (r) => ["#9b7464", "#8d695a", "#a47d6c", "#94705f"][Math.floor(r * 4)]); } // 咖啡紅六角磚小路
       for (const p of [ZJ_FRONT, ZJ_YARD]) fill(p, "#bdb8ad"); for (let s = 9; s < 53; s += 3) line([zjAt(s, -0.3), zjAt(s, 3.4)], "#a8705c", 0.14); line([zjAt(8.6, 1.7), zjAt(53, 1.7)], "#a8705c", 0.14); // 莊敬樓前：水泥地嵌紅磚線
       fill(FLAG_PAD, "#eeece6"); tiles(FLAG_PAD, [-0.513, 0.859], 0.6, 0.6, 0.025, false, (r) => ["#f1efea", "#e9e7e1", "#f4f2ee"][Math.floor(r * 3)]); // 升旗台：白方磁磚
+      { // 12/18 使用者照片：自強樓、篤行樓前面的平台與人行道
+        const G3 = (a) => (r) => a[Math.floor(r * a.length)], PV = G3(["#bab5aa", "#b0aba0", "#c3beb3", "#aaa59a"]), Zq = (s0, s1, d0, d1) => [zqAt(s0, d0), zqAt(s1, d0), zqAt(s1, d1), zqAt(s0, d1)], Dq = (s0, s1, d0, d1) => [dxAt(s0, d0), dxAt(s1, d0), dxAt(s1, d1), dxAt(s0, d1)], zu = [-0.4903, 0.8716], du = [-0.4878, 0.8729];
+        const walk = offsetLine(SLOPE_PTS.slice(2, -1), -3.25).map((p) => [p[0], p[1]]); line(walk, "#d8d3c8", 1.5); line(walk, "#bfbab0", 1.2); // 人行道
+        { const p = Dq(19.6, 25.8, -1.6, 2.4); fill(p, "#c2bdb2"); } // 兩棟之間：人行道接草地的水泥緩坡
+        { const p = [zqAt(-0.8, 0), zqAt(-0.8, 4.6), zqAt(1.6, 4.4), zqAt(1.3, 2), zqAt(7.85, 2), zqAt(7.6, 3.6), zqAt(7.6, 4.7), zqAt(10.4, 4.9), zqAt(13.1, 5.3), zqAt(13, -0.5), zqAt(11, -0.5)]; fill(p, "#a8a398"); tiles(p, zu, 0.6, 0.6, 0.03, false, PV); } // 自強樓平台：灰方磚
+        fill([zqAt(13, 2.7), zqAt(18.4, 2.7), zqAt(18.4, 5.4), zqAt(13, 5.1)], "#bfbab0");
+        fill(Zq(11, 13.2, -54, 0.9), "#a3a192"); line([zqAt(12.75, -54), zqAt(12.75, -0.6)], "#bab8aa", 0.22); line([zqAt(13.22, -54), zqAt(13.22, 0.9)], "#8d7a5f", 0.12); // 影片：深灰水泥地，外側一條補過的排水溝
+        { const p = Zq(7.95, 12.85, -0.6, 1); fill(p, "#bdbab0"); spray(p, 260, ["#d2cfc6", "#9c998f"], 0.03, 0.07, 0.7); } // 樓梯頂：洗石子 // 沿走廊的水泥地
+        { const p = Dq(9.6, 13.7, -0.2, 2.5); fill(p, "#a8a398"); tiles(p, du, 0.6, 0.6, 0.03, false, PV); const b = Dq(0, 9.6, 0, 2); fill(b, "#a8a398"); tiles(b, [0.8729, 0.4878], 2, 0.5, 0.03, false, G3(["#c3beb3", "#b7b2a7", "#8f8c86"])); } // 公佈欄前：深淺條紋石板
+        { const p = Dq(13.6, 19, -13.5, -0.6); fill(p, "#8f8f80"); tiles(p, du, 1, 0.45, 0.035, true, PV); // 篤行樓平台：一塊塊長方石磚
+          fill(Dq(11.4, 13.6, -50, 0.1), "#aca79c"); line([dxAt(13.6, -50), dxAt(13.6, 0)], "#97928a", 0.1); fill(Dq(14, 15.5, -30, -13.5), "#b7b2a7");
+          const soil = bend([[14, -0.95], [15, -1.15], [15.45, -1.9], [15.1, -2.9], [15.5, -4.1], [16.8, -4.7], [17.9, -5], [18.6, -5.6], [18.6, -13.5]].map(([s, d]) => dxAt(s, d)));
+          fill([...soil, dxAt(19, -13.5), dxAt(19, -0.6), dxAt(14, -0.6)], "#8d7a5f"); line(soil, "#efeadd", 0.42); line(soil, "#c9c2b2", 0.1); line([dxAt(13.7, -13.5), dxAt(18.6, -13.5)], "#efeadd", 0.35); } // 榕樹樹穴：一圈白色卵石
+      }
       line(COVERWAY, "#cfc9bc", 3.2); line(COVERWAY, "#c6c0b3", 0.08); // 風雨走廊底下的步道
       fill(FX_WALK, "#b0aca4"); tiles(FX_WALK, [0.9, 0.437], 1.2, 1.2, 0.04, false, (r) => ["#b4b0a8", "#aaa69e", "#bab6ae"][Math.floor(r * 3)]); // 中正堂與復興大樓之間的走道
       { // 東側門前：一整片柏油，鐵門裡面地上畫黃色網狀線（照片）
