@@ -160,7 +160,9 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       fill(LOW_ROAD, "#9b9b9d"); // 女生宿舍旁到科學館後面的柏油路（12/16 使用者：柏油全部同一色，不畫截水溝）
       const SL = (d) => offsetLine(SLOPE_PTS, d).map((p) => [p[0], p[1]]);
       const SP = (d) => offsetLine(SLOPE_PTS.slice(0, -2), d).map((p) => [p[0], p[1]]);
-      line(SL(2.3), "#9b9b9d", 1.6); line(SL(3.65), "#cfc9bc", 1.3); line(SP(5.75), "#7f9a55", 2.6); line(SP(7.05), "#b9b2a2", 0.3);
+      line(SL(2.3), "#9b9b9d", 1.6); line(SL(3.65), "#cfc9bc", 1.3);
+      const redTile = (p, u) => { fill(p, "#6e5c55"); tiles(p, u, 0.5, 0.5, 0.03, false, (r) => (r > 0.93 ? "#d9d3cc" : r > 0.8 ? "#c9a7a3" : ["#947a70", "#8a7067", "#9d8378"][Math.floor(r * 3.7)])); }; // 12/18 影片 IMG_7436：紅褐色地磚，夾幾塊粉紅、白色的
+      { const a = SL(3.12), b = SL(4.3); for (let i = 0; i < a.length - 1; i++) { const L = Math.hypot(a[i + 1][0] - a[i][0], a[i + 1][1] - a[i][1]); redTile([a[i], a[i + 1], b[i + 1], b[i]], [(a[i + 1][0] - a[i][0]) / L, (a[i + 1][1] - a[i][1]) / L]); } line(a, "#c9c5ba", 0.22); } line(SP(5.75), "#7f9a55", 2.6); line(SP(7.05), "#b9b2a2", 0.3);
       fill([...SLOPE_DN, [-42.95, 60.4], [-40.95, 57], [-38.3, 52.8], [-35.2, 47.6], slAt(GATE_T[1], 7.9)], "#a9c978"); // 圍欄外面是操場邊的草地 // 復興坡：石板人行道、花台
       { // 12/15 篤行樓門口進操場的入口：綠色球場地面鋪到路邊、台階頂的平地是灰方磚、台階腳一條截水溝
         const q = (t0, t1, d0, d1) => [slAt(t0, d0), slAt(t1, d0), slAt(t1, d1), slAt(t0, d1)];
@@ -174,7 +176,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
         const w = SLOPE_TOP_WALL, e = [SL(3)[0], suAt(2.6, 2.75), suAt(5.2, 2.6), suAt(12, 2.5)];
         fill([[-3.6, -7.3], suAt(0, 0.8), suAt(12, 0.8), suAt(12, 2.9), suAt(5.2, 2.9), suAt(2.6, 3), SL(3.05)[0], [-2.65, -5.65]], "#9b9b9d");
         fill([...w.slice(0, 4), rsAt(0, -4.6), rsAt(0, -3.1), [2.5, -3], SL(7.2)[0]], "#7f9a55"); spray([...w.slice(0, 4), rsAt(0, -3.1), [2.5, -3], SL(7.2)[0]], 70, ["#8fae5a", "#6f8a48", "#b5b04e"], 0.3, 0.9, 0.5);
-        fill([...e, ...w.slice(0, 4).reverse()], "#cfc9bc");
+        redTile([...e, ...w.slice(0, 4).reverse()], [0.853, -0.522]); line(e, "#c9c5ba", 0.22);
       }
       for (const [p, u] of [[HEX_PATH, [0.858, 0.514]], [HEX_PATH2, [0.95, 0.31]]]) { fill(p, "#86655a"); tiles(p, u, 0.52, 0.45, 0.035, true, (r) => ["#9b7464", "#8d695a", "#a47d6c", "#94705f"][Math.floor(r * 4)]); } // 咖啡紅六角磚小路
       for (const p of [ZJ_FRONT, ZJ_YARD]) fill(p, "#bdb8ad"); for (let s = 9; s < 53; s += 3) line([zjAt(s, -0.3), zjAt(s, 3.4)], "#a8705c", 0.14); line([zjAt(8.6, 1.7), zjAt(53, 1.7)], "#a8705c", 0.14); // 莊敬樓前：水泥地嵌紅磚線
@@ -187,11 +189,16 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
         fill([zqAt(13, 2.7), zqAt(18.4, 2.7), zqAt(18.4, 5.4), zqAt(13, 5.1)], "#bfbab0");
         fill(Zq(11, 13.2, -54, 0.9), "#a3a192"); line([zqAt(12.75, -54), zqAt(12.75, -0.6)], "#bab8aa", 0.22); line([zqAt(13.22, -54), zqAt(13.22, 0.9)], "#8d7a5f", 0.12); // 影片：深灰水泥地，外側一條補過的排水溝
         { const p = Zq(7.95, 12.85, -0.6, 1); fill(p, "#bdbab0"); spray(p, 260, ["#d2cfc6", "#9c998f"], 0.03, 0.07, 0.7); } // 樓梯頂：洗石子 // 沿走廊的水泥地
-        { const p = Dq(9.6, 13.7, -0.2, 2.5); fill(p, "#a8a398"); tiles(p, du, 0.6, 0.6, 0.03, false, PV); const b = Dq(0, 9.6, 0, 2); fill(b, "#a8a398"); tiles(b, [0.8729, 0.4878], 2, 0.5, 0.03, false, G3(["#c3beb3", "#b7b2a7", "#8f8c86"])); } // 公佈欄前：深淺條紋石板
-        { const p = Dq(13.6, 19, -13.5, -0.6); fill(p, "#8f8f80"); tiles(p, du, 1, 0.45, 0.035, true, PV); // 篤行樓平台：一塊塊長方石磚
-          fill(Dq(11.4, 13.6, -50, 0.1), "#aca79c"); line([dxAt(13.6, -50), dxAt(13.6, 0)], "#97928a", 0.1); fill(Dq(14, 15.5, -30, -13.5), "#b7b2a7");
-          const soil = bend([[14, -0.95], [15, -1.15], [15.45, -1.9], [15.1, -2.9], [15.5, -4.1], [16.8, -4.7], [17.9, -5], [18.6, -5.6], [18.6, -13.5]].map(([s, d]) => dxAt(s, d)));
-          fill([...soil, dxAt(19, -13.5), dxAt(19, -0.6), dxAt(14, -0.6)], "#8d7a5f"); line(soil, "#efeadd", 0.42); line(soil, "#c9c2b2", 0.1); line([dxAt(13.7, -13.5), dxAt(18.6, -13.5)], "#efeadd", 0.35); } // 榕樹樹穴：一圈白色卵石
+        { const p = Dq(9.6, 14.5, -0.2, 2.5); fill(p, "#a8a398"); tiles(p, du, 0.6, 0.6, 0.03, false, PV); const b = Dq(0, 9.6, 0, 2); fill(b, "#a8a398"); tiles(b, [0.8729, 0.4878], 2, 0.5, 0.03, false, G3(["#c3beb3", "#b7b2a7", "#8f8c86"])); } // 公佈欄前：深淺條紋石板
+        { // 12/18 三樓往下拍的照片：兩塊平台顏色不同。第一塊（靠樓梯）寬、深灰石磚、白卵石滾邊繞過大榕樹；往裡縮窄成第二塊，開頭一段淺灰新磚，再過去是中灰舊磚
+          const A = [dxAt(13.9, -0.7), dxAt(18.6, -0.7), dxAt(18.2, -10.9), dxAt(16.4, -12.1), dxAt(13.9, -12.1)], small = (d) => { const b = Dq(13.9, 18.3, d - 0.3, d + 0.3); fill(b, "#5d6055"); tiles(b, du, 0.2, 0.2, 0.025, false, G3(["#85888a", "#797c7e", "#929495"])); };
+          fill(A, "#595c55"); tiles(A, du, 0.95, 0.42, 0.04, true, G3(["#7d8083", "#73767a", "#888b8d", "#6b6e72"])); small(-5.6); small(-9.3);
+          const N2 = Dq(13.9, 16.4, -16.6, -12.1), O2 = Dq(13.9, 16.4, -42, -16.6); fill(N2, "#b5b4ae"); tiles(N2, du, 0.95, 0.42, 0.03, true, G3(["#dddcd7", "#d3d2cd", "#e4e3de"])); fill(O2, "#8a877a"); tiles(O2, du, 0.8, 0.36, 0.035, true, G3(["#b0ada3", "#a5a298", "#bab7ad", "#9c998f"]));
+          line([dxAt(18.2, -10.9), dxAt(16.4, -12.1), dxAt(16.4, -16.6)], "#efede6", 0.2); line([dxAt(13.9, -12.1), dxAt(16.4, -12.1)], "#c4c2ba", 0.1);
+          const CM = Dq(11.4, 13.9, -50, 0.1); fill(Dq(13.8, 14.7, -1, 0.25), "#a19d91"); fill(CM, "#a19d91"); spray(CM, 300, ["#aeaa9e", "#938f84"], 0.1, 0.5, 0.35); line([dxAt(13, -50), dxAt(13, 0)], "#87837a", 0.07); // 走廊外兩道水泥地
+          const soil = bend([[13.95, -1], [15.3, -1.1], [16.4, -1.3], [16.3, -2.1], [15.9, -3.1], [16.1, -4.2], [17, -4.9], [17.8, -5.4], [18.2, -6.4], [18.3, -8.6], [18.2, -10.9]].map(([s, d]) => dxAt(s, d)));
+          fill([...soil, dxAt(19, -11.4), dxAt(19, -0.6), dxAt(13.95, -0.6)], "#7c664c"); line(soil, "#b9b4a6", 0.5);
+          for (let i = 0; i < soil.length - 1; i++) { const [a, b] = [soil[i], soil[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.16)); for (let k = 0; k < n; k++) for (const w of [-0.15, 0, 0.15]) { const t = (k + rnd() * 0.5) / n; arc(a[0] + (b[0] - a[0]) * t - ((b[1] - a[1]) / L) * w, a[1] + (b[1] - a[1]) * t + ((b[0] - a[0]) / L) * w, 0.06 + rnd() * 0.025, rnd() > 0.5 ? "#fbf9f2" : "#eeeade"); } } } // 白色卵石滾邊
       }
       line(COVERWAY, "#cfc9bc", 3.2); line(COVERWAY, "#c6c0b3", 0.08); // 風雨走廊底下的步道
       fill(FX_WALK, "#b0aca4"); tiles(FX_WALK, [0.9, 0.437], 1.2, 1.2, 0.04, false, (r) => ["#b4b0a8", "#aaa69e", "#bab6ae"][Math.floor(r * 3)]); // 中正堂與復興大樓之間的走道
