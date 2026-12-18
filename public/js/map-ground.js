@@ -155,7 +155,8 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       fill(QX_DRIVE, "#9b9b9d"); // 勤學樓前柏油車道
       fill([[-28.4, -33.2], [-29.4, -35.6], [-30.5, -35.5], [-41.5, -38.6], [-41.2, -36.5], [-31.5, -31], [-28.2, -31.5]], "#9b9b9d"); // 校門柏油和車道的接縫：同一片柏油，不要白線和草
       fill(QX_ASPHALT, "#9b9b9d"); // 勤學樓東北角到復興坡：整片柏油（對空拍圖，沒有草地）
-      for (const p of [XZ_PAVE, XZ_FRONT]) { fill(p, "#c9c4b8"); tiles(p, [0.889, 0.459], 1.3, 1.3, 0.06, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad", "#dad6cb", "#c5c1b4"][Math.floor(r * 5)]); } // 行政大樓旁緩坡、樓梯頂：跟門口一樣的石板磚
+      { const p = [[-12.3, -20], [2.5, -12.3], [-5.9, -10.9], [-8.4, -9.2], [-12.4, -18.4]]; fill(p, "#c9c4b8"); tiles(p, [0.887, 0.462], 0.9, 0.9, 0.05, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad"][Math.floor(r * 3)]); } // 行政大樓坡道旁花台之間的小石板走道
+    for (const p of [XZ_PAVE, XZ_FRONT]) { fill(p, "#c9c4b8"); tiles(p, [0.889, 0.459], 1.3, 1.3, 0.06, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad", "#dad6cb", "#c5c1b4"][Math.floor(r * 5)]); } // 行政大樓旁緩坡、樓梯頂：跟門口一樣的石板磚
       fill(LOW_ROAD, "#9b9b9d"); // 女生宿舍旁到科學館後面的柏油路（12/16 使用者：柏油全部同一色，不畫截水溝）
       const SL = (d) => offsetLine(SLOPE_PTS, d).map((p) => [p[0], p[1]]);
       const SP = (d) => offsetLine(SLOPE_PTS.slice(0, -2), d).map((p) => [p[0], p[1]]);

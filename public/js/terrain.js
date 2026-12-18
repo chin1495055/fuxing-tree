@@ -118,12 +118,16 @@ export const QX_BED = [...QX_WALL2, ...QX_BED_IN.slice().reverse()];
 // 12/16 使用者照片：彩虹大樓梯旁的石牆一開始很矮，花台的土跟著往裡面斜上去，大約過一半才跟上面的石板廣場同高（只看 z：-35.5 是樓梯腳、越大越往勤學樓裡面）
 export const qxBedH = (z) => { const K = [[0, 0.2], [1.6, 0.3], [4, 0.58], [7, 0.86], [10, 1]], s = Math.max(0, Math.min(10, z + 35.5)), i = Math.min(K.length - 2, K.findIndex((k, j) => j === K.length - 1 || s <= K[j + 1][0])), [a, b] = [K[i], K[i + 1]], f = a[1] + ((b[1] - a[1]) * (s - a[0])) / (b[0] - a[0]); return lift(14.9) + (lift(17) - lift(14.9)) * f; };
 /** 花台土面的高度：靠車道那側跟石牆，靠廣場那側（離彩虹階梯 4 m 以後）跟廣場差不多高 */
-export const qxBedAt = (x, z) => { const D = (P) => Math.min(...P.slice(1).map((q, i) => { const p = P[i], dx = q[0] - p[0], dz = q[1] - p[1], t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - p[0] - dx * t, z - p[1] - dz * t); })), b = qxBedH(z), a = D(QX_WALL2), c = D(QX_BED_IN), e = Math.max(0, Math.min(1, ((x + 24.8) * 0.866 + (z + 33) * 0.5) / 4)); return b + (Math.max(b, lift(17) - 0.1) - b) * e * (a / (a + c + 1e-6)); };
+// 12/18 使用者照片：彩虹樓梯兩旁的花台是洗石子牆一階一階往下，每層的土是平的（4 層）。stT＝沿樓梯往上爬到哪（0＝樓梯腳、1＝樓梯頂）
+export const stT = (x, z) => ((x + 26.3) * 0.866 + (z + 42.7) * 0.5) / 5.89;
+export const tierY = (t, y0 = lift(14.9), y1 = lift(17), n = 4) => (t >= 1 ? y1 : y0 + ((y1 - y0) * Math.min(n, Math.floor(Math.max(0, t) * n) + 1)) / n);
+export const qxBedAt = (x, z) => tierY(stT(x, z));
 // 12/16 使用者照片：兩個花台。rim＝外緣的弧線（兩端靠牆），inner＝靠牆那幾個角，h＝花台面比地面高多少，trees＝[清冊編號, 位置, 大小]
 const bend = (P) => P.slice(1).flatMap((q, i) => { const a = P[Math.max(0, i - 1)], p = P[i], b = P[Math.min(P.length - 1, i + 2)]; return [0, 0.25, 0.5, 0.75].map((t) => [0, 1].map((k) => 0.5 * (2 * p[k] + (q[k] - a[k]) * t + (2 * a[k] - 5 * p[k] + 4 * q[k] - b[k]) * t * t + (3 * p[k] - a[k] - 3 * q[k] + b[k]) * t * t * t))); }).concat([P[P.length - 1]]);
 const hbAt = frameAt([48.78, -46.11], [-0.514, 0.858], [-0.858, -0.514]); // 中正堂靠廣場的牆角，往白塔走、離牆
 const qbAt = frameAt([-33, -17], [0.838, 0.545], [0.545, -0.838]);        // 勤學樓入口塔旁的內角，沿牆往東、離牆
 const qwAt = frameAt([-42.8, -21.8], [-0.902, -0.432], [0.432, -0.902]);  // 勤學樓入口塔另一側的內角，沿牆往西、離牆（入口塔正面在 d＝5）
+const adAt = frameAt([2.5, -12.3], [-0.887, -0.462], [-0.462, 0.887]); // 行政大樓東角，沿坡道那面牆
 export const PLANTERS = [
   { name: "中正堂側面花台", kind: "brick", h: 0.42, rim: bend([hbAt(-0.25, 0.05), hbAt(-0.5, 1.2), hbAt(-0.2, 2.6), hbAt(0.8, 3.6), hbAt(2.4, 4), hbAt(5, 4.05), hbAt(8, 4), hbAt(10.8, 3.8), hbAt(12.5, 3.1), hbAt(13.1, 1.9)]), inner: [hbAt(13.1, 0.05)], // 12/17 使用者綠線＋空拍圖：一路延長到白塔旁
     trees: [["507644", hbAt(0.9, 2.3), 0.95], ["507634", hbAt(2.5, 1.2), 0.85], ["507637", hbAt(3.2, 2.9), 0.9], ["507630", hbAt(6.8, 2.5), 0.9], ["507624", hbAt(10.4, 2.2), 0.9]] },
@@ -134,10 +138,15 @@ export const PLANTERS = [
     trees: [["507438", qwAt(0.9, 4.6), 0.95], ["507428", qwAt(4.2, 2.4), 0.85], ["507468", qwAt(0.8, 2), 0.75], ["507487", qwAt(2.5, 1.9), 0.7], ["507458", qwAt(2.7, 4.2), 0.75], ["507450", qwAt(-0.8, 5.95), 0.7], ["507525", qwAt(-2.3, 5.85), 0.65]] },
 ];
 // 12/17 使用者照片紅線：石板廣場靠圖書館那一側的花台，跟彩虹階梯左端切齊，中間讓出圖書館階梯。y＝土面高度（比廣場高 h）；樹之後再種（填 trees）
-const libBedY = (x, z) => { const s = (x - LIB.a[0]) * LIB.u[0] + (z - LIB.a[1]) * LIB.u[1]; return lift(14.9) + (lift(17) - lift(14.9)) * Math.max(0, Math.min(1, (s - 0.5) / 5.9)); };
+const libBedY = (x, z) => { const s = (x - LIB.a[0]) * LIB.u[0] + (z - LIB.a[1]) * LIB.u[1]; return tierY((s - 0.5) / 5.9); }; // 12/18：跟著彩虹樓梯一層一層平的
 PLANTERS.push(
-  { name: "廣場花台（圖書館階梯左邊）", kind: "curb", h: 0.25, y: libBedY, rim: [libAt(0.4, 5.25), libAt(0.4, 7.6), libAt(6.4, 7.6), libAt(6.4, 7.9), libAt(LIB_STAIR_S - 2.5, 7.9), libAt(LIB_STAIR_S - 2.5, 5.25)], inner: [], trees: [["507365", libAt(3.2, 6.4)], ["507360", libAt(9.4, 6.5)]] }, // 12/17 使用者：先按清冊上有的種
+  { name: "廣場花台（圖書館階梯左邊）", kind: "curb", steps: true, h: 0.25, y: libBedY, rim: [libAt(0.4, 5.25), libAt(0.4, 7.6), libAt(6.4, 7.6), libAt(6.4, 7.9), libAt(LIB_STAIR_S - 2.5, 7.9), libAt(LIB_STAIR_S - 2.5, 5.25)], inner: [], trees: [["507365", libAt(3.2, 6.4)], ["507360", libAt(9.4, 6.5)]] }, // 12/17 使用者：先按清冊上有的種
   { name: "廣場花台（圖書館階梯右邊）", kind: "curb", h: 0.25, y: libBedY, rim: [libAt(LIB_STAIR_S + 2.5, 5.25), libAt(LIB_STAIR_S + 2.5, 7.9), libAt(16.9, 7.9), libAt(16.9, 8.6), libAt(18.55, 8.6), [-7.9, -38.25], [-3.9, -35.85], [-2.55, -38.25], libAt(23.85, 8.2), libAt(23.85, 5.25)], inner: [], trees: [["507357", libAt(16.6, 6.6)], ["507355", libAt(22.4, 6.7)]] },
+  // 12/18 使用者空拍圖＋照片：行政大樓坡道旁的花台是兩層——外層沿復興坡轉角那段路斜邊一條長花台（弧形矮牆、狗雕像），裡面貼著大樓牆兩小塊花台，中間是小石板走道，從坡道那頭走進去
+  // adAt(s, d)：s＝從大樓東角沿牆往坡道、d＝離牆
+  { name: "行政大樓坡道旁外層花台", kind: "curb", raised: true, h: 0.6, y: () => lift(17), rim: [[0, 0], [6.8, 5.1], [8.2, 7.8], [12.9, 4], [12.08, 2.99], [8.63, 5.8], [7.6, 4], [2.2, 0]].map(([s, d]) => adAt(s, d)), inner: [], trees: [] },
+  { name: "行政大樓坡道旁內層花台（上）", kind: "curb", raised: true, h: 0.5, y: () => lift(17), rim: [[4.3, 0], [5.6, 1.15], [6.9, 2], [7.4, 1.4], [7.4, 0]].map(([s, d]) => adAt(s, d)), inner: [], trees: [["507613", adAt(5.4, 0.55)], ["507623", adAt(6.4, 0.6)], ["507606", adAt(6.9, 1.35)]] },
+  { name: "行政大樓坡道旁內層花台（下）", kind: "curb", raised: true, h: 0.5, y: () => lift(17), rim: [[8.7, 0], [8.9, 3.6], [13.8, 0]].map(([s, d]) => adAt(s, d)), inner: [], trees: [["507567", adAt(9.4, 2.4)], ["507558", adAt(10.3, 1.7)], ["507579", adAt(10.6, 0.7)], ["507552", adAt(11.8, 0.9)], ["507597", adAt(9.4, 0.7)]] },
   { name: "行政大樓門口花台", kind: "curb", white: true, stand: libAt(15.6, 9.9), h: 0.65, y: libBedY, rim: [libAt(16.9, 8.7), libAt(16.7, 11.8), [-8.72, -36.9], [-7.95, -38.25], libAt(18.5, 8.7)], inner: [], trees: [["507352", libAt(17.6, 10), 0.6]] },
 );
 // 12/17 使用者紅線＋空拍圖：圖書館東側草坪（白色圍欄前 6 點）外圍一圈洗石子水泥地，從復興大樓樓梯腳繞到圖書館側門樓梯腳（不能碰到校徽圖騰，中間留柏油）
@@ -228,8 +237,8 @@ const PADS = [
   // 圖書館前平台放在校門石板廣場後面，石板廣場才不會蓋掉平台（樓梯往西移後兩塊重疊）
   { name: "圖書館前平台", h: 18.2, poly: LIB_TERRACE },
   { name: "圖書館側門洗石子地", h: 18.9, hAt: (x, z) => lift(18.9) + lawnRise(x, z), poly: [...lawnStep(2), [12.9, -42.4], [18.6, -57], [26.5, -55]] },
-  { name: "警衛室地面", h: 14.9, poly: [libAt(-7.6, 1.2), libAt(-0.2, 1.2), libAt(-0.2, 8.5), libAt(-7.6, 8.5)] },
-  ...PLANTERS.filter((p) => p.kind === "curb").map((p) => ({ name: p.name, h: 17, hAt: (x, z) => p.y(x, z) - 0.9, poly: p.rim })),
+  { name: "警衛室地面", h: 14.9, poly: [libAt(-10, 1.2), libAt(-0.2, 1.2), libAt(-0.2, 9.8), libAt(-10, 9.8)] },
+  ...PLANTERS.filter((p) => p.kind === "curb" && !p.raised).map((p) => ({ name: p.name, h: 17, hAt: (x, z) => p.y(x, z) - 0.9, poly: p.rim })),
   // 12/14 影片 IMG_7082／7084／7094：紅樓梯第一段上去的平台、往右（東）繞到司令台背面、沿中正堂朝操場那一面一路平的到藝術大樓前的路
   { name: "紅樓梯第一平台", h: P_RED, poly: RED_LANDING },
   { name: "紅樓梯頂", h: RED_H, poly: RED_TOP },
@@ -377,7 +386,8 @@ const PASSAGES = [
 export const WATER_TOWER = [34.5, -92];   // 實踐樓、復興大樓、男生宿舍的夾角（12/12 使用者指定）
 export const SCULPTURE = [-16, 9.1];      // 復興坡裝置藝術：靠操場那一側、路邊樹列的空隙裡（12/12 使用者：鐵樹那裡留空，不要有樹）
 // 12/17 使用者空拍照＋夜間照片：警衛室在彩虹階梯左端外側、圖書館平台石牆前（libAt 座標 s 沿牆、d 離圖書館）；靠階梯那一角內凹是門口
-export const GUARD = { s0: -6.4, s1: -1.2, d0: 1.6, d1: 6.2, rs: -3, rd: 4.4, shed: { s0: -9.7, s1: -6.8, d0: 2, d1: 7.2 } }; // shed＝靠校門那側放外食的綠棚（12/17 使用者同意加，縮短跟校門的距離）
+// 12/18 使用者照片：警衛室靠校門那側先是郵局 ATM（atm～s0），再一根大柱子（col～atm）；綠棚在警衛室和 ATM 的正前方（d 從牆面往外）
+export const GUARD = { s0: -6.4, s1: -1.2, d0: 1.6, d1: 6.2, rs: -3, rd: 4.4, atm: -8.6, col: -9.7, shed: { s0: -8.6, s1: -0.9, d0: 6.2, d1: 9.4 } };
 export const ARCH = [-20.1, -33.6]; // 行政大樓前的白色拱形裝置藝術（12/16 使用者：面對行政大樓往左移，讓出往人字梯的通道）
 const SOLID = [[...WATER_TOWER, 2.6], [...ARCH, 1.8], [...SCULPTURE, 0.9]];
 // 走不過去的長條（多邊形）：人字形樓梯朝車道那面是實心三角牆，只能從兩端的第一階上去
@@ -389,7 +399,7 @@ const WALLS = [...SIDE.wall.slice(1).map((q, i) => stripOf(SIDE.wall[i], q)), st
   ...[[2.4, QX_TOP[0] - 0.1], [QX_TOP[1] + 0.1, 10.8]].map(([a, b]) => [qxAt(a, -1.2), qxAt(b, -1.2), qxAt(b, 0.22), qxAt(a, 0.22)]),
   ...[-2.4, 2.4].map((d) => stripOf(libAt(LIB_STAIR_S + d, 7.3), libAt(LIB_STAIR_S + d, 5), 0.6)), // 圖書館灰色樓梯兩側石牆：不能從旁邊跨上去
   [libAt(GUARD.s0, GUARD.d0), libAt(GUARD.s1, GUARD.d0), libAt(GUARD.s1, GUARD.rd), libAt(GUARD.rs, GUARD.rd), libAt(GUARD.rs, GUARD.d1), libAt(GUARD.s0, GUARD.d1)], // 警衛室
-  [libAt(GUARD.shed.s0 - 0.2, GUARD.shed.d0 - 0.1), libAt(GUARD.s0, GUARD.shed.d0 - 0.1), libAt(GUARD.s0, GUARD.shed.d1 + 0.1), libAt(GUARD.shed.s0 - 0.2, GUARD.shed.d1 + 0.1)], // 綠棚
+  [libAt(GUARD.col, GUARD.d0), libAt(GUARD.s0, GUARD.d0), libAt(GUARD.s0, GUARD.d1), libAt(GUARD.col, GUARD.d1 + 0.2)], [libAt(-7.6, GUARD.d1), libAt(-3.6, GUARD.d1), libAt(-3.6, GUARD.d1 + 1.4), libAt(-7.6, GUARD.d1 + 1.4)], // 大柱子＋ATM、綠棚下的外食鐵架
   [libAt(HUT.s0, HUT.d0), libAt(HUT.s1, HUT.d0), libAt(HUT.s1, HUT.d1 + 0.5), libAt(HUT.s0, HUT.d1 + 0.5)], // 彩繪小機房
   // 12/16 使用者：大紅樓梯兩側擋起來，只能從上下兩端走；靠中正堂那側第一個平台留開口（轉進司令台後方小路）
   [rsAt(-0.2, -4), rsAt(15.9, -4), rsAt(15.9, -2.65), rsAt(-0.2, -2.65)],

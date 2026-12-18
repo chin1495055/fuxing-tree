@@ -10,7 +10,7 @@ import { createAnimals } from "./map-animals.js";
 import { createForest, addAzaleas } from "./map-trees.js";
 import { makeGround, SUN_DIR } from "./map-ground.js";
 import { makeBuildings, makeProps } from "./map-buildings.js";
-import { AZALEA, suAt, qxBedAt, libAt, laneAt, nxAt, NX_BED, QX_BED, PLANTERS, planterOf, QX_BED_TREES, QX_BED_LINE, SCULPTURE, rsAt, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D, fxAt } from "./terrain.js";
+import { stT, AZALEA, suAt, qxBedAt, libAt, laneAt, nxAt, NX_BED, QX_BED, PLANTERS, planterOf, QX_BED_TREES, QX_BED_LINE, SCULPTURE, rsAt, SLOPE_PTS, PLANTER_OFF, FX_END, FX_PLANTER_D, fxAt } from "./terrain.js";
 
 const V3 = THREE.Vector3;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -139,6 +139,8 @@ export function createWorld(stage, { C, trees, featured, quality = 1, reduced = 
   const inBed = (x, z) => { let c = false; for (let i = 0, j = QX_BED.length - 1; i < QX_BED.length; j = i++) if ((QX_BED[i][1] > z) !== (QX_BED[j][1] > z) && x < ((QX_BED[j][0] - QX_BED[i][0]) * (z - QX_BED[i][1])) / (QX_BED[j][1] - QX_BED[i][1]) + QX_BED[i][0]) c = !c; return c; };
   const forest = createForest({ scene, trees: shown, shrubs: [], gh: (x, z) => (inBed(x, z) ? qxBedAt(x, z) + 0.1 : ((p) => (p?.y ? p.y(x, z) : T.gridH(x, z)) + (p?.h || 0))(planterOf(x, z))), fit, quality, material: solid, shadow });
   addAzaleas({ scene, material: solid, shadow, quality, list: AZALEA.map(([x, z, s]) => { const p = planterOf(x, z); return [x, p.y(x, z) + p.h - 0.1, z, s, [-0.455, 0.89]]; }) }); // 12/17 使用者：行政大樓側面花台的大棵杜鵑
+  { const ix = []; for (let k = 0; k < 6; k++) { const t = (k + 0.5) / 6, a = [-29.4, -35.5], b = [-24.8, -33], p = [a[0] + (b[0] - a[0]) * t - 0.45, a[1] + (b[1] - a[1]) * t + 0.75]; if (inBed(...p)) ix.push([p[0], qxBedAt(...p) + 0.05, p[1], 0.62, [0.866, 0.5]]); const q = libAt(0.9 + k * 1.05, 6.95), r = planterOf(...q); if (r) ix.push([q[0], r.y(...q) + r.h - 0.05, q[1], 0.62, [0.866, 0.5]]); }
+    addAzaleas({ scene, material: solid, shadow, quality, list: ix, petals: [0xe8402e, 0xf2563a, 0xd63323, 0xff7a4d], leaf: [0x4f8a3c, 0x5a9444, 0x467d36] }); } // 12/18 使用者照片：彩虹樓梯兩旁每層花台上的仙丹（紅花，造景）
   const terrainMeshes = makeGround({ scene, C, T, spots: forest.spots, quality, shadow, maxTex: renderer.capabilities.maxTextureSize }).meshes;
   // 校園裡的東西都不會動：不用每幀重算位置
   scene.traverse((o) => { if (o !== scene) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
