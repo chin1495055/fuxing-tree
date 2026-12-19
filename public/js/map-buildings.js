@@ -304,7 +304,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
 
   flush();
   /* ================= 12/16 照片：中正堂側面紅磚花台、勤學樓門口空心磚花台 ================= */
-  for (const p of PLANTERS.filter((q) => q.kind !== "stone" && q.kind !== "mulch" && q.kind !== "curb" && q.kind !== "wave" && q.kind !== "bank" && q.kind !== "sci")) {
+  for (const p of PLANTERS.filter((q) => q.kind !== "stone" && q.kind !== "mulch" && q.kind !== "curb" && q.kind !== "wave" && q.kind !== "bank" && q.kind !== "sci" && q.kind !== "road")) {
     const r = rng(1216), ring = [...p.rim, ...p.inner], brick = p.kind === "brick", g = Math.max(...p.trees.map(([, [x, z]]) => hAt(x, z))), top = g + p.h;
     flat(ring, top, brick ? 0x7d9a54 : 0x8a6a50);
     // 外緣：沿弧線等距一塊一塊排
@@ -649,7 +649,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
     for (let i = 0; i < LOW_WALL.length - 1; i++) {
       const f = frame(LOW_WALL[i], LOW_WALL[i + 1]), m = f.P(f.L / 2, 0, 1.5), lw = LOW_WALL, dl = i > 2 ? (f.n[0] * (lw[i][1] - lw[i + 1][1]) + f.n[1] * (lw[i + 1][0] - lw[i][0]) > 0 ? 1 : -1) : inPoly(m[0], m[2], LOW_ROAD) ? 1 : -1; // dl＝路的那一側
       const at = (d0, d1) => [Math.min(dl * d0, dl * d1), Math.max(dl * d0, dl * d1)];
-      const deep = i > 1 ? 2.2 : 0; if (deep) { box(f, 0, f.L, lo - deep, lo, -0.15, 0.15, 0xe6e7e3); for (let s = 4.4; s < f.L - 1; s += 4.6) { if (i === 2 && s > 38 && s < 44.4) continue; const [a, b] = at(0.15, 0.3); box(f, s - 0.15, s + 0.15, lo - deep, lo, a, b, CC); } }
+      const deep = i > 0 ? 2.2 : 0; if (deep) { box(f, 0, f.L, lo - deep, lo, -0.15, 0.15, 0xe6e7e3); for (let s = 4.4; s < f.L - 1; s += 4.6) { if (i === 2 && s > 38 && s < 44.4) continue; const [a, b] = at(0.15, 0.3); box(f, s - 0.15, s + 0.15, lo - deep, lo, a, b, CC); } }
       if (i === 2) { // 12/19 影片 IMG_7414：操場地下室——兩排紅色花格窗、停車場口、牆腳白磁磚花台
         const [a, b] = at(0.14, 0.2), [c, d] = at(0.14, 0.24), win = (s0, s1, y, h) => { box(f, s0 - 0.12, s1 + 0.12, y - 0.12, y + h + 0.12, a, b, CC); box(f, s0, s1, y, y + h, c, d, 0x9c3328); };
         for (const s of [5, 9.6, 14.2, 18.8, 23.4, 28, 32.6, 42.2]) { win(s, s + 2.4, 7.95, 1.05); if (s > 18 && s < 38) win(s, s + 2.4, 5.85, 1); }
@@ -670,6 +670,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
       }
       box(f, 0, f.L, lo, top - 0.7, -0.15, 0.15, 0xe6e7e3); box(f, -0.1, f.L + 0.1, top - 0.7, top, -0.2, 0.2, CC);
       for (let s = 4.4; s < f.L - 1; s += 4.6) { const [a, b] = at(0.15, 0.3); box(f, s - 0.15, s + 0.15, lo, top - 0.7, a, b, CC); } // 水泥柱
+      if (i === 1) { const p = f.P(26.3, 0, dl * 1), g = hAt(p[0], p[2]), [a, b] = at(0.12, 0.2); box(f, 25.5, 27.1, g - 0.3, g + 2.45, a, b, CC); box(f, 25.65, 26.95, g - 0.3, g + 2.3, a, at(0.12, 0.25)[1], 0x6b4a3a); } // 12/19 影片 IMG_7417：轉角旁的棕色木門
       if (i === 1) for (const [s0, s1] of [[5.2, 7.8], [10.9, 13.2], [14.8, 16.8], [19.6, 21.2], [24, 25.2]]) { const [a, b] = at(0.14, 0.2), [c, d] = at(0.14, 0.24); box(f, s0 - 0.12, s1 + 0.12, lift(LOW_H) + 0.75, lift(LOW_H) + 1.95, a, b, CC); box(f, s0, s1, lift(LOW_H) + 0.87, lift(LOW_H) + 1.83, c, d, 0x9c3328); } // 紅色花格窗
       const n = Math.max(1, Math.round(f.L / 2.6)); for (let k = 0; k <= n; k++) { const s = (f.L * k) / n; box(f, s - 0.05, s + 0.05, top, top + 2.4, -0.05, 0.05, GN); }
       for (const h of [0.1, 0.85, 1.6, 2.35]) box(f, 0, f.L, top + h, top + h + 0.04, -0.02, 0.02, GN);
@@ -757,7 +758,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
     for (let d = -2.2; d > -44; d -= 5) { box(D, 12.2, 12.8, yd + 0.005, yd + 0.025, d - 0.45, d + 0.45, 0x3f4241); for (let k = 0; k < 6; k++) box(D, 12.23, 12.77, yd + 0.025, yd + 0.04, d - 0.4 + k * 0.15, d - 0.36 + k * 0.15, 0x9ba09f); } // 走廊前水泥地的鐵柵
   }
   { // 女生宿舍門口（照片）：咖啡色雙開鐵門、兩根門柱、藍色門牌。12/15 使用者：只留門口，旁邊不做圍牆和柵欄
-    const y = lift(LOW_H), BR = 0x7d664c, f = frame(...DORM_WALL[0]);
+    const BR = 0x7d664c, f = frame(...DORM_WALL[0]), y = Math.max(...[0, f.L / 2, f.L].map((s) => { const p = f.P(s, 0, 0); return hAt(p[0], p[2]); }));
     for (const s of [-0.2, f.L + 0.2]) box(f, s - 0.25, s + 0.25, y - 0.5, y + 2.3, -0.25, 0.25, 0xb3b1a8);
     for (const h of [0.15, 1.1, 1.9]) box(f, 0.05, f.L - 0.05, y + h, y + h + 0.07, -0.03, 0.03, BR);
     for (let s = 0.12; s < f.L; s += 0.2) box(f, s - 0.02, s + 0.02, y + 0.1, y + 2.1, -0.02, 0.02, BR);
@@ -1000,6 +1001,7 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
     const ring = orient(C.boundary);
     edges(ring).forEach((f) => { const n = Math.max(1, Math.ceil(f.L / 2)); for (let i = 0; i < n; i++) { const s0 = (f.L * i) / n, s1 = (f.L * (i + 1)) / n, a = f.P(s0, 0, -3.2), b = f.P(s1, 0, -3.2), o = f.P(s0, 0, 3.2), o2 = f.P(s1, 0, 3.2), ya = T.gridH(a[0], a[2]), yb = T.gridH(b[0], b[2]), la = Math.min(ya, T.gridH(o[0], o[2])) - 0.6, lb = Math.min(yb, T.gridH(o2[0], o2[2])) - 0.6;
       if (Math.hypot((a[0] + b[0]) / 2 + 37.7, (a[2] + b[2]) / 2 + 48.6) < 7.6) continue; // 校門開口
+      { const q = f.P((s0 + s1) / 2, 0, 0), t = (q[0] + 68) * 0.902 + (q[2] - 91.2) * 0.431, d = (q[0] + 68) * 0.431 - (q[2] - 91.2) * 0.902; if (Math.abs(d) < 1 && t > 7.6 && t < 55.6) continue; } // 小南門路邊的斑駁水泥矮牆另外做
       { const q = f.P((s0 + s1) / 2, 0, 0); if (Math.hypot(q[0] - 30.2, q[2] - 127.4) < 3) continue; } // 藝術大樓旁伸縮門開口
       if (Math.hypot(f.P((s0 + s1) / 2, 0, 0)[0] - SG.mid[0], f.P((s0 + s1) / 2, 0, 0)[2] - SG.mid[1]) < 2.7) continue; // 小南門開口
       { const fx = f.P((s0 + s1) / 2, 0, 0); if (fx[0] > 80.5 && fx[0] < 106.4 && fx[2] > (fx[0] < 100 ? -35 : -32.6) && fx[2] < -7.2) continue; } // 東側門那一段另外做
@@ -1139,6 +1141,16 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
     { // 白色棚架（開黃花的藤）、旁邊幾道白色拱形水管架
       const g = 5.4, f = frame(bdAt(72.6, 5), bdAt(77.6, 5)); for (const s of [0, 1.7, 3.3, 5]) { for (const d of [-1.35, 1.35]) box(f, s - 0.05, s + 0.05, g - 0.2, g + 2.5, d - 0.05, d + 0.05, WH); box(f, s - 0.05, s + 0.05, g + 2.42, g + 2.52, -1.35, 1.35, WH); } for (const d of [-1.35, 1.35]) for (const v of [0.8, 1.6, 2.42]) box(f, 0, 5, g + v, g + v + 0.06, d - 0.03, d + 0.03, WH); vine(f, 0.2, 4.8, g + 2.65, 1.5, 46, true); for (const d of [-1.35, 1.35]) for (let i = 0; i < 8; i++) { const p = f.P(0.3 + r() * 4.4, g + 0.5 + r() * 1.7, d); W.geo(new THREE.IcosahedronGeometry(1, 0), 0x6b9844, M4(p[0], p[1], p[2], 0, r() * 6, 0, 0.3, 0.26, 0.2)); }
       const h = frame([25.6, 119.6], [19.6, 125.6]); for (let s = 0; s <= h.L; s += h.L / 6) { const p = h.P(s, g, 0); W.geo(new THREE.TorusGeometry(1.15, 0.035, 5, 14, Math.PI), ST, M4(p[0], p[1], p[2], 0, Math.atan2(h.n[0], h.n[1]) + Math.PI / 2, 0)); } for (const [d, v] of [[0, 1.13], [-0.85, 0.75], [0.85, 0.75]]) box(h, 0, h.L, g + v, g + v + 0.05, d - 0.025, d + 0.025, ST);
+    }
+    { // 12/19 影片 IMG_7414／7417：小南門那段路——對面斑駁水泥矮牆和牆後的樹台、反光鏡、減速丘、宿舍牆腳紅磚花台
+      const GN2 = [0x5f8f3e, 0x74a24a, 0x4f7d36, 0x8fb04f], blob = (p, y, q) => W.geo(new THREE.IcosahedronGeometry(1, 1), GN2[Math.floor(r() * 4)], M4(p[0], y, p[1], 0, r() * 6, 0, q * 1.2, q * 0.8, q));
+      for (let t = 7.2; t < 55.9; t += 2) { const e = Math.min(56, t + 2.01), y = gy(bdAt(t + 1, 1)), w = frame(bdAt(t, -0.1), bdAt(e, -0.1)), b = frame(bdAt(t, -1.9), bdAt(e, -1.9));
+        box(w, 0, w.L, y - 0.8, y + 1.35, -0.2, 0.2, [0xb3afa2, 0xa8a496, 0xbbb7ab][Math.floor(r() * 3)]); box(w, 0, w.L, y + 1.35, y + 1.45, -0.24, 0.24, 0x8f8d82); box(b, 0, b.L, y - 2, y + 1.2, -1.65, 1.65, 0x75863f);
+        if (r() > 0.45) { const a = 0.2 + r() * 0.7, h = 0.35 + r() * 0.4; box(w, a, a + 0.7, y + h, y + h + 0.45, -0.22, 0.22, [0x9fb8b3, 0xc2a3a0, 0xa9b48d, 0xc9bf9a][Math.floor(r() * 4)]); }
+        for (const k of [0.4, 1.4]) { const p = bdAt(t + k, -0.75 - r() * 0.4); blob(p, y + 1.45, 0.45 + r() * 0.2); } }
+      { const p = bdAt(43, 1), y = gy(p); W.geo(new THREE.CylinderGeometry(0.05, 0.05, 2.5, 7), 0xb5402f, M4(p[0], y + 1.25, p[1])); const ry = Math.atan2(0.431, -0.902); W.geo(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 18).rotateX(Math.PI / 2), 0xc23a2c, M4(p[0], y + 2.6, p[1], 0, ry)); W.geo(new THREE.CylinderGeometry(0.37, 0.37, 0.04, 18).rotateX(Math.PI / 2), 0xc6d6da, M4(p[0] + 0.431 * 0.07, y + 2.6, p[1] - 0.902 * 0.07, 0, ry)); }
+      { const f = frame(bdAt(-5, 1), bdAt(-5, 8.6)), n = 12, w = f.L / n; for (let i = 0; i < n; i++) { const p = f.P((i + 0.5) * w, 0, 0), y = gy([p[0], p[2]]); box(f, i * w, (i + 1) * w, y - 0.1, y + 0.06, -0.2, 0.2, i % 2 ? 0x3b3d3f : 0xf0eee6); } }
+      for (let s = 3; s < 17.9; s += 1.5) { const f = frame(dmAt(s, 0.36), dmAt(s + 1.5, 0.36)), y = gy(dmAt(s + 0.75, 1.2)); box(f, 0, f.L, y - 0.6, y + 0.34, -0.3, 0.3, 0xa9503d); box(f, 0, f.L, y + 0.34, y + 0.4, -0.2, 0.2, 0x7f9a4a); if (s > 14) continue; if (Math.floor(s / 1.5) % 3 === 0) blob(dmAt(s + 0.7, 0.35), y + 0.5, 0.24); }
     }
     { // 12/19 影片 IMG_7410／7411：科學館中庭——一樓教室（白牆、橘黃色牆裙）、二樓走廊、轉角小機房、樓梯旁的白磁磚牆
       const g = SC.h, OR = 0xe09a34, WL = 0xf4f2ec, GL = 0x55737a, face = (a, b, to) => { const f = frame(scAt(...a), scAt(...b)), m = f.P(f.L / 2, 0, 0), t = scAt(...to), k = (t[0] - m[0]) * f.n[0] + (t[1] - m[2]) * f.n[1] > 0 ? 1 : -1; return [f, (s0, s1, y0, y1, d0, d1, c) => box(f, s0, s1, y0, y1, Math.min(k * d0, k * d1), Math.max(k * d0, k * d1), c)]; };

@@ -221,7 +221,9 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
             { // 12/19 影片：科學館南側石板路、水泥空地、雙黃線柏油路、地下停車場口
               const q = (t0, t1, d0, d1) => [bdAt(t0, d0), bdAt(t1, d0), bdAt(t1, d1), bdAt(t0, d1)], Y = "#e0b23c", a = offsetLine(SG_PATH, -0.95), b = offsetLine(SG_PATH, 0.95);
               fill(SG_YARD, "#c6bfb0"); spray(SG_YARD, 120, ["#d3cdbf", "#b4ad9e", "#bdb6a7"], 0.3, 1.2, 0.35); { const p = q(50, 56, 2.6, 6.4); fill(p, "#bdb6a8"); spray(p, 40, ["#cbc5b7", "#aca596"], 0.2, 0.7, 0.4); }
-              for (const o of [-0.13, 0.13]) line([bdAt(9, 3.5 + o), bdAt(49, 3.5 + o)], Y, 0.1);
+              fill(q(7, 50, 0.1, 1.35), "#c2beb1"); line([bdAt(7, 1.4), bdAt(50, 1.4)], "#dedacd", 0.22); // 對面的水泥人行道和路緣
+              for (const o of [-0.17, 0.17]) line([bdAt(10, 3.5 + o), bdAt(42.5, 3.5 + o)], "#f4b91f", 0.17); // 12/19 使用者：雙黃線（影片：從停車場口前到小南門轉角前）
+              line([bdAt(49.9, 1.5), bdAt(49.9, 4.1)], "#eeece4", 0.28); // 斜坡底的白線
               { const p = q(44.2, 49.8, 4.2, 6.35); fill(p, "#8f9c86"); line(p, Y, 0.12, true); clip(p, () => { for (let k = -4; k < 8; k += 1.1) { line([bdAt(44.2 + k, 4.2), bdAt(46.4 + k, 6.35)], Y, 0.08); line([bdAt(44.2 + k, 6.35), bdAt(46.4 + k, 4.2)], Y, 0.08); } }); }
               { // 12/19 影片 IMG_7410／7411：科學館中庭——深灰壓花水泥、灰紅相間方磚、樓梯上下的水泥地、水溝蓋
                 const S = (...a) => a.map((p) => scAt(...p)), court = S([36.9, 2.4], [37, 5.7], [43.6, 5.7], [43.6, 16.6], [20, 17.1], [18.6, 14.9], [18.6, 12.4], [23.6, 11.8], [23.6, 7.2], [31, 2.8]), u = [0.529, -0.849];
