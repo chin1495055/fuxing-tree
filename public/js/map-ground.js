@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { awAt, suAt, SLOPE_TOP_WALL, LAWN, LAWN_RIM, LAWN_CONC, nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, RED_BED, rsAt, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN, SIDE_PAD, fxAt, hkAt, zqAt, dxAt, bend, APRON, EG, EG_PATH, EG_END, EG_YARD, zbAt, ZB, ZB_TOP, ZB_LOW, bdAt, SG_PATH, SG_YARD } from "./terrain.js";
+import { awAt, suAt, SLOPE_TOP_WALL, LAWN, LAWN_RIM, LAWN_CONC, nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, RED_BED, rsAt, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN, SIDE_PAD, fxAt, hkAt, zqAt, dxAt, bend, APRON, EG, EG_PATH, EG_END, EG_YARD, zbAt, ZB, ZB_TOP, ZB_LOW, bdAt, SG_PATH, SG_YARD, scAt, SC, FK, fkAt, gdAt } from "./terrain.js";
 
 const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -217,12 +217,24 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
           { const p = [hkAt(EG_YARD.s0, 0), hkAt(EG_YARD.s1, 0), hkAt(EG_YARD.s1, EG_YARD.o), hkAt(EG_YARD.s0, EG_YARD.o)]; fill(p, "#b5b1a7"); }
           { // 藝術大樓前面：深褐色石磚路，靠莊敬樓那側一條鐵格柵
             const K = [[65.2, 28], [62.9, 32.2], [55, 53], [48, 71], [44.6, 80], [41, 89.8], [36, 107]], P = (d) => offsetLine(K, d).map((q) => [q[0], q[1]]), a = P(-2.6), b = P(2.6); for (let i = 0; i < K.length - 1; i++) { const L = Math.hypot(K[i + 1][0] - K[i][0], K[i + 1][1] - K[i][1]), p = [a[i], a[i + 1], b[i + 1], b[i]]; fill(p, "#5d564f"); tiles(p, [(K[i + 1][0] - K[i][0]) / L, (K[i + 1][1] - K[i][1]) / L], 0.42, 0.42, 0.03, false, G(["#756c63", "#6c645c", "#7e756b", "#70675f"])); }
-            const w = a[1][0] < b[1][0] ? -1 : 1; line(P(w * 2.5), "#b9b5aa", 1.1); line(P(w * 2.5), "#8fb0b6", 0.6); line(P(w * 2.5), "#6f8d94", 0.06); line(P(w * -2.6), "#c9c5ba", 0.3);
+            const w = a[1][0] < b[1][0] ? -1 : 1; line(P(w * 2.5), "#c4c0b4", 1); line(P(w * 2.5), "#565b5e", 0.62); line(P(w * 2.5), "#83898b", 0.05); line(P(w * 2.32), "#83898b", 0.04); line(P(w * 2.68), "#83898b", 0.04); line(P(w * -2.6), "#c9c5ba", 0.3);
             { // 12/19 影片：科學館南側石板路、水泥空地、雙黃線柏油路、地下停車場口
               const q = (t0, t1, d0, d1) => [bdAt(t0, d0), bdAt(t1, d0), bdAt(t1, d1), bdAt(t0, d1)], Y = "#e0b23c", a = offsetLine(SG_PATH, -0.95), b = offsetLine(SG_PATH, 0.95);
               fill(SG_YARD, "#c6bfb0"); spray(SG_YARD, 120, ["#d3cdbf", "#b4ad9e", "#bdb6a7"], 0.3, 1.2, 0.35); { const p = q(50, 56, 2.6, 6.4); fill(p, "#bdb6a8"); spray(p, 40, ["#cbc5b7", "#aca596"], 0.2, 0.7, 0.4); }
               for (const o of [-0.13, 0.13]) line([bdAt(9, 3.5 + o), bdAt(49, 3.5 + o)], Y, 0.1);
               { const p = q(44.2, 49.8, 4.2, 6.35); fill(p, "#8f9c86"); line(p, Y, 0.12, true); clip(p, () => { for (let k = -4; k < 8; k += 1.1) { line([bdAt(44.2 + k, 4.2), bdAt(46.4 + k, 6.35)], Y, 0.08); line([bdAt(44.2 + k, 6.35), bdAt(46.4 + k, 4.2)], Y, 0.08); } }); }
+              { // 12/19 影片 IMG_7410／7411：科學館中庭——深灰壓花水泥、灰紅相間方磚、樓梯上下的水泥地、水溝蓋
+                const S = (...a) => a.map((p) => scAt(...p)), court = S([36.9, 2.4], [37, 5.7], [43.6, 5.7], [43.6, 16.6], [20, 17.1], [18.6, 14.9], [18.6, 12.4], [23.6, 11.8], [23.6, 7.2], [31, 2.8]), u = [0.529, -0.849];
+                fill(S([43.3, 8.7], [51, 8.5], [51, 5.6], [60.5, 5.6], [60.5, 11.6], [54.5, 11.6], [54.5, 13.4], [43.3, 13.6]), "#c2bfb5"); fill(S([8, 0.7], [36.9, 0.7], [36.9, 3.2], [8, 3.2]), "#c6bfb0");
+                fill(court, "#8f9188"); spray(court, 160, ["#7f8278", "#9b9d93", "#868c74"], 0.25, 1, 0.4);
+                tiles(S([43.6, 8.9], [43.6, 13.1], [34.5, 12.6], [32.6, 11.2], [32.6, 9.4], [34, 8]), u, 0.5, 0.5, 0.03, false, (r) => ["#c9c5ba", "#bfbbb0", "#cfcbc1", "#c4c0b5", "#c9c5ba", "#bfbbb0", "#c4a195"][Math.floor(r * 7)]);
+                for (const [s, d] of [[38, 13.9], [29, 10.5]]) { const p = S([s, d], [s + 1.1, d], [s + 1.1, d + 0.8], [s, d + 0.8]); fill(p, "#4d5250"); for (let i = 1; i < 5; i++) line(S([s + i * 0.22, d], [s + i * 0.22, d + 0.8]), "#8d928f", 0.05); }
+              }
+              { // 12/19 照片：小田園（泥土、菜、紅磚小徑）、路左邊的花床、欄杆和石板路之間的落葉地
+                const g = FK.garden; fill(g, "#7d6148"); spray(g, 120, ["#8f7154", "#6b5039", "#7f9a4f", "#93ad5c"], 0.15, 0.6, 0.6); for (const s of [27, 31]) { const p = [gdAt(s, 2.2), gdAt(s + 0.7, 2.2), gdAt(s + 0.7, 5.6), gdAt(s, 5.6)]; tiles(p, [0.874, 0.487], 0.4, 0.2, 0.04, true, G(["#b0604a", "#a35542", "#bc6f57"])); }
+                fill(FK.bed, "#6f8a48"); spray(FK.bed, 70, ["#86a356", "#5c7439", "#97b465"], 0.15, 0.6, 0.6);
+                const m = [fkAt(3, 3.2), fkAt(18.5, 3.2), fkAt(18.5, 7.5), fkAt(10, 7), fkAt(4, 4.6)]; spray(m, 160, ["#a8794d", "#8c6440", "#b98a58", "#7d8f4c"], 0.08, 0.24, 0.7);
+              }
               for (let i = 0; i < SG_PATH.length - 1; i++) { const [p, r] = [SG_PATH[i], SG_PATH[i + 1]], L = Math.hypot(r[0] - p[0], r[1] - p[1]), s = [a[i], a[i + 1], b[i + 1], b[i]].map((v) => [v[0], v[1]]); fill(s, "#93a868"); tiles(s, [-(r[1] - p[1]) / L, (r[0] - p[0]) / L], 1.05, 0.46, 0.07, true, G(["#8f918c", "#7b7e7a", "#a3a49d", "#6f7370"])); }
             }
             // 往莊敬樓後面的樓梯頂平台、下面的草磚地（落葉）、後面的草地
