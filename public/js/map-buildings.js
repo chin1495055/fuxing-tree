@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { Buf, M4, orient, inset, frame, offset, inPoly, rng } from "./map-kit.js";
 import { courtsOf } from "./map-ground.js";
-import { PARK_HOLE, parkRoad, APRON, slopeOn, SLOPE_BENCH, awAt, SLOPE_TOP_WALL, LAWN, lawnRise, lawnStep, HUT, twAt, nxAt, NX_BED, stairFrac, laneAt, LANE_TOP, WATER_TOWER, ARCH, SCULPTURE, GUARD, libAt, LIB_STAIR_S, landBefore, lift, zjAt, rsAt, RED_LAND, RED_WALL, SLOPE_PTS, offsetLine, fxAt, fgAt, FX_PLANTER_D, FX_END, FX_PLANTER_H, COVERWAY, QX_CORRIDOR_END, QX_WALL2, PLANTERS, QX_BED, QX_BED_IN, ZJ_FENCE, hallAt, LOW_WALL, LOW_ROAD, LOW_H, DORM_WALL, dmAt, slAt, gateS, GATE_T, SLOPE_UP, SLOPE_DN, QX_CURVE, QX_TOP, qxAt, SIDE, SIDE_H, qxBedH, qxBedAt, planterOf, stT, zqAt, dxAt, ZQ_H, DX_H, ZQ_EDGE, DX_EDGE, zqRoad, dxRoad, hkAt, EG, EG_YARD, brAt, BR, zbAt, ZB, bdAt, SG, SG_HALL, scAt, SC, FK, fkAt, gdAt } from "./terrain.js";
+import { ART_SIGN, PARK_HOLE, parkRoad, APRON, slopeOn, SLOPE_BENCH, awAt, SLOPE_TOP_WALL, LAWN, lawnRise, lawnStep, HUT, twAt, nxAt, NX_BED, stairFrac, laneAt, LANE_TOP, WATER_TOWER, ARCH, SCULPTURE, GUARD, libAt, LIB_STAIR_S, landBefore, lift, zjAt, rsAt, RED_LAND, RED_WALL, SLOPE_PTS, offsetLine, fxAt, fgAt, FX_PLANTER_D, FX_END, FX_PLANTER_H, COVERWAY, QX_CORRIDOR_END, QX_WALL2, PLANTERS, QX_BED, QX_BED_IN, ZJ_FENCE, hallAt, LOW_WALL, LOW_ROAD, LOW_H, DORM_WALL, dmAt, slAt, gateS, GATE_T, SLOPE_UP, SLOPE_DN, QX_CURVE, QX_TOP, qxAt, SIDE, SIDE_H, qxBedH, qxBedAt, planterOf, stT, zqAt, dxAt, ZQ_H, DX_H, ZQ_EDGE, DX_EDGE, zqRoad, dxRoad, hkAt, EG, EG_YARD, brAt, BR, zbAt, ZB, bdAt, SG, SG_HALL, scAt, SC, FK, fkAt, gdAt } from "./terrain.js";
 
 const FH = 3.6, WHITE = 0xfaf6ec, STONE = 0xbcb3a0, MAUVE = 0xd3aa9b;
 
@@ -1157,6 +1157,19 @@ export function makeBuildings({ scene, C, T, mats, shadow }) {
       [[0.5, 0xe08a2e], [1.3, 0xe9c53b], [2.1, 0x3f78b8], [2.9, 0xe08a2e], [3.7, 0x4d8f55]].forEach(([s, c]) => { bx(s0 + s - 0.3, s0 + s + 0.3, 2.5, 3.1, y, y + 0.95, c); bx(s0 + s - 0.34, s0 + s + 0.34, 2.46, 3.14, y + 0.95, y + 1.03, 0x4a4f52); }); // 回收桶
       for (const [s, d] of [[0.8, 1.5], [1.7, 1.3], [3, 1.5]]) { const p = P(s0 + s, d, y + 0.35); W.geo(new THREE.IcosahedronGeometry(0.45, 1), 0xf0efea, M4(p[0], p[1], p[2], 0.3, s, 0, 1, 0.85, 1)); }
     }
+  }
+  { // 12/19 使用者影片 IMG_7386：藝術大樓牆邊的黑橘色指示牌（內容照影片）
+    const [s, d] = ART_SIGN, H = 2.35, w = 0.88, c = zbAt(s, d), y = hAt(...c) + 0.1, f = frame(zbAt(s - w / 2, d), zbAt(s + w / 2, d));
+    box(f, -0.14, f.L + 0.14, y - 0.5, y + 0.06, -0.22, 0.22, 0xc8503c); box(f, 0, f.L, y + 0.06, y + 0.06 + H, -0.08, 0.08, 0x23272b);
+    const cv = document.createElement("canvas"); cv.width = 384; cv.height = 1024; const g = cv.getContext("2d"), OR = "#ee8a66", path = (p, col) => { g.fillStyle = col; g.beginPath(); p.forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b))); g.closePath(); g.fill(); }, ln = (a, b, col, q) => { g.strokeStyle = col; g.lineWidth = q; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }, tx = (t, a, b, q) => { g.font = `bold ${q}px "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif`; g.fillText(t, a, b); };
+    g.fillStyle = "#0f1319"; g.fillRect(0, 0, 384, 1024); path([[0, 0], [384, 0], [384, 10], [0, 222]], OR); ln([0, 226], [384, 14], "#f4f1ea", 6); ln([0, 322], [384, 520], OR, 8); ln([0, 840], [384, 606], "#f4f1ea", 7); g.fillStyle = OR; g.fillRect(0, 962, 384, 62);
+    { // 校徽：白底三角、藍色城牆、綠黃紅三道
+      const tri = [[244, 182], [334, 312], [154, 312]]; g.lineJoin = "round"; g.strokeStyle = "#f6f4ee"; g.lineWidth = 26; path(tri, "#f6f4ee"); g.stroke(); ln([244, 190], [168, 300], "#27458f", 13); ln([250, 196], [322, 304], "#27458f", 9);
+      g.strokeStyle = "#27458f"; g.lineWidth = 10; g.beginPath(); g.moveTo(164, 314); for (let i = 0; i < 4; i++) { const a = 170 + i * 32; g.lineTo(a, 314); g.lineTo(a, 284); g.lineTo(a + 16, 284); g.lineTo(a + 16, 314); } g.stroke();
+      [["#3f9a48", 0], ["#f0bf2c", 22], ["#d8372f", 44]].forEach(([col, o]) => { g.strokeStyle = col; g.lineWidth = 15; g.beginPath(); g.moveTo(216 + o, 266); g.quadraticCurveTo(224 + o, 232, 252 + o, 224); g.stroke(); }); }
+    g.fillStyle = "#f6f4ee"; tx("藝術大樓", 34, 492, 33); ["山劇院", "山藝廊", "藝文講堂", "藝術組", "藝術類科"].forEach((v, i) => tx(v, 44, 536 + i * 37, 26)); ["復興大樓", "敬業樓", "實踐樓", "樂群樓"].forEach((v, i) => tx(v, 206, 800 + i * 42, 29));
+    const arrow = (a, b, k) => { ln([a - 32 * k, b], [a + 32 * k, b], "#f6f4ee", 7); ln([a + 32 * k, b], [a + 14 * k, b - 16], "#f6f4ee", 7); ln([a + 32 * k, b], [a + 14 * k, b + 16], "#f6f4ee", 7); }; arrow(262, 592, 1); arrow(124, 884, -1);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.05, H - 0.05), new THREE.MeshLambertMaterial({ map: t })); m.position.set(c[0] - 0.935 * 0.09, y + 0.06 + H / 2, c[1] - 0.355 * 0.09); m.rotation.y = Math.atan2(-0.935, -0.355); scene.add(m);
   }
   { // 12/19 使用者影片 IMG_7386／7389：往莊敬樓後面的樓梯（兩側水泥牆）、路邊擋土牆和綠色圍網、角落石砌花台與 3 棵大榕樹的氣生根
     const PEB = 0xbdb9b0, CAP = 0xd0ccc2, DS = 0x6d6a64, NT = 0x4a9a70, r = rng(1220), low = ZB.low, top = lift(12.03), P = (s, d, y) => { const p = zbAt(s, d); return [p[0], y, p[1]]; }, U = [-0.355, 0, 0.935], N = [-0.935, 0, -0.355], neg = (v) => v.map((c) => -c);

@@ -537,7 +537,8 @@ export const SCULPTURE = [-14.75, 9.93];  // 12/18 影片：鐵樹在波浪牆�
 // 12/18 使用者照片：警衛室靠校門那側先是郵局 ATM（atm～s0），再一根大柱子（col～atm）；綠棚在警衛室和 ATM 的正前方（d 從牆面往外）
 export const GUARD = { s0: -6.4, s1: -1.2, d0: 1.6, d1: 6.2, rs: -3, rd: 4.4, atm: -8.6, col: -9.7, shed: { s0: -8.6, s1: -0.9, d0: 6.2, d1: 9.4 } };
 export const ARCH = [-20.1, -33.6]; // 行政大樓前的白色拱形裝置藝術（12/16 使用者：面對行政大樓往左移，讓出往人字梯的通道）
-const SOLID = [...SG_HALL.posts.flatMap((s) => [-1, 1].map((m) => [...zbAt(s, m * SG_HALL.w), 0.6])),
+export const ART_SIGN = [2.6, -2.02]; // 藝術大樓牆邊的黑橘色指示牌（zbAt 座標）
+const SOLID = [[...zbAt(...ART_SIGN), 0.55], ...SG_HALL.posts.flatMap((s) => [-1, 1].map((m) => [...zbAt(s, m * SG_HALL.w), 0.6])),
   [...WATER_TOWER, 2.6], [...ARCH, 1.8], [...SCULPTURE, 0.9], [...hkAt(-6, 4.7), 1.9], ...BR.posts.flatMap((t) => [-1, 1].map((m) => [...brAt(t, m * (BR.w - 0.25)), 0.7]))];
 // 走不過去的長條（多邊形）：人字形樓梯朝車道那面是實心三角牆，只能從兩端的第一階上去
 const stripOf = (p, q, w = 0.6) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), u = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], g = (s, d) => [p[0] + u[0] * s - u[1] * d, p[1] + u[1] * s + u[0] * d]; return [g(0, -w), g(L, -w), g(L, w), g(0, w)]; };
