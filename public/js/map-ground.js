@@ -2,7 +2,7 @@
 // 而且全校地面只要畫兩次（校內一張、校外一張），手機比較輕鬆。座標一律用公尺，x 東、z 南。
 import * as THREE from "three";
 import { ringOf, inPoly, rng } from "./map-kit.js";
-import { libAt, PARK_HOLE, parkRoad, awAt, suAt, SLOPE_TOP_WALL, LAWN, LAWN_RIM, LAWN_CONC, nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, RED_BED, rsAt, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN, SIDE_PAD, fxAt, hkAt, zqAt, dxAt, bend, APRON, EG, EG_PATH, EG_END, EG_YARD, zbAt, ZB, ZB_TOP, ZB_LOW, bdAt, SG_PATH, SG_YARD, scAt, SC, FK, fkAt, gdAt } from "./terrain.js";
+import { pkAt, PK_PAVE, PK_BED, FX_HOLE, libAt, PARK_HOLE, parkRoad, awAt, suAt, SLOPE_TOP_WALL, LAWN, LAWN_RIM, LAWN_CONC, nxAt, NX_BED, PLANTERS, GATE_PAD, STONE_PAD, WATER_TOWER, laneAt, LANE_TOP, PLAZA, LIB_TERRACE, RED_LANDING, RED_ASPHALT, RED_BED, rsAt, HEX_PATH, HEX_PATH2, ZJ_FRONT, ZJ_YARD, FLAG_PAD, MEET_PIT, QX_DRIVE, SLOPE_PTS, offsetLine, zjAt, FX_PLANTER, FX_WALK, COVERWAY, QX_LINK, QX_FRONT, QX_WEST, XZ_PAVE, XZ_FRONT, QX_ASPHALT, LOW_ROAD, dmAt, slAt, GATE_T, SLOPE_DN, SIDE_PAD, fxAt, hkAt, zqAt, dxAt, bend, APRON, EG, EG_PATH, EG_END, EG_YARD, zbAt, ZB, ZB_TOP, ZB_LOW, bdAt, SG_PATH, SG_YARD, scAt, SC, FK, fkAt, gdAt } from "./terrain.js";
 
 const PZ = PLAZA; // 中正堂門口廣場
 const BRICK = [[-9.6, -79.5], [-6, -84], [33, -64.9], [30.6, -59.4], [24.1, -60.7], [-8.4, -77.5]]; // 圖書館與復興大樓之間的紅磚步道
@@ -133,8 +133,8 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     { // 停車格（12/12 使用者截圖紅框）：勤學樓西南側，那排黃椰子和圍牆之間的柏油地，4 格、車頭朝圍牆
       const a = [-60.3, -33.2], u = [-0.622, 0.783], n = [0.783, 0.622], P = (s, d) => [a[0] + u[0] * s + n[0] * d, a[1] + u[1] * s + n[1] * d];
       fill([P(0.6, 0.3), P(14.6, 0.3), P(14.6, 5.2), P(0.6, 5.2)], "#9b9b9d");
-      for (let s = 2.4; s <= 12.5; s += 2.5) line([P(s, 0.5), P(s, 4.9)], "#f1eee6", 0.12);
-      line([P(2.4, 4.9), P(12.4, 4.9)], "#f1eee6", 0.12);
+      // 12/19：那 4 格照照片改成機車停車場和 1 格藍線汽車位（畫在下面）
+      // （原本的白線已拿掉）
     }
     { // 復興大樓入口大樓梯前的無障礙車位（12/12 照片：藍線框、斜線區），在坡道右邊
       const c = [29.6, -47.2], u = [0.379, -0.926], n = [0.926, 0.379], P = (s, d) => [c[0] + u[0] * s + n[0] * d, c[1] + u[1] * s + n[1] * d];
@@ -152,6 +152,16 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
       fill(QX_WEST, "#9b9b9d"); // 勤學樓西端外到圍牆：柏油
       fill(QX_FRONT, "#9b9b9d"); // 勤學樓前整片柏油
       fill([[-39.3, -40.2], [-41.7, -30.1], [-45.4, -25.8], [-57.9, -36], [-56, -37.2]], "#9b9b9d"); // 12/15 紅框：校門沿圍牆到停車格那段也是柏油平地
+      { // 12/19 使用者照片：機車停車場——前半柏油畫藍線、後半淺色水泥畫白線和黃箭頭、靠圍牆花圃、1 格汽車位
+        const L = (c, w, ...p) => line(p.map(([s, d]) => pkAt(s, d)), c, w), BL = "#4a7fc4", WH = "#f1eee6", YE = "#e8a92f";
+        fill([pkAt(8, 0), pkAt(24, 0), pkAt(24.4, 7), pkAt(8, 7)], "#9b9b9d"); fill(PK_PAVE, "#c3bfb4"); spray(PK_PAVE, 260, ["#b5b1a6", "#cfcbc0", "#aba79c"], 0.1, 0.5, 0.35); fill(PK_BED, "#a9c978");
+        for (const a of [5.5, 13.2]) { L(BL, 0.13, [a, 1], [a, 2.9], [a + 5, 2.9], [a + 5, 1]); for (let k = 1; k < 4; k++) L(BL, 0.08, [a + k * 1.25, 1], [a + k * 1.25, 2.9]); } // 中間留開口通到後棚
+        L(BL, 0.13, [5.5, 6.6], [5.5, 4.8], [18.2, 4.8], [18.2, 6.6]);
+        L(BL, 0.13, [-1.4, 4.1], [3.2, 4.1], [3.2, 6.5], [-1.4, 6.5], [-1.4, 4.1]);
+        for (const [a, b] of [[13.1, 15.1], [17.8, 19.8], [19.9, 21.9]]) { L(WH, 0.1, [a, -0.8], [b, -0.8], [b, -8.8], [a, -8.8], [a, -0.8]); for (let d = -1.94; d > -8.7; d -= 1.14) L(WH, 0.07, [a, d], [b, d]); }
+        const arrow = (s, d, q, v) => fill([[-0.9, -0.16], [0.1, -0.16], [0.1, -0.45], [0.9, 0], [0.1, 0.45], [0.1, 0.16], [-0.9, 0.16]].map(([x, y]) => (v ? pkAt(s + x * q, d + y) : pkAt(s + y, d + x * q))), YE);
+        arrow(11.5, -1.6, 1); arrow(12.4, -3.2, -1); arrow(11.8, -7.6, -1); arrow(16.1, -2, 1); arrow(16.8, -5.4, -1);
+      }
       fill(QX_DRIVE, "#9b9b9d"); // 勤學樓前柏油車道
       fill([[-28.4, -33.2], [-29.4, -35.6], [-30.5, -35.5], [-41.5, -38.6], [-41.2, -36.5], [-31.5, -31], [-28.2, -31.5]], "#9b9b9d"); // 校門柏油和車道的接縫：同一片柏油，不要白線和草
       fill(QX_ASPHALT, "#9b9b9d"); // 勤學樓東北角到復興坡：整片柏油（對空拍圖，沒有草地）
@@ -191,7 +201,8 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
           const wk = [...E(f), ...E(f, 1.24).reverse()], a = dxAt(19.1, f(19.1)), c = dxAt(25.7, f(25.7)), l = Math.hypot(c[0] - a[0], c[1] - a[1]); fill(wk, "#a9a499"); tiles(wk, [(c[0] - a[0]) / l, (c[1] - a[1]) / l], 0.62, 0.62, 0.035, false, G3(["#d0ccc2", "#c7c3b8", "#d8d4ca"])); line(E(f, 1.36), "#bdb8ac", 0.26); }
         { const p = [zqAt(-0.8, 0), zqAt(-0.8, 4.6), zqAt(1.6, 4.4), zqAt(1.3, 2), zqAt(7.85, 2), zqAt(7.6, 3.6), zqAt(7.6, 4.7), zqAt(10.4, 4.9), zqAt(13.1, 5.3), zqAt(13, -0.5), zqAt(11, -0.5)]; fill(p, "#a8a398"); tiles(p, zu, 0.6, 0.6, 0.03, false, PV); } // 自強樓平台：灰方磚
         fill([zqAt(13, 2.7), zqAt(18.4, 2.7), zqAt(18.4, 5.4), zqAt(13, 5.1)], "#bfbab0");
-        fill([[18.4, 4], [18.9, 4.1], [21, 4.8], [22.9, 3.9], [24.9, 1.2], [25.9, 1], [23.4, 4.4], [21, 5.8], [16.7, 5.9], [13.2, 5.75], [13.2, 4.9], [16.7, 4.6]].map(([s, d]) => zqAt(s, d)), "#bfbab0"); // 高台石牆腳到柏油路
+        fill([[18.4, 2.6], [25.4, 2.6], [25.4, 5.5], [21, 7], [17.2, 6.8], [17.2, 5.4], [18.4, 5]].map(([s, d]) => zqAt(s, d)), "#9b9b9d"); // 12/19 切掉的尖角補成柏油
+        fill([[18.4, 2.6], [24.9, 2.6], [25.3, 2.6], [25.3, 3.4], [20.2, 3.9], [18.6, 5.2], [16.7, 5.9], [13.2, 5.75], [13.2, 4.9], [16.7, 4.6]].map(([s, d]) => zqAt(s, d)), "#bfbab0"); // 高台石牆腳到柏油路
         fill(Zq(11, 13.2, -54, 0.9), "#a3a192"); line([zqAt(12.75, -54), zqAt(12.75, -0.6)], "#bab8aa", 0.22); line([zqAt(13.22, -54), zqAt(13.22, 0.9)], "#8d7a5f", 0.12); // 影片：深灰水泥地，外側一條補過的排水溝
         { const p = Zq(7.95, 12.85, -0.6, 1); fill(p, "#bdbab0"); spray(p, 260, ["#d2cfc6", "#9c998f"], 0.03, 0.07, 0.7); } // 樓梯頂：洗石子 // 沿走廊的水泥地
         { const p = Dq(9.6, 14.5, -0.2, 2.5); fill(p, "#a8a398"); tiles(p, du, 0.6, 0.6, 0.03, false, PV); const b = Dq(0, 9.6, 0, 2); fill(b, "#a8a398"); tiles(b, [0.8729, 0.4878], 2, 0.5, 0.03, false, G3(["#c3beb3", "#b7b2a7", "#8f8c86"])); } // 公佈欄前：深淺條紋石板
@@ -206,7 +217,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
           for (let i = 0; i < soil.length - 1; i++) { const [a, b] = [soil[i], soil[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 0.16)); for (let k = 0; k < n; k++) for (const w of [-0.15, 0, 0.15]) { const t = (k + rnd() * 0.5) / n; arc(a[0] + (b[0] - a[0]) * t - ((b[1] - a[1]) / L) * w, a[1] + (b[1] - a[1]) * t + ((b[0] - a[0]) / L) * w, 0.06 + rnd() * 0.025, rnd() > 0.5 ? "#fbf9f2" : "#eeeade"); } } } // 白色卵石滾邊
       }
       line(COVERWAY, "#cfc9bc", 3.2); line(COVERWAY, "#c6c0b3", 0.08); // 風雨走廊底下的步道
-      fill(FX_WALK, "#b0aca4"); tiles(FX_WALK, [0.9, 0.437], 1.2, 1.2, 0.04, false, (r) => ["#b4b0a8", "#aaa69e", "#bab6ae"][Math.floor(r * 3)]); // 中正堂與復興大樓之間的走道
+      fill(FX_WALK, "#9b9b9d"); // 中正堂與復興大樓之間的路（12/19 照片：柏油）
       { // 東側門前：一整片柏油，鐵門裡面地上畫黃色網狀線（照片）
         fill(SIDE_PAD, "#9b9b9d"); { // 12/19 使用者照片＋影片：東門下來的小路，左邊柏油斜坡、右邊草磚路接深灰方磚
           const G = (a) => (r) => a[Math.floor(r * a.length)], R = [hkAt(23.7, 9.1), ...EG.S(20, -17, 14).map((s) => hkAt(s, EG.c(s))), [66.9, 24], [62.9, 32.2]], u = [-0.514, 0.858], Q = (s0, s1, f, h) => [...EG.S(s0, s1, 8).map((s) => hkAt(s, f(s))), ...EG.S(s1, s0, 8).map((s) => hkAt(s, h(s)))], I = EG.in;
@@ -215,7 +226,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
           { const p = Q(19.8, 2.2, (s) => I(s) - 2.3, (s) => I(s) - 0.7); fill(p, "#dcd8cc"); spray(p, 60, ["#cfcabd", "#e6e2d7", "#c4c8a8"], 0.1, 0.4, 0.5); } // 靠花台一條補過的水泥
           const SL = G(["#626a73", "#59616a", "#6b737c", "#5f6870"]);
           for (const p of [Q(2, -3.4, (s) => 2.2 - s * 0.09, I), Q(-3.4, -21.2, () => 6.4, I), EG_END]) { fill(p, "#a4a9ab"); tiles(p, u, 0.5, 0.5, 0.035, false, SL); }
-          { const p = [hkAt(EG_YARD.s0, 0), hkAt(EG_YARD.s1, 0), hkAt(EG_YARD.s1, EG_YARD.o), hkAt(EG_YARD.s0, EG_YARD.o)]; fill(p, "#b5b1a7"); }
+          { const p = [hkAt(EG_YARD.s0, 0), hkAt(EG_YARD.s1, 0), hkAt(EG_YARD.s1, EG_YARD.o), hkAt(EG_YARD.s0, EG_YARD.o)]; fill(p, "#9b9b9d"); fill([fxAt(46, 11.7), fxAt(53.5, 12.2), fxAt(53.5, 15), fxAt(46, 15)], "#9b9b9d"); }
           { // 藝術大樓前面：深褐色石磚路，靠莊敬樓那側一條鐵格柵
             const K = [[65.2, 28], [62.9, 32.2], [55, 53], [48, 71], [44.6, 80], [41, 89.8], [36, 107]], P = (d) => offsetLine(K, d).map((q) => [q[0], q[1]]), a = P(-2.6), b = P(2.6); for (let i = 0; i < K.length - 1; i++) { const L = Math.hypot(K[i + 1][0] - K[i][0], K[i + 1][1] - K[i][1]), p = [a[i], a[i + 1], b[i + 1], b[i]]; fill(p, "#85827e"); tiles(p, [(K[i + 1][0] - K[i][0]) / L, (K[i + 1][1] - K[i][1]) / L], 0.42, 0.42, 0.03, false, G(["#989592", "#93908c", "#9d9a96", "#959390"])); } // 12/19 使用者：影片裡偏黑是因為潮濕，乾的時候跟柏油差不多
             for (let s = -2.4; s < 76; s += 4.6) { let r = s, i = 0, L = 0; for (; i < K.length - 2; i++) { L = Math.hypot(K[i + 1][0] - K[i][0], K[i + 1][1] - K[i][1]); if (r < L) break; r -= L; } L = Math.hypot(K[i + 1][0] - K[i][0], K[i + 1][1] - K[i][1]); if (r < 0) continue; const m = (A) => [A[i][0] + ((A[i + 1][0] - A[i][0]) * r) / L, A[i][1] + ((A[i + 1][1] - A[i][1]) * r) / L]; line([m(a), m(b)], "#aba8a2", 0.34); } // 每隔幾公尺一排淺色壓花磚
@@ -247,9 +258,10 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
             fill(ZB_TOP, "#a4a9ab"); tiles(ZB_TOP, [-0.355, 0.935], 0.5, 0.5, 0.035, false, G(["#626a73", "#59616a", "#6b737c", "#5f6870"]));
           } }
         { const E = [fxAt(54.2, 6.7), fxAt(55.2, 5.6), fxAt(57, 4.9), fxAt(60, 4.8), fxAt(63, 5), fxAt(65, 4.4), [103.6, -28.3]], V = [...E, [101.5, -28.4], fxAt(62, 2.2), fxAt(54.2, 0.9)]; fill(V, "#a09a74"); spray(V, 150, ["#b3a77c", "#8d9560", "#8f8468"], 0.15, 0.5, 0.6); line(E, "#c4c0b6", 0.5); line(E, "#c2604a", 0.14); } // 牌子牆前的草地、路緣、紅線
-        const q = [fxAt(50, 7.2), fxAt(53.6, 7.2), fxAt(53.6, 11.2), fxAt(50, 11.2)], Y = "#e0b23c"; fill(q, "#9b9b9d"); line(q, Y, 0.13, true);
+        fill([fxAt(51, 2), fxAt(54.1, 2), fxAt(54.1, 7.3), fxAt(51, 7.3)], "#9b9b9d"); const q = [fxAt(50, 7.2), fxAt(53.6, 7.2), fxAt(53.6, 11.2), fxAt(50, 11.2)], Y = "#e0b23c"; fill(q, "#9b9b9d"); line(q, Y, 0.13, true);
         clip(q, () => { for (let k = -8; k < 8; k++) { line([fxAt(50 + k, 7.2), fxAt(54 + k, 11.2)], Y, 0.09); line([fxAt(50 + k, 11.2), fxAt(54 + k, 7.2)], Y, 0.09); } });
       }
+      fill([fxAt(-0.5, 4.8), fxAt(24.1, 3.4), fxAt(24.1, 8), fxAt(-0.5, 8)], "#9b9b9d"); // 12/19 照片：石牆直接落在柏油上
       fill(FX_PLANTER, "#6f8f4c"); spray(FX_PLANTER, 90, ["#7d9c57", "#62803f"], 0.4, 1.6, 0.3); // 復興大樓前花台
     }
     fill(STONE_PAD, "#93a573"); tiles(STONE_PAD, [0.889, 0.459], 1.3, 1.3, 0.06, false, (r) => ["#c9c4b8", "#d3cec2", "#beb9ad", "#dad6cb", "#c5c1b4"][Math.floor(r * 5)]); line(STONE_PAD, "#e6e0d3", 0.45, true);
@@ -290,7 +302,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     }
     g.save(); // 12/16 使用者：柏油都要同一色——牆腳的暗部不畫在柏油上
     const FXP = [[12.5, -29], [10.3, -16.1], ...SLOPE_PTS], FXR = [...offsetLine(FXP, -2.3), ...offsetLine(FXP, 2.6).reverse()]; // 復興坡路面
-    for (const a of [LOW_ROAD, QX_FRONT, QX_DRIVE, QX_WEST, QX_ASPHALT, GATE_PAD, RED_ASPHALT, SIDE_PAD, PZ, FXR, [awAt(-0.6, 2.2), awAt(16.5, 2.2), awAt(19.8, 1), awAt(20.4, 0.4), [12.5, -29]]]) { g.beginPath(); g.rect(IN.x0 - 9, IN.z0 - 9, IN.x1 - IN.x0 + 18, IN.z1 - IN.z0 + 18); a.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.clip("evenodd"); }
+    for (const a of [LOW_ROAD, QX_FRONT, QX_DRIVE, QX_WEST, PK_PAVE, QX_ASPHALT, GATE_PAD, RED_ASPHALT, SIDE_PAD, PZ, FXR, [awAt(-0.6, 2.2), awAt(16.5, 2.2), awAt(19.8, 1), awAt(20.4, 0.4), [12.5, -29]]]) { g.beginPath(); g.rect(IN.x0 - 9, IN.z0 - 9, IN.x1 - IN.x0 + 18, IN.z1 - IN.z0 + 18); a.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.clip("evenodd"); }
     houses.forEach(({ p }) => ao.forEach((w) => line(p, `rgba(62,58,84,${aa})`, w, true)));
     g.restore();
     spots.forEach(({ x, z, r }) => { const q = g.createRadialGradient(x, z, 0, x, z, r * 1.15); q.addColorStop(0, "rgba(44,62,52,.42)"); q.addColorStop(0.6, "rgba(44,62,52,.2)"); q.addColorStop(1, "rgba(44,62,52,0)"); g.fillStyle = q; g.beginPath(); g.arc(x, z, r * 1.15, 0, 6.3); g.fill(); });
@@ -386,7 +398,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
     }
     let keep = idx;
     if (fine) { // 地下停車場入口：把地面沿四邊形挖掉，才看得到往下的樓梯
-      const Q = PARK_HOLE, cx = (Q[0][0] + Q[2][0]) / 2, cz = (Q[0][1] + Q[2][1]) / 2, xs = Q.map((p) => p[0]), zs = Q.map((p) => p[1]), bx = [Math.min(...xs), Math.max(...xs)], bz = [Math.min(...zs), Math.max(...zs)], E = Q.map((a, i) => { const b = Q[(i + 1) % 4], f = (x, z) => (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]), s = Math.sign(f(cx, cz)); return (p) => f(p[0], p[2]) * s; });
+      for (const Q of [PARK_HOLE, FX_HOLE]) { const idx = keep, cx = (Q[0][0] + Q[2][0]) / 2, cz = (Q[0][1] + Q[2][1]) / 2, xs = Q.map((p) => p[0]), zs = Q.map((p) => p[1]), bx = [Math.min(...xs), Math.max(...xs)], bz = [Math.min(...zs), Math.max(...zs)], E = Q.map((a, i) => { const b = Q[(i + 1) % 4], f = (x, z) => (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]), s = Math.sign(f(cx, cz)); return (p) => f(p[0], p[2]) * s; });
       keep = [];
       for (let t = 0; t < idx.length; t += 3) {
         let rem = [idx[t], idx[t + 1], idx[t + 2]].map((k) => [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]]);
@@ -398,7 +410,7 @@ export function makeGround({ scene, C, T, spots, quality, shadow, maxTex = 4096 
           if (out.length > 2) { const k0 = pos.length / 3; out.forEach(([x, y, z]) => { pos.push(x, y, z); uv.push((x - R.x0) / (R.x1 - R.x0), (z - R.z0) / (R.z1 - R.z0)); }); for (let i = 1; i < out.length - 1; i++) keep.push(k0, k0 + i, k0 + i + 1); }
           rem = inn; if (rem.length < 3) break;
         }
-      }
+      } }
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(keep); geo.computeVertexNormals();
     const o = new THREE.Mesh(geo, matOf(map, fine)); o.receiveShadow = shadow; scene.add(o); return o;
